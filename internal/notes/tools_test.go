@@ -86,7 +86,7 @@ func TestTheToolsOfNotesAreThereWhileItIsOn(t *testing.T) {
 		return out
 	}
 
-	assert.ElementsMatch(t, []string{"list_areas", "search", "update_area", "create_note", "list_notes", "get_note", "update_note", "trash_note"}, names())
+	assert.ElementsMatch(t, []string{"list_areas", "search", "update_area", "create_note", "list_notes", "get_note", "update_note", "archive_note", "unarchive_note", "trash_note"}, names())
 
 	f.load(t, object{"enabled": false})
 	assert.ElementsMatch(t, []string{"list_areas", "search", "update_area"}, names())
@@ -211,6 +211,8 @@ func TestAReadTokenChangesNothingThroughATool(t *testing.T) {
 		{"update_note", object{"ref": made["ref"], "revision": 1, "title": "Lost"}},
 		{"update_note", object{"ref": made["ref"], "append": "Lost"}},
 		{"trash_note", object{"ref": made["ref"]}},
+		{"archive_note", object{"ref": made["ref"]}},
+		{"unarchive_note", object{"ref": made["ref"]}},
 	} {
 		fails(t, cs, call.tool, call.args)
 	}

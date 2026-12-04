@@ -37,18 +37,18 @@ const tools = () => [...main().querySelectorAll<HTMLElement>('.note-read > .page
 const writes = (calls: Call[]) => calls.filter((c) => c.method !== 'GET').map((c) => [c.method, c.path])
 const dialog = () => within(screen.getByRole('dialog')).getAllByRole('button')
 
-test('Trash follows Ideas in the side bar and the idea bank in More', async () => {
+test('the archive and then Trash follow Ideas in the side bar and the idea bank in More', async () => {
   narrow(false)
   server([])
   const view = await open('/inbox')
   const nav = within(screen.getByRole('navigation')).getAllByRole('link').map((a) => a.getAttribute('href'))
-  expect(nav.slice(0, 5)).toEqual(['/inbox', '/notes', '/ideas', '/trash', '/search'])
+  expect(nav.slice(0, 6)).toEqual(['/inbox', '/notes', '/ideas', '/archive', '/trash', '/search'])
   view.unmount()
 
   narrow(true)
   server([])
   await open('/more')
-  expect(within(main()).getAllByRole('link').map((a) => a.getAttribute('href'))).toEqual(['/ideas', '/trash', '/search', '/settings'])
+  expect(within(main()).getAllByRole('link').map((a) => a.getAttribute('href'))).toEqual(['/ideas', '/archive', '/trash', '/search', '/settings'])
 })
 
 test('Trash asks for the trash, lists it the most recently trashed first, and on desktop opens the newest beside it, read only', async () => {

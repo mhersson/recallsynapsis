@@ -2,11 +2,12 @@
 // areas, with its tags, its links to the items of any module, the inbox flag
 // of a capture that waits to be filed, its attached files, and its history: a
 // revision written by every change, any of which can be restored. It searches
-// them through an index of their title, body and tags. A note in the trash is
-// found by no search and no link, and kept unchanged until it is restored or
-// deleted for good. It owns the tables notes, note_tags, note_revisions,
-// note_links, notes_fts and note_files, and keeps the contents of the files
-// under files/ in the data directory, once each, by their SHA-256.
+// them through an index of their title, body and tags. An archived note is in
+// no list but the archive's, and still found by search and links. A note in
+// the trash is found by no search and no link, and kept unchanged until it is
+// restored or deleted for good. It owns the tables notes, note_tags,
+// note_revisions, note_links, notes_fts and note_files, and keeps the contents
+// of the files under files/ in the data directory, once each, by their SHA-256.
 package notes
 
 import (
@@ -103,6 +104,8 @@ CREATE TABLE note_files (
 CREATE INDEX note_files_note ON note_files (note_id);
 
 CREATE INDEX note_files_sha256 ON note_files (sha256);
+`}, {Version: 4, SQL: `
+ALTER TABLE notes ADD COLUMN archived_at INTEGER;
 `}}
 
 const (
@@ -168,8 +171,10 @@ func New(d module.Deps) module.Module {
 			{Pattern: "GET /api/notes/limits", Access: module.Read, Serve: n.serveLimits},
 			{Pattern: "GET /api/notes/{id}", Access: module.Read, Serve: n.serveGet},
 			{Pattern: "PATCH /api/notes/{id}", Access: module.Write, Serve: n.serveChange},
-			{Pattern: "POST /api/notes/{id}/trash", Access: module.Write, Serve: n.serveTrash(true)},
-			{Pattern: "POST /api/notes/{id}/restore", Access: module.Write, Serve: n.serveTrash(false)},
+			{Pattern: "POST /api/notes/{id}/trash", Access: module.Write, Serve: n.servePut(trashedAt, true)},
+			{Pattern: "POST /api/notes/{id}/restore", Access: module.Write, Serve: n.servePut(trashedAt, false)},
+			{Pattern: "POST /api/notes/{id}/archive", Access: module.Write, Serve: n.servePut(archivedAt, true)},
+			{Pattern: "POST /api/notes/{id}/unarchive", Access: module.Write, Serve: n.servePut(archivedAt, false)},
 			{Pattern: "DELETE /api/notes/{id}", Access: module.Owner, Serve: n.serveDelete},
 			{Pattern: "DELETE /api/notes/trash", Access: module.Owner, Serve: n.serveEmpty},
 			{Pattern: "GET /api/notes/{id}/revisions", Access: module.Read, Serve: n.serveHistory},
@@ -184,20 +189,21 @@ func New(d module.Deps) module.Module {
 
 // row is a note as a list gives it.
 type row struct {
-	ID        int64      `json:"id"`
-	Ref       module.Ref `json:"ref"`
-	Area      string     `json:"area"` // its slug
-	Kind      string     `json:"kind"`
-	Title     string     `json:"title"`
-	Excerpt   string     `json:"excerpt"` // the first 200 characters of the body
-	Inbox     bool       `json:"inbox"`
-	Tags      []string   `json:"tags"`
-	FileCount int        `json:"file_count"`
-	Revision  int64      `json:"revision"`
-	Source    string     `json:"source"` // that of the last change
-	CreatedAt time.Time  `json:"created_at"`
-	ChangedAt time.Time  `json:"changed_at"`
-	TrashedAt *time.Time `json:"trashed_at"` // null unless the note is in the trash
+	ID         int64      `json:"id"`
+	Ref        module.Ref `json:"ref"`
+	Area       string     `json:"area"` // its slug
+	Kind       string     `json:"kind"`
+	Title      string     `json:"title"`
+	Excerpt    string     `json:"excerpt"` // the first 200 characters of the body
+	Inbox      bool       `json:"inbox"`
+	Tags       []string   `json:"tags"`
+	FileCount  int        `json:"file_count"`
+	Revision   int64      `json:"revision"`
+	Source     string     `json:"source"` // that of the last change
+	CreatedAt  time.Time  `json:"created_at"`
+	ChangedAt  time.Time  `json:"changed_at"`
+	TrashedAt  *time.Time `json:"trashed_at"`  // null unless the note is in the trash
+	ArchivedAt *time.Time `json:"archived_at"` // null unless the note is archived
 }
 
 // note is a note in full, with its links, the items that link to it and its files.
@@ -261,12 +267,13 @@ type change struct {
 
 // filter is what a list asks for; a zero field asks for nothing.
 type filter struct {
-	area    string // a slug or a name
-	kind    string
-	inbox   *bool
-	tag     string
-	trashed bool // the trash alone, else none of it
-	limit   int  // defaultLimit when 0
+	area     string // a slug or a name
+	kind     string
+	inbox    *bool
+	tag      string
+	trashed  bool // the trash alone, else none of it
+	archived bool // the archive outside the trash alone, else none of it
+	limit    int  // defaultLimit when 0
 }
 
 // page is what a list gives: its notes, and how many it was asked for in all.
@@ -302,7 +309,7 @@ func (f fields) check() error {
 }
 
 // columns are a row's, in the order scanRow reads them.
-const columns = `id, area_id, kind, title, substr(body, 1, 200), inbox, revision, source, created_at, changed_at, trashed_at,
+const columns = `id, area_id, kind, title, substr(body, 1, 200), inbox, revision, source, created_at, changed_at, trashed_at, archived_at,
 	coalesce((SELECT group_concat(tag, ' ' ORDER BY tag) FROM note_tags WHERE note_id = notes.id), ''),
 	(SELECT count(*) FROM note_files WHERE note_id = notes.id)`
 
@@ -340,13 +347,13 @@ func scanRow(sc interface{ Scan(dest ...any) error }, slugs map[int64]string, ex
 	var (
 		r                      row
 		area, created, changed int64
-		trashed                sql.NullInt64
+		trashed, archived      sql.NullInt64
 		tags                   string
 	)
 
 	err := sc.Scan(append([]any{
 		&r.ID, &area, &r.Kind, &r.Title, &r.Excerpt, &r.Inbox, &r.Revision, &r.Source,
-		&created, &changed, &trashed, &tags, &r.FileCount,
+		&created, &changed, &trashed, &archived, &tags, &r.FileCount,
 	}, extra...)...)
 	if err != nil {
 		return row{}, err
@@ -364,6 +371,10 @@ func scanRow(sc interface{ Scan(dest ...any) error }, slugs map[int64]string, ex
 
 	if trashed.Valid {
 		r.TrashedAt = new(time.UnixMilli(trashed.Int64).UTC())
+	}
+
+	if archived.Valid {
+		r.ArchivedAt = new(time.UnixMilli(archived.Int64).UTC())
 	}
 
 	return r, nil
@@ -471,13 +482,13 @@ func (n notes) resolve(ctx context.Context, id int64) (module.Item, error) {
 	c, _ := module.CallerFrom(ctx)
 
 	var (
-		it          module.Item
-		title, body string
-		inbox       bool
+		it              module.Item
+		title, body     string
+		inbox, archived bool
 	)
 
-	err := n.Store.QueryRowContext(ctx, `SELECT kind, title, body, inbox FROM notes WHERE user_id = ? AND id = ? AND trashed_at IS NULL`,
-		c.UserID, id).Scan(&it.Kind, &title, &body, &inbox)
+	err := n.Store.QueryRowContext(ctx, `SELECT kind, title, body, inbox, archived_at IS NOT NULL FROM notes
+		WHERE user_id = ? AND id = ? AND trashed_at IS NULL`, c.UserID, id).Scan(&it.Kind, &title, &body, &inbox, &archived)
 	if errors.Is(err, sql.ErrNoRows) {
 		return module.Item{}, fmt.Errorf("note %d: %w", id, store.ErrNotFound)
 	}
@@ -486,7 +497,7 @@ func (n notes) resolve(ctx context.Context, id int64) (module.Item, error) {
 		return module.Item{}, fmt.Errorf("notes: resolve: %w", err)
 	}
 
-	it.Title, it.State = label(title, body), state(inbox)
+	it.Title, it.State = label(title, body), state(inbox, archived)
 
 	return it, nil
 }
@@ -524,8 +535,8 @@ func (n notes) linksTo(ctx context.Context, ref module.Ref) ([]module.Ref, error
 }
 
 // list gives the caller's notes that f asks for, the most recently changed
-// first or the trash the most recently trashed first, and how many there are
-// in all.
+// first, the archive the most recently archived first or the trash the most
+// recently trashed first, and how many there are in all.
 func (n notes) list(ctx context.Context, f filter) (page, error) {
 	c, _ := module.CallerFrom(ctx)
 
@@ -533,8 +544,11 @@ func (n notes) list(ctx context.Context, f filter) (page, error) {
 		f.limit = defaultLimit
 	}
 
-	if f.limit < 0 || f.limit > maxLimit {
+	switch {
+	case f.limit < 0 || f.limit > maxLimit:
 		return page{}, errLimit
+	case f.trashed && f.archived:
+		return page{}, fmt.Errorf("a list is of the trash or of the archive, not both: %w", store.ErrInvalid)
 	}
 
 	if f.kind != "" && !slices.Contains(kinds, f.kind) {
@@ -565,12 +579,15 @@ func (n notes) list(ctx context.Context, f filter) (page, error) {
 	}
 
 	// The window counts every row the query matches, before the limit cuts
-	// them. Outside the trash trashed_at is null, so only the trash sorts by it.
+	// them. The trash holds the archived notes in it too. Outside the trash
+	// trashed_at is null, and outside the archive archived_at, so each list
+	// sorts by its own.
 	rows, err := n.Store.QueryContext(ctx, `SELECT `+columns+`, count(*) OVER () FROM notes
 		WHERE user_id = ?1 AND ?2 IN (0, area_id) AND ?3 IN ('', kind) AND (?4 IS NULL OR inbox = ?4)
 			AND (?5 = '' OR EXISTS (SELECT 1 FROM note_tags WHERE note_id = notes.id AND tag = ?5))
-			AND (trashed_at IS NOT NULL) = ?6
-		ORDER BY coalesce(trashed_at, changed_at) DESC, id DESC LIMIT ?7`, c.UserID, area, f.kind, f.inbox, f.tag, f.trashed, f.limit)
+			AND (trashed_at IS NOT NULL) = ?6 AND (?6 OR (archived_at IS NOT NULL) = ?8)
+		ORDER BY coalesce(trashed_at, archived_at, changed_at) DESC, id DESC LIMIT ?7`,
+		c.UserID, area, f.kind, f.inbox, f.tag, f.trashed, f.limit, f.archived)
 	if err != nil {
 		return page{}, fmt.Errorf("notes: list: %w", err)
 	}
@@ -594,13 +611,14 @@ func (n notes) list(ctx context.Context, f filter) (page, error) {
 	return out, nil
 }
 
-// tags gives each tag of the caller's notes outside the trash, by tag, with
-// how many notes have it.
-func (n notes) tags(ctx context.Context) ([]tagCount, error) {
+// tags gives each tag of the caller's notes outside the trash, those of the
+// archive when archived is true and else the rest, by tag, with how many
+// notes have it.
+func (n notes) tags(ctx context.Context, archived bool) ([]tagCount, error) {
 	c, _ := module.CallerFrom(ctx)
 
 	rows, err := n.Store.QueryContext(ctx, `SELECT tag, count(*) FROM note_tags JOIN notes ON notes.id = note_id
-		WHERE user_id = ? AND trashed_at IS NULL GROUP BY tag ORDER BY tag`, c.UserID)
+		WHERE user_id = ? AND trashed_at IS NULL AND (archived_at IS NOT NULL) = ? GROUP BY tag ORDER BY tag`, c.UserID, archived)
 	if err != nil {
 		return nil, fmt.Errorf("notes: tags: %w", err)
 	}
@@ -922,10 +940,19 @@ func (n notes) restoreRevision(ctx context.Context, id, rev int64) (note, error)
 	return n.read(ctx, slugs, c.UserID, id)
 }
 
-// trash puts the caller's note with the id in the trash, or takes it out
-// when trashed is false. Neither writes a revision or moves the note in its
-// list, and finding the note where it is asked to be changes nothing.
-func (n notes) trash(ctx context.Context, id int64, trashed bool) (note, error) {
+// The columns that put a note in the trash and in the archive: the time it
+// went there, or null while it is out.
+const (
+	trashedAt  = "trashed_at"
+	archivedAt = "archived_at"
+)
+
+// put puts the caller's note with the id in the trash or the archive, as
+// column says, or takes it out when in is false. Neither writes a revision or
+// moves the note in its list, and finding the note where it is asked to be
+// changes nothing. A note in the trash is not put in or taken out of the
+// archive: ErrConflict.
+func (n notes) put(ctx context.Context, id int64, column string, in bool) (note, error) {
 	c, _ := module.CallerFrom(ctx)
 
 	slugs, _, err := n.places(ctx, c.UserID)
@@ -938,18 +965,25 @@ func (n notes) trash(ctx context.Context, id int64, trashed bool) (note, error) 
 		area int64
 	)
 
-	if trashed {
+	if in {
 		at = n.Now().UnixMilli()
 	}
 
-	err = n.Store.QueryRowContext(ctx, `UPDATE notes SET trashed_at = ?1 WHERE user_id = ?2 AND id = ?3 AND (trashed_at IS NULL) = ?4
-		RETURNING area_id`, at, c.UserID, id, trashed).Scan(&area)
+	// column is trashedAt or archivedAt, never what a request gives.
+	err = n.Store.QueryRowContext(ctx, `UPDATE notes SET `+column+` = ?1
+		WHERE user_id = ?2 AND id = ?3 AND (`+column+` IS NULL) = ?4 AND (?5 OR trashed_at IS NULL) RETURNING area_id`,
+		at, c.UserID, id, in, column == trashedAt).Scan(&area)
 
 	switch {
 	case err == nil:
 		n.Changed(ctx, module.Change{Module: name, Kind: "note", ID: id, Area: area})
 	case !errors.Is(err, sql.ErrNoRows):
-		return note{}, fmt.Errorf("notes: trash: %w", err)
+		return note{}, fmt.Errorf("notes: %s: %w", column, err)
+	case column == archivedAt:
+		// Nothing changed: the note is not the caller's, is in the trash, or is where it was asked to be.
+		if _, err := changeable(ctx, n.Store, c.UserID, id); err != nil {
+			return note{}, err
+		}
 	}
 
 	return n.read(ctx, slugs, c.UserID, id)

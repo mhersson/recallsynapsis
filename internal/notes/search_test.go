@@ -350,6 +350,11 @@ func TestNotesMadeBeforeTheIndexAreFound(t *testing.T) {
 		assert.Equal(t, []string{"Garasjeporten"}, f.found(t, text, f.phone), text)
 	}
 
+	listed, total := f.titles(t, "", f.phone)
+	assert.Equal(t, []string{"Garasjeporten"}, listed, "a note made before the archive starts outside it")
+	assert.Equal(t, 1, total)
+	assert.Nil(t, f.read(t, object{"id": 1}, f.phone)["archived_at"])
+
 	f.change(t, object{"id": 1}, `{"revision":1,"title":"Låsen"}`, f.laptop)
 	assert.Equal(t, []string{}, f.found(t, "port", f.phone), "its row in the index is replaced, not doubled")
 	assert.Equal(t, []string{"Låsen"}, f.found(t, "låsen", f.phone))

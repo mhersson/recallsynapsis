@@ -205,3 +205,22 @@ func TestALinkCrossesNoUser(t *testing.T) {
 	seeds := f.linkNote(t, f.note(t, `{"title":"Seeds"}`), 1, theirs["ref"])
 	assert.Equal(t, []any{unavailable(theirs["ref"])}, seeds["links"], "nor from a note")
 }
+
+func TestDoingATaskLeavesTheArchivingOfItsNoteToTheOwner(t *testing.T) {
+	t.Parallel()
+
+	f := newFixture(t)
+	beds := f.note(t, `{"title":"Beds","area":"garden"}`)
+	garage := f.one(t, fmt.Sprintf(`{"title":"Garage","links":["%v"]}`, beds["ref"]))
+
+	f.change(t, garage, `{"done":true}`, f.laptop)
+	assert.Nil(t, f.readNote(t, beds)["archived_at"], "doing a task leaves the note it links to as it was")
+
+	code, got := f.do(t, http.MethodPost, fmt.Sprintf("/api/notes/%v/archive", beds["id"]), "", f.laptop)
+	require.Equal(t, http.StatusOK, code, got)
+	assert.Equal(t, []any{linkTo(garage, "task", "done", "Garage")}, got["linked_from"], "and archiving the note leaves the task")
+	assert.Equal(t, []any{linkTo(beds, "note", "archived", "Beds")}, f.read(t, garage, f.phone)["links"], "whose link says the note is archived")
+
+	f.change(t, garage, `{"done":false}`, f.laptop)
+	assert.NotNil(t, f.readNote(t, beds)["archived_at"], "and opening the task again leaves the note archived")
+}

@@ -149,8 +149,8 @@ func TestEveryToolOfTheBinaryAsClaudeCodeReadsIt(t *testing.T) {
 	t.Parallel()
 
 	others := []string{
-		"list_areas", "search", "update_area", "create_note", "list_notes", "get_note", "update_note", "trash_note",
-		"create_tasks", "list_tasks", "get_task", "update_task", "trash_task", "add_item",
+		"list_areas", "search", "update_area", "create_note", "list_notes", "get_note", "update_note", "archive_note", "unarchive_note",
+		"trash_note", "create_tasks", "list_tasks", "get_task", "update_task", "trash_task", "add_item",
 	}
 	marker, instructions := mcp.Meta{"anthropic/requiresUserInteraction": true}, map[bool]string{}
 

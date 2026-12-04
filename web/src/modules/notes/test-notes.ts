@@ -23,7 +23,7 @@ export function notesServer(notes: Note[], answer: (c: Call) => Response | Promi
     if (c.method !== 'GET') return
     const url = new URL(c.path, 'http://here')
     if (url.pathname === '/api/notes') return json(listNotes(notes, url.searchParams))
-    if (url.pathname === '/api/notes/tags') return json(tagsOf(notes))
+    if (url.pathname === '/api/notes/tags') return json(tagsOf(notes, url.searchParams.get('archived') === 'true'))
     if (url.pathname === '/api/notes/limits') return json({ file_max_bytes: 15 << 20 })
     const n = notes.find((x) => url.pathname === `/api/notes/${x.id}`)
     if (n) return json(full(notes, n))

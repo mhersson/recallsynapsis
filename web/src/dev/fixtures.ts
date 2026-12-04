@@ -1,7 +1,7 @@
 import type { Area, Hit, Linked, Session, Token } from '../api/types.ts'
 import type { Wording } from '../pages/Projects/Brief.tsx'
 import { fieldsOf, type Decision, type Full, type Wording as Worded } from '../modules/knowledge/api.ts'
-import type { Kind, List, Note, Row, Version } from '../modules/notes/api.ts'
+import { stateOf, type Kind, type List, type Note, type Row, type Version } from '../modules/notes/api.ts'
 import type { Entry, Kinds, Now, List as TaskList, Row as TaskRow, Task } from '../modules/tasks/api.ts'
 import { add } from '../modules/tasks/dates.ts'
 import { order, sortInto } from '../modules/tasks/views.ts'
@@ -96,6 +96,7 @@ export const note = (id: number, minutes: number, n: Partial<Note>): Note => ({
   created_at: before(minutes),
   changed_at: before(minutes),
   trashed_at: null,
+  archived_at: null,
   body: '',
   said: '',
   links: [],
@@ -116,7 +117,7 @@ const label = (n: Note) => n.title || n.body.split('\n')[0].slice(0, 80)
 // A reference as the core resolves it among notes, tasks and decisions: unavailable once its item is in the trash or gone.
 function linked(ref: string, notes: Note[], tasks: Task[], decisions: Decision[] = []): Linked {
   const n = notes.find((x) => x.ref === ref && !x.trashed_at)
-  if (n) return { ref, kind: n.kind, state: n.inbox ? 'inbox' : 'filed', title: label(n), available: true }
+  if (n) return { ref, kind: n.kind, state: stateOf(n), title: label(n), available: true }
   const t = tasks.find((x) => x.ref === ref && !x.trashed_at)
   if (t) return { ref, kind: 'task', state: t.state, title: t.title, available: true }
   const d = decisions.find((x) => x.ref === ref)
@@ -138,8 +139,11 @@ export const full = (notes: Note[], n: Note, tasks: Task[] = [], decisions: Deci
 // A note trashed hours ago, changed ten hours before that.
 const trashed = (id: number, hours: number, n: Partial<Note>) => note(id, (hours + 10) * 60, { ...n, trashed_at: before(hours * 60) })
 
-// GET /api/notes/{id} for each note: the captures that wait in the inbox, then filed notes and ideas, then those in the
-// trash. A list gives the first 200 characters of the body as the excerpt.
+// A note archived hours ago, changed a day before that.
+const archived = (id: number, hours: number, n: Partial<Note>) => note(id, (hours + 24) * 60, { ...n, archived_at: before(hours * 60) })
+
+// GET /api/notes/{id} for each note: the captures that wait in the inbox, then filed notes and ideas, then the archived,
+// then those in the trash. A list gives the first 200 characters of the body as the excerpt.
 export const NOTES: Note[] = [
   note(118, 12, {
     inbox: true,
@@ -241,6 +245,16 @@ Brackets for the right wall, see https://example.test/brackets.`,
     body: 'Start a server on last night’s backup and open the inbox.',
   }),
   note(15, 8 * 24 * 60, { area: 'portal', tags: ['approval'], title: 'Marks are set per tool, never by the service', body: 'The service cannot vouch for itself.' }),
+  archived(60, 20, {
+    area: 'recallsynapsis',
+    tags: ['push'],
+    title: 'Push to the newest browser alone',
+    body: 'Settled the other way: a message goes to every browser that has notifications on.',
+    links: refs('notes:18'),
+  }),
+  archived(61, 3 * 24, { area: 'cavu', kind: 'idea', title: 'Run each task in a microVM', body: 'Firecracker in place of containers, for a stronger wall around each task.' }),
+  archived(62, 5 * 24, { inbox: true, source: 'portal', body: 'Ask the tyre hotel what the winter season costs.' }),
+  archived(63, 9 * 24, { tags: ['hytte'], title: 'Vedleveranse 2025', body: 'Tre favner bjørk, levert i september.' }),
   trashed(50, 2, {
     tags: ['garage'],
     revision: 3,
@@ -312,29 +326,40 @@ export const OLDER: Note[] = Array.from({ length: 60 }, (_, i) => {
   return note(300 + i, (10 + 2 * i) * 24 * 60, { kind, title, area, tags, body: title })
 })
 
-// GET /api/notes from notes, as the server answers it: those the query asks for, outside the trash or with trashed=true
-// in it, the most recently changed or trashed first, as many as its limit, and how many it asked for in all.
+// GET /api/notes from notes, as the server answers it: those the query asks for, outside the trash and the archive, or
+// with trashed=true in the trash or with archived=true in the archive outside it, the most recently changed, trashed or
+// archived first, as many as its limit, and how many it asked for in all.
 export function listNotes(notes: Note[], q: URLSearchParams): List {
   const asks = (key: string, value: string) => !q.has(key) || q.get(key) === value
   const trash = q.get('trashed') === 'true'
-  const when = (n: Note) => (trash ? n.trashed_at! : n.changed_at)
+  const archive = q.get('archived') === 'true'
+  const when = (n: Note) => n.trashed_at ?? n.archived_at ?? n.changed_at
   const found = notes
-    .filter((n) => !!n.trashed_at === trash && asks('inbox', String(n.inbox)) && asks('area', n.area) && asks('kind', n.kind) && (!q.has('tag') || n.tags.includes(q.get('tag')!)))
+    .filter(
+      (n) =>
+        !!n.trashed_at === trash &&
+        (trash || !!n.archived_at === archive) &&
+        asks('inbox', String(n.inbox)) &&
+        asks('area', n.area) &&
+        asks('kind', n.kind) &&
+        (!q.has('tag') || n.tags.includes(q.get('tag')!)),
+    )
     .sort((a, b) => when(b).localeCompare(when(a)))
   return { notes: found.slice(0, Number(q.get('limit')) || 50).map(row), total: found.length }
 }
 
-// GET /api/notes/tags from notes: each tag of a note outside the trash, by tag, with how many notes have it.
-export function tagsOf(notes: Note[]) {
+// GET /api/notes/tags from notes: each tag of a note outside the trash, of the archive when archived and else outside it,
+// by tag, with how many notes have it.
+export function tagsOf(notes: Note[], archived = false) {
   const count = new Map<string, number>()
-  for (const t of notes.filter((n) => !n.trashed_at).flatMap((n) => n.tags)) count.set(t, (count.get(t) ?? 0) + 1)
+  for (const t of notes.filter((n) => !n.trashed_at && !!n.archived_at === archived).flatMap((n) => n.tags)) count.set(t, (count.get(t) ?? 0) + 1)
   return { tags: [...count].sort(([a], [b]) => a.localeCompare(b)).map(([tag, count]) => ({ tag, count })) }
 }
 
-// GET /api/search from notes, as the notes module answers it: every note outside the trash whose title or body holds q,
-// in any case, and in the area asked for, if one is.
+// GET /api/search from notes, as the notes module answers it: every note outside the trash, archived or not, whose
+// title, body or tags hold q, in any case, and in the area asked for, if one is.
 export function searchNotes(notes: Note[], q: string, area: string | null): Hit[] {
-  const has = (n: Note) => (n.title + '\n' + n.body).toLowerCase().includes(q.toLowerCase())
+  const has = (n: Note) => [n.title, n.body, ...n.tags].join('\n').toLowerCase().includes(q.toLowerCase())
   return notes
     .filter((n) => !n.trashed_at && has(n) && (!area || n.area === area))
     .map((n) => ({
@@ -343,7 +368,7 @@ export function searchNotes(notes: Note[], q: string, area: string | null): Hit[
       title: label(n),
       snippet: n.body,
       area: n.area,
-      state: n.inbox ? 'inbox' : 'filed',
+      state: stateOf(n),
       changed_at: n.changed_at,
     }))
 }

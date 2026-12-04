@@ -26,7 +26,7 @@ test('with tasks and notes on, a person lands on Tasks, which heads the side bar
   const { where } = await open('/')
   // Tasks opens its first task beside the list on desktop.
   await waitFor(() => expect(where()).toBe('/tasks/1'))
-  expect(links().slice(0, 6)).toEqual(['/tasks', '/inbox', '/notes', '/ideas', '/trash', '/search'])
+  expect(links().slice(0, 7)).toEqual(['/tasks', '/inbox', '/notes', '/ideas', '/archive', '/trash', '/search'])
   expect(counted().slice(0, 2)).toEqual(['1', '2'])
   expect(calls.map((c) => c.path)).toContain('/api/tasks?unsorted=true&limit=1')
   // Capture stays notes'.
@@ -39,7 +39,7 @@ test('with tasks and notes on, the phone has Tasks, Inbox, Capture, Notes and Mo
   await open('/more')
   expect(links()).toEqual(['/tasks', '/inbox', '/capture', '/notes', '/more'])
   const rows = within(screen.getByRole('main')).getAllByRole('link').map((a) => a.getAttribute('href'))
-  expect(rows).toEqual(['/ideas', '/trash', '/projects', '/search', '/settings'])
+  expect(rows).toEqual(['/ideas', '/archive', '/trash', '/projects', '/search', '/settings'])
 })
 
 test('without tasks the shell is as it was', async () => {
@@ -54,7 +54,7 @@ test('without tasks the shell is as it was', async () => {
   server(['notes'])
   await open('/')
   expect(links()).not.toContain('/tasks')
-  expect(links().slice(0, 5)).toEqual(['/inbox', '/notes', '/ideas', '/trash', '/search'])
+  expect(links().slice(0, 6)).toEqual(['/inbox', '/notes', '/ideas', '/archive', '/trash', '/search'])
 })
 
 test('with tasks alone a person lands on Tasks, with no action, and the phone keeps Projects as a tab', async () => {

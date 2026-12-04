@@ -90,7 +90,7 @@ export default function Trash() {
             {restored.title || restored.excerpt} is restored to {nameOf(areas, restored.area)}.
           </div>
           <p className="nd">
-            It is back where it was, with its history and its attachments. <Link to={`/notes/${restored.id}`}>Open it</Link>
+            It is back where it was, with its history and its attachments. <Link to={`/${restored.archived_at ? 'archive' : 'notes'}/${restored.id}`}>Open it</Link>
           </p>
         </div>
       )}

@@ -8,7 +8,7 @@ import { mark, type Row } from './api.ts'
 type RowsProps = { notes: Row[]; areas: Area[]; to: (r: Row) => string; open?: number; trashed?: boolean }
 
 // Notes as a list gives them, each a link to its page; open is the one open beside the list. The trash's say when each
-// was trashed in place of their tags and when they changed.
+// was trashed in place of their tags and when they changed, and the archive's when each was archived.
 export function Rows({ notes, areas, to, open, trashed }: RowsProps) {
   // A link to the page shown replaces it; the open row keeps the page's state, so closing the note goes where it would.
   const { state } = useLocation()
@@ -21,9 +21,10 @@ export function Rows({ notes, areas, to, open, trashed }: RowsProps) {
             <span className="t1">{r.title || r.excerpt}</span>
             <span className="t2">
               <span>{nameOf(areas, r.area)}</span>
+              {r.inbox && <span>in the inbox</span>}
               {trashed ? (
                 <>
-                  {r.inbox && <span>in the inbox</span>}
+                  {r.archived_at && <span>archived</span>}
                   <span>trashed {ago(r.trashed_at!)}</span>
                 </>
               ) : (
@@ -31,7 +32,7 @@ export function Rows({ notes, areas, to, open, trashed }: RowsProps) {
                   {r.tags.map((t) => (
                     <span key={t}>#{t}</span>
                   ))}
-                  <span>{ago(r.changed_at)}</span>
+                  <span>{r.archived_at ? `archived ${ago(r.archived_at)}` : ago(r.changed_at)}</span>
                 </>
               )}
             </span>

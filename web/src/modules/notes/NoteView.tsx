@@ -15,12 +15,13 @@ import { useNarrow } from '../../components/useNarrow.ts'
 import { useUnsaved } from '../../components/useUnsaved.tsx'
 import { useModules } from '../../session.ts'
 import type { Maker, Named } from '../registry.ts'
-import { count, mark, type Kind, type Note, type Version } from './api.ts'
+import { count, listedIn, mark, stateOf, type Kind, type Note, type Version } from './api.ts'
 import { Place } from './Filing.tsx'
 import Files from './Files.tsx'
 import History, { RevisionView } from './History.tsx'
 import { AttachIcon } from './icons.tsx'
 import MadeNotice from './MadeNotice.tsx'
+import { ArchiveIcon } from './nav.tsx'
 import TagField from './TagField.tsx'
 import { size, useUploads } from './uploads.ts'
 import './Sections.css'
@@ -42,7 +43,8 @@ const changeOf = (d: Draft) => ({
 })
 
 // A note, read first; Edit swaps in a text area that no read of the note replaces, and in the trash it is read only.
-// onChanged tells of a change made here, onGone of the note trashed or deleted, onRestored, when given, of a restore.
+// onChanged tells of a change made here, onGone of the note archived, trashed or deleted, onRestored, when given, of the
+// note brought back from the trash or the archive.
 export default function NoteView({ id, areas, onGone, onChanged, onRestored }: Props) {
   const narrow = useNarrow()
   const [note, setNote] = useState<Note>()
@@ -180,7 +182,7 @@ export default function NoteView({ id, areas, onGone, onChanged, onRestored }: P
   }
   const form = making && (
     <making.maker.form
-      of={{ ref: note.ref, kind: note.kind, state: note.inbox ? 'inbox' : 'filed', title: note.title }}
+      of={{ ref: note.ref, kind: note.kind, state: stateOf(note), title: note.title }}
       text={note.body}
       area={note.area}
       areas={areas}
@@ -300,6 +302,7 @@ export default function NoteView({ id, areas, onGone, onChanged, onRestored }: P
     )
 
   const trashed = !!note.trashed_at
+  const archived = !!note.archived_at
   const remove = () =>
     api('DELETE', `/notes/${id}`).then(
       () => {
@@ -327,6 +330,13 @@ export default function NoteView({ id, areas, onGone, onChanged, onRestored }: P
           {m.label}
         </button>
       ))}
+      <button
+        className="btn"
+        disabled={sending}
+        onClick={() => void send('POST', `/notes/${id}/${archived ? 'unarchive' : 'archive'}`, undefined, archived ? onRestored : onGone).then(setRefused)}
+      >
+        {archived ? 'Restore' : 'Archive'}
+      </button>
       <button className="btn danger" disabled={sending} onClick={() => void send('POST', `/notes/${id}/trash`, undefined, onGone).then(setRefused)}>
         Trash
       </button>
@@ -382,11 +392,12 @@ export default function NoteView({ id, areas, onGone, onChanged, onRestored }: P
         <span>{note.kind}</span>
         <span>{nameOf(areas, note.area)}</span>
         {note.inbox && <span>in the inbox</span>}
+        {archived && <span>archived {ago(note.archived_at!)}</span>}
         <span>{trashed ? `trashed ${ago(note.trashed_at!)}` : `changed ${ago(note.changed_at)}`}</span>
         <span>{from(note.source)}</span>
         <span>revision {note.revision}</span>
       </span>
-      {trashed && (
+      {trashed ? (
         <div className="notice">
           <div className="nt">
             <TrashIcon />
@@ -394,6 +405,16 @@ export default function NoteView({ id, areas, onGone, onChanged, onRestored }: P
           </div>
           <p className="nd">It cannot be changed, and no list, search or link finds it until it is restored.</p>
         </div>
+      ) : (
+        archived && (
+          <div className="notice">
+            <div className="nt">
+              <ArchiveIcon />
+              Archived
+            </div>
+            <p className="nd">It is in no list but the archive's, and search and links still find it. Restore brings it back to {listedIn(note)[1]}.</p>
+          </div>
+        )
       )}
       {alert}
       <Markdown text={note.body} />
