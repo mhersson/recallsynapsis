@@ -4,7 +4,7 @@ import { full, note, refs, searchNotes } from '../../dev/fixtures.ts'
 import { open } from '../../test-app.tsx'
 import { json, narrow, type Call } from '../../test-server.ts'
 import type { Note } from './api.ts'
-import { notesServer } from './test-notes.ts'
+import { capture, notesServer } from './test-notes.ts'
 
 afterEach(() => vi.unstubAllGlobals())
 
@@ -79,24 +79,28 @@ test('the archive’s dropdowns ask for what they choose among the archived, wit
 })
 
 test.each([
-  ['a note', {}, '/notes/2', 'a.row'],
-  ['an idea', { kind: 'idea' }, '/ideas/2', 'a.row'],
-  ['a capture', { inbox: true }, '/inbox', '.pick'],
-] as const)('Restore brings %s back from the archive, the notice leads to it where it is listed, and no other opens unasked', async (_, n, to, listed) => {
+  ['a note', {}, '/notes/1'],
+  ['an idea', { kind: 'idea' }, '/ideas/1'],
+  // A newer capture waits in the inbox too, which the Inbox would open in place of the one restored.
+  ['a capture', { inbox: true }, '/notes/1'],
+] as const)('Restore of %s picked from the archive on desktop leaves the archive as filtered with none open, and the notice opens that one', async (_, n, to) => {
   narrow(false)
-  const notes = [archived(1, 30), archived(2, 5, n)]
-  const calls = server(notes)
-  const { where } = await open('/archive/2')
-  await waitFor(() => expect(tools()).toHaveLength(3))
+  const calls = server([archived(1, 30, n), archived(2, 5), capture(3, 1)])
+  const { where } = await open('/archive?area=personal')
+  const heading = () => main().querySelector('.note-read h1')
+  await waitFor(() => expect(heading()).toHaveTextContent('note 2'))
+  await userEvent.click(rows()[1])
+  await waitFor(() => expect(heading()).toHaveTextContent('note 1'))
+  expect(where()).toBe('/archive/1?area=personal')
   await userEvent.click(archive())
-  expect(writes(calls)).toEqual([['POST', '/api/notes/2/unarchive']])
-  await waitFor(() => expect(where()).toBe('/archive'))
-  await waitFor(() => expect(hrefs()).toEqual(['/archive/1']))
+  expect(writes(calls)).toEqual([['POST', '/api/notes/1/unarchive']])
+  await waitFor(() => expect(where()).toBe('/archive?area=personal'))
+  await waitFor(() => expect(hrefs()).toEqual(['/archive/2?area=personal']))
   expect(main().querySelector('.note-read')).toBeNull()
 
   await userEvent.click(within(restored()!).getByRole('link'))
   await waitFor(() => expect(where()).toBe(to))
-  await waitFor(() => expect(main().querySelectorAll(listed)).toHaveLength(1))
+  await waitFor(() => expect(heading()).toHaveTextContent('note 1'))
 })
 
 test('on a phone an archived note opens as a page with Restore at its foot, which goes back to the archive', async () => {

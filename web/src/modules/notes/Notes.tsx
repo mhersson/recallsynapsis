@@ -96,10 +96,13 @@ export default function Notes({ bank = false, archive = false }: { bank?: boolea
     ))
   else listed = rows(list.notes)
 
+  // A restore on desktop leaves the list as filtered, with none open under its notice: going back could open the note
+  // that was open before a row was picked.
   const leave = (n?: Note) => {
     setGone(id)
     setRestored(n)
-    close()
+    if (n && !narrow) void navigate(base + search, { replace: true })
+    else close()
   }
   const [to, place] = restored ? listedIn(restored) : []
   const sub = archive ? 'The most recently archived first. Search finds them too.' : bank ? 'Every idea, across the personal area and the projects.' : 'The most recently changed first.'

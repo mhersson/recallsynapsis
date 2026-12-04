@@ -78,6 +78,7 @@ export const mark = (kind: string, inbox: boolean) => (inbox ? 'wait' : kind ===
 // A note's state as a hit or a link gives it.
 export const stateOf = (r: Row) => (r.archived_at ? 'archived' : r.inbox ? 'inbox' : 'filed')
 
-// Where a note out of the archive is listed, and what that list is called: the Inbox while it waits there, else Notes or
-// the idea bank, with the note open.
-export const listedIn = (r: Row) => (r.inbox ? ['/inbox', 'the Inbox'] : r.kind === 'idea' ? [`/ideas/${r.id}`, 'the idea bank'] : [`/notes/${r.id}`, 'Notes'])
+// The page that opens a note out of the archive, and the list it is back in: the Inbox while it waits there, else Notes or
+// the idea bank. The Inbox opens its newest capture whatever the address, so a capture opens on its own page in Notes.
+export const listedIn = (r: Row) =>
+  r.inbox ? [`/notes/${r.id}`, 'the Inbox'] : r.kind === 'idea' ? [`/ideas/${r.id}`, 'the idea bank'] : [`/notes/${r.id}`, 'Notes']
