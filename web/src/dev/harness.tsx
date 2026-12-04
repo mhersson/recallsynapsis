@@ -356,7 +356,7 @@ function answerNotes(method: string, url: URL, body: Record<string, unknown>, fi
     return told(n)
   }
   if (url.pathname === '/api/notes' && method === 'GET') return json(listNotes(notes, url.searchParams))
-  if (url.pathname === '/api/notes/tags' && method === 'GET') return json(tagsOf(notes))
+  if (url.pathname === '/api/notes/tags' && method === 'GET') return json(tagsOf(notes, url.searchParams.get('archived') === 'true'))
   if (url.pathname === '/api/notes/limits' && method === 'GET') return json({ file_max_bytes: 15 << 20 })
   if (url.pathname === '/api/notes/trash' && method === 'DELETE') {
     for (const n of notes.filter((x) => x.trashed_at)) notes.splice(notes.indexOf(n), 1)
@@ -374,7 +374,7 @@ function answerNotes(method: string, url: URL, body: Record<string, unknown>, fi
     notes.push(n)
     return json(changed(n), 201)
   }
-  const [, id, part, sub, restore] = /^\/api\/notes\/(\d+)(?:\/(trash|restore|files|revisions)(?:\/(\d+)(\/restore)?)?)?$/.exec(url.pathname) ?? []
+  const [, id, part, sub, restore] = /^\/api\/notes\/(\d+)(?:\/(trash|restore|archive|unarchive|files|revisions)(?:\/(\d+)(\/restore)?)?)?$/.exec(url.pathname) ?? []
   const n = notes.find((x) => x.id === Number(id))
   if (!n) return json({ error: 'not found' }, 404)
   const revisions = historyOf(n)
@@ -405,7 +405,9 @@ function answerNotes(method: string, url: URL, body: Record<string, unknown>, fi
   if (part) {
     if (method === 'POST' && part === 'trash') return json(told(Object.assign(n, { trashed_at: new Date().toISOString() })))
     if (method === 'POST' && part === 'restore') return json(told(Object.assign(n, { trashed_at: null })))
-    return json({ error: 'not found' }, 404)
+    if (method !== 'POST' || !part.endsWith('archive')) return json({ error: 'not found' }, 404)
+    if (n.trashed_at) return json({ error: 'the note is in the trash, and is restored before it is changed: conflict' }, 409)
+    return json(told(Object.assign(n, { archived_at: part === 'archive' ? (n.archived_at ?? new Date().toISOString()) : null })))
   }
   if (method === 'GET') return json(full(notes, n, tasks, decisions))
   if (method === 'DELETE') {

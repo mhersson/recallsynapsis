@@ -71,7 +71,7 @@ switched on again it has it all back.
 
 `[modules.notes]` is the notes module: notes and ideas in the areas, with their
 tags, links, attached files and history, the inbox of captures that wait to be
-filed, and the trash.
+filed, the archive, and the trash.
 
 | Key | Default | Meaning |
 | --- | --- | --- |

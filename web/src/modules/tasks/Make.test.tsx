@@ -47,10 +47,10 @@ function server(notes: Note[], tasks: Task[] = [], answer: (c: Call) => Response
 const shelves = () => note(7, 30, { area: 'garden', title: 'Shelves', body: 'Left wall 240 cm.' })
 
 test.each([
-  [['notes'], false, 2],
-  [['notes', 'tasks'], false, 3],
-  [['notes'], true, 2],
-  [['notes', 'tasks'], true, 3],
+  [['notes'], false, 3],
+  [['notes', 'tasks'], false, 4],
+  [['notes'], true, 3],
+  [['notes', 'tasks'], true, 4],
 ])('with %j on and a phone %s, a note’s page offers %i tools', async (modules, phone, n) => {
   narrow(phone)
   server([shelves()], [], undefined, modules)
@@ -201,13 +201,13 @@ test('on a phone Make a task is the note’s page, Save above Cancel; leaving it
   expect(cancel).toBeEnabled()
   await userEvent.click(save)
   expect(writes(calls)).toEqual([['POST', '/api/tasks', { tasks: [{ title: 'Shelves', notes: 'by hand', area: 'garden', links: ['notes:7'] }] }]])
-  await waitFor(() => expect(tools()).toHaveLength(3))
+  await waitFor(() => expect(tools()).toHaveLength(4))
   expect(where()).toBe('/notes/7')
 })
 
 test.each([
-  [['notes'], 2],
-  [['notes', 'tasks'], 3],
+  [['notes'], 3],
+  [['notes', 'tasks'], 4],
 ])('with %j on, the Inbox’s filing box offers %i buttons', async (modules, n) => {
   narrow(false)
   server([capture(1, 5)], [], undefined, modules)

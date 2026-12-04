@@ -27,6 +27,7 @@ func (n notes) tools() []module.Tool {
 			"to find a note to read or change, or to see what waits in the inbox. To find notes by what they say, use search. "+
 			`area is one project or area, by its slug or name as list_areas gives them, kind is "note" or "idea", `+
 			"and tag gives the notes with that tag. inbox true gives only the captures that wait in the inbox, and false only the filed notes. "+
+			"Archived notes are left out, unless archived is true, which gives the archive alone, the most recently archived first. "+
 			"limit is how many to give, 50 unless given, and total says how many match in all.",
 			module.Read, n.listNotes),
 		module.NewTool("get_note", "Read one of the owner's notes in full, by its ref (notes:ID), as list_notes and search give it: "+
@@ -42,8 +43,18 @@ func (n notes) tools() []module.Tool {
 			"A change of area, kind or tags files a note that waits in the inbox; inbox false files it where it is, and true puts it back there. "+
 			"If a text is refused as too long, ask the owner what to keep.",
 			module.Write, n.updateNote),
+		module.NewTool("archive_note", "Archive one of the owner's notes or ideas, by its ref (notes:ID), when the owner says it needs no more attention. "+
+			"It leaves the inbox and every list but the archive's, and keeps its text, tags, links, files and history: "+
+			"search and get_note still find it, and unarchive_note brings it back. "+
+			"Gives the note as list_notes lists it, with when it was archived.",
+			module.Write, n.archiveNote(true)),
+		module.NewTool("unarchive_note", "Bring one of the owner's archived notes or ideas back, by its ref (notes:ID), when the owner asks for it: "+
+			"it returns to the inbox when it waited there, and else to its area's notes or ideas. "+
+			"Gives the note as list_notes lists it.",
+			module.Write, n.archiveNote(false)),
 		module.NewTool("trash_note", "Move one of the owner's notes to the trash, by its ref (notes:ID), only when the owner asks you to remove it. "+
 			"No tool finds the note after that: it leaves every list and search, and no tool restores it or deletes it for good. "+
+			"To put a note away that may be wanted again, archive it with archive_note instead. "+
 			"Gives the note as list_notes lists it, with when it was trashed.",
 			module.Write, n.trashNote),
 	}
@@ -61,11 +72,12 @@ type captureIn struct {
 
 // listIn is what list_notes takes.
 type listIn struct {
-	Area  string `json:"area,omitempty"`
-	Kind  string `json:"kind,omitempty"`
-	Inbox *bool  `json:"inbox,omitempty"`
-	Tag   string `json:"tag,omitempty"`
-	Limit int    `json:"limit,omitempty"`
+	Area     string `json:"area,omitempty"`
+	Kind     string `json:"kind,omitempty"`
+	Inbox    *bool  `json:"inbox,omitempty"`
+	Tag      string `json:"tag,omitempty"`
+	Archived bool   `json:"archived,omitempty"`
+	Limit    int    `json:"limit,omitempty"`
 }
 
 // refIn is what a tool of one note takes.
@@ -96,7 +108,7 @@ func (n notes) createNote(ctx context.Context, in captureIn) (row, error) {
 }
 
 func (n notes) listNotes(ctx context.Context, in listIn) (page, error) {
-	return n.list(ctx, filter{area: in.Area, kind: in.Kind, inbox: in.Inbox, tag: in.Tag, limit: in.Limit})
+	return n.list(ctx, filter{area: in.Area, kind: in.Kind, inbox: in.Inbox, tag: in.Tag, archived: in.Archived, limit: in.Limit})
 }
 
 func (n notes) getNote(ctx context.Context, in refIn) (note, error) {
@@ -131,6 +143,21 @@ func (n notes) trashNote(ctx context.Context, in refIn) (row, error) {
 	out, err := n.trash(ctx, id, true)
 
 	return out.row, err
+}
+
+// archiveNote gives the tool that puts the note it names in the archive, or
+// takes it out when archived is false.
+func (n notes) archiveNote(archived bool) func(context.Context, refIn) (row, error) {
+	return func(ctx context.Context, in refIn) (row, error) {
+		id, err := n.open(ctx, in.Ref)
+		if err != nil {
+			return row{}, err
+		}
+
+		out, err := n.archive(ctx, id, archived)
+
+		return out.row, err
+	}
 }
 
 // open gives the id of the caller's note that ref names. No tool finds a note

@@ -744,7 +744,8 @@ func TestANoteOfOneUserIsFoundByNoRouteOfAnother(t *testing.T) {
 	refused(t, http.StatusNotFound, code, answer)
 }
 
-// trash sends note to the trash, or out of it with "/restore", and returns the note it answers.
+// trash sends note to the trash, or out of it with "/restore", or in and out
+// of the archive with "/archive" and "/unarchive", and returns the note it answers.
 func (f *fixture) trash(t *testing.T, note object, to, auth string) object {
 	t.Helper()
 
@@ -1139,6 +1140,9 @@ func TestEachWriteReachesAnOpenStream(t *testing.T) {
 
 	beds := f.create(t, `{"title":"Beds","area":"garden"}`, f.laptop)
 	expect(beds, "garden") // and not the trashing that changed nothing
+	expect(f.trash(t, beds, "/archive", f.laptop), "garden")
+	f.trash(t, beds, "/archive", f.laptop)
+	expect(f.trash(t, beds, "/unarchive", f.laptop), "garden") // and not the archiving that changed nothing
 	expect(f.trash(t, made, "/restore", f.laptop), "personal")
 	expect(f.trash(t, made, "/trash", f.laptop), "personal")
 

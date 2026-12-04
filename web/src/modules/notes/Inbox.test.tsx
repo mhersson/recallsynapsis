@@ -9,8 +9,9 @@ afterEach(() => vi.unstubAllGlobals())
 const rows = () => [...document.querySelectorAll<HTMLElement>('.pick')]
 const strips = () => [...document.querySelectorAll<HTMLElement>('.strip')]
 const box = () => within(document.querySelector<HTMLElement>('.filing')!)
-// The box's buttons end with File and Trash, after the tags.
-const file = () => box().getAllByRole('button').at(-2)!
+// The box's buttons end with File, Archive and Trash, after the tags.
+const file = () => box().getAllByRole('button').at(-3)!
+const archive = () => box().getAllByRole('button').at(-2)!
 const trash = () => box().getAllByRole('button').at(-1)!
 const nav = () => within(screen.getByRole('navigation')).getAllByRole('link')
 const count = () => nav().find((a) => a.getAttribute('href') === '/inbox')?.querySelector('.cnt')
@@ -114,6 +115,31 @@ test('Trash sends the capture to the trash, and it leaves the list', async () =>
   await userEvent.click(trash())
   expect(writes(calls).map((c) => [c.method, c.path])).toEqual([['POST', '/api/notes/2/trash']])
   await waitFor(() => expect(rows()).toHaveLength(1))
+})
+
+test.each([false, true])('Archive puts the capture away, and it leaves the list and the count of what waits (phone: %s)', async (phone) => {
+  vi.useFakeTimers({ shouldAdvanceTime: true })
+  try {
+    narrow(phone)
+    const notes = [capture(1, 30), capture(2, 5)]
+    const calls = notesServer(notes, (c) => {
+      if (c.method !== 'POST') return
+      notes[1].archived_at = new Date().toISOString()
+      return json(notes[1])
+    })
+    await open('/inbox')
+    const es = FakeEventSource.all[0]
+    await act(async () => es.open())
+    expect(count()).toHaveTextContent('2')
+    await userEvent.setup({ advanceTimers: vi.advanceTimersByTime }).click(archive())
+    expect(writes(calls).map((c) => [c.method, c.path])).toEqual([['POST', '/api/notes/2/archive']])
+    act(() => es.send({ module: 'notes', kind: 'note', id: 2, area: 1 }))
+    await act(() => vi.advanceTimersByTimeAsync(2000))
+    expect(phone ? strips() : rows()).toHaveLength(1)
+    expect(count()).toHaveTextContent('1')
+  } finally {
+    vi.useRealTimers()
+  }
 })
 
 test('Open leads from the capture open for filing to its page', async () => {

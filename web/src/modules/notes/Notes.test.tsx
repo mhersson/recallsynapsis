@@ -33,7 +33,7 @@ const note1 = () => within(screen.getByRole('main').querySelector<HTMLElement>('
 const selects = () => main().getAllByRole('combobox') as HTMLSelectElement[]
 const lists = (calls: Call[]) => calls.filter((c) => c.path.startsWith('/api/notes?inbox=false')).map((c) => c.path)
 const writes = (calls: Call[]) => calls.filter((c) => c.method !== 'GET').map((c) => [c.method, c.path, c.body])
-// Edit and Trash, in the head of a note on desktop and at its foot on a phone.
+// Edit, Archive and Trash, in the head of a note on desktop and at its foot on a phone.
 const tools = () => [...screen.getByRole('main').querySelectorAll<HTMLElement>('.note-read > .page-head .btn, .note-foot .btn')]
 // The editor's buttons come last on the note, the save first here: Save and Cancel, or, after a refused save, Save mine
 // over it and Give up mine. On desktop the save stands last, at the right, and on a phone first.
@@ -351,7 +351,7 @@ test('Trash sends the note to the trash, it leaves the list, and the newest open
   narrow(false)
   const calls = server([filed(1, 30), filed(2, 5)])
   await open('/notes')
-  await userEvent.click(tools()[1])
+  await userEvent.click(tools().at(-1)!)
   expect(writes(calls)).toEqual([['POST', '/api/notes/2/trash', undefined]])
   await waitFor(() => expect(rows().map((r) => r.getAttribute('href'))).toEqual(['/notes/1']))
   await waitFor(() => expect(note1().getByRole('heading', { level: 1 })).toHaveTextContent('note 1'))
@@ -369,7 +369,7 @@ test('after Trash the newest of what is left opens, though the list answers only
   const { where } = await open('/notes')
   await waitFor(() => expect(where()).toBe('/notes/2'))
   hold = true
-  await userEvent.click(tools()[1])
+  await userEvent.click(tools().at(-1)!)
   await waitFor(() => expect(where()).toBe('/notes/1'))
   await act(async () => held.forEach((answer) => answer()))
   expect(rows().map((r) => r.getAttribute('href'))).toEqual(['/notes/1'])
@@ -382,7 +382,7 @@ test('Trash of the note opened unasked, after a click on its own row, still open
   const { where } = await open('/notes')
   await waitFor(() => expect(where()).toBe('/notes/2'))
   await userEvent.click(rows()[0])
-  await userEvent.click(tools()[1])
+  await userEvent.click(tools().at(-1)!)
   await waitFor(() => expect(where()).toBe('/notes/1'))
 })
 
@@ -391,8 +391,8 @@ test('Trash on a phone goes back to the list as it was filtered', async () => {
   const calls = server([filed(1, 30), filed(2, 5, { kind: 'idea' })])
   const { where } = await open('/notes?kind=idea')
   await userEvent.click(rows()[0])
-  await waitFor(() => expect(tools()).toHaveLength(2))
-  await userEvent.click(tools()[1])
+  await waitFor(() => expect(tools()).toHaveLength(3))
+  await userEvent.click(tools().at(-1)!)
   expect(writes(calls)).toEqual([['POST', '/api/notes/2/trash', undefined]])
   await waitFor(() => expect(where()).toBe('/notes?kind=idea'))
 })

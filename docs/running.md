@@ -115,9 +115,11 @@ once, and one that needs a tap waits for the owner to allow it.
 | `search` | `read` | searches every area or one, the hits grouped by module | free |
 | `update_area` | `write` | replaces an area's brief whole, from the revision it names, with the owner's words kept on the revision | needs a tap |
 | `create_note` | `write` | saves a note or an idea: in the area it names, an idea that names none in the personal area, and any other in the inbox | free |
-| `list_notes` | `read` | lists notes and ideas by area, kind, inbox flag and tag, the most recently changed first | free |
-| `get_note` | `read` | reads one note in full, with its links, what links to it, and the id, name, type and size of each file | free |
+| `list_notes` | `read` | lists notes and ideas by area, kind, inbox flag and tag, the most recently changed first, leaving out the archived; or with `archived` the archive alone, the most recently archived first | free |
+| `get_note` | `read` | reads one note in full, archived or not, with its links, what links to it, and the id, name, type and size of each file | free |
 | `update_note` | `write` | changes a note's title, body, kind, area, tags, links or inbox flag, or adds text to its body | free |
+| `archive_note` | `write` | archives a note or an idea, which leaves every list but the archive's and keeps its text, tags, links, files and history | free |
+| `unarchive_note` | `write` | takes a note or an idea out of the archive, back to the inbox when it waited there and else to its area's notes or ideas | free |
 | `trash_note` | `write` | moves a note to the trash | needs a tap |
 | `create_tasks` | `write` | saves 1 to 50 tasks, all or none, each in the area it names or else the personal area, with the owner's words kept on each | free |
 | `list_tasks` | `read` | lists the open or the done tasks by area, list, a span of dates or what waits to be sorted, and tells which day it is | free |

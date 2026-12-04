@@ -312,6 +312,14 @@ Every package states its one responsibility in its package comment, and
   the trash is in no list but the trash's, is found by no search, counts for no
   tag and cannot be changed. Trashing and restoring it write no revision, and
   only the session cookie deletes it for good, alone or by emptying the trash. A
+  note archived, a note or an idea, filed or in the inbox, is in no list but the
+  archive's, which gives the most recently archived first, and its tags count
+  in the archive's tags alone; it is found by search and links, each giving its
+  state as `archived`, keeps its links, files and revisions, and is changed as
+  any other. Archiving and taking it out write no revision, and leave its inbox
+  flag, so it goes back to the list it left. A note in the trash is neither
+  archived nor taken out, and an archived one goes to the trash and comes back
+  archived, so the trash holds both. Every note starts outside the archive. A
   note's files, at most `file_max_mib` each, are attached, read and removed with
   the session cookie alone, and attaching and removing one write no revision. An
   upload is written under `tmp/`, hashed as it arrives, and renamed into
@@ -322,7 +330,8 @@ Every package states its one responsibility in its package comment, and
   its own origin alone: inline as its type only when it is a PNG, JPEG, GIF or
   WebP image, else as a download of `application/octet-stream`, so no page loads
   one as a script or a style. Its MCP tools, `create_note`, `list_notes`,
-  `get_note`, `update_note` and `trash_note`, each call what a REST route calls,
+  `get_note`, `update_note`, `archive_note`, `unarchive_note` and `trash_note`,
+  each call what a REST route calls,
   find no note in the trash, and refuse a text over `capture_max_chars`
   characters, which REST does not cap. `create_note` files a capture in the area
   it names, an idea that names none in the personal area and any other in the

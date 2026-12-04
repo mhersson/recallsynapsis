@@ -30,3 +30,10 @@ export function Waiting() {
   useNotes(() => void api<List>('GET', '/notes?inbox=true&limit=1').then((r) => setN(r.total), () => {}))
   return n || null
 }
+
+export const ArchiveIcon = () => (
+  <Icon>
+    <path d="M2 3h12v3H2z" />
+    <path d="M3 6v7.5h10V6M6.5 8.5h3" />
+  </Icon>
+)

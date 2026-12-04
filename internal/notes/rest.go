@@ -1,10 +1,12 @@
 package notes
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"mime"
 	"net/http"
+	"net/url"
 	"os"
 	"slices"
 	"strconv"
@@ -14,31 +16,31 @@ import (
 	"github.com/mhersson/recallsynapsis/internal/store"
 )
 
-// serveList answers the notes that ?area=, ?kind=, ?inbox=, ?tag=, ?trashed= and ?limit= ask for.
+// serveList answers the notes that ?area=, ?kind=, ?inbox=, ?tag=, ?trashed=, ?archived= and ?limit= ask for.
 func (n notes) serveList(w http.ResponseWriter, r *http.Request) error {
 	q := r.URL.Query()
 	f := filter{area: q.Get("area"), kind: q.Get("kind"), tag: q.Get("tag")}
 
-	switch v := q.Get("inbox"); v {
-	case "":
-	case "true", "false":
-		inbox := v == "true"
+	if q.Get("inbox") != "" {
+		inbox, err := flag(q, "inbox")
+		if err != nil {
+			return err
+		}
+
 		f.inbox = &inbox
-	default:
-		return &module.Refusal{Status: http.StatusBadRequest, Text: `inbox is "true" or "false"`}
 	}
 
-	switch q.Get("trashed") {
-	case "", "false":
-	case "true":
-		f.trashed = true
-	default:
-		return &module.Refusal{Status: http.StatusBadRequest, Text: `trashed is "true" or "false"`}
+	var err error
+	if f.trashed, err = flag(q, "trashed"); err != nil {
+		return err
+	}
+
+	if f.archived, err = flag(q, "archived"); err != nil {
+		return err
 	}
 
 	// list takes a limit of 0 for its default, which a request names by leaving it out.
 	if v := q.Get("limit"); v != "" {
-		var err error
 		if f.limit, err = strconv.Atoi(v); err != nil || f.limit == 0 {
 			return errLimit
 		}
@@ -54,8 +56,14 @@ func (n notes) serveList(w http.ResponseWriter, r *http.Request) error {
 	return nil
 }
 
+// serveTags answers the tags of the notes outside the archive, or in it with ?archived=true.
 func (n notes) serveTags(w http.ResponseWriter, r *http.Request) error {
-	out, err := n.tags(r.Context())
+	archived, err := flag(r.URL.Query(), "archived")
+	if err != nil {
+		return err
+	}
+
+	out, err := n.tags(r.Context(), archived)
 	if err != nil {
 		return err
 	}
@@ -125,16 +133,16 @@ func (n notes) serveChange(w http.ResponseWriter, r *http.Request) error {
 	return nil
 }
 
-// serveTrash answers the note once it is in the trash, or out of it when
-// trashed is false.
-func (n notes) serveTrash(trashed bool) func(http.ResponseWriter, *http.Request) error {
+// servePut answers the note once put, trash or archive, has put it there, or
+// taken it out when in is false.
+func (n notes) servePut(put func(context.Context, int64, bool) (note, error), in bool) func(http.ResponseWriter, *http.Request) error {
 	return func(w http.ResponseWriter, r *http.Request) error {
 		id, err := noteID(r)
 		if err != nil {
 			return err
 		}
 
-		out, err := n.trash(r.Context(), id, trashed)
+		out, err := put(r.Context(), id, in)
 		if err != nil {
 			return err
 		}
@@ -300,6 +308,18 @@ func (n notes) serveDetach(w http.ResponseWriter, r *http.Request) error {
 	w.WriteHeader(http.StatusNoContent)
 
 	return nil
+}
+
+// flag reads ?key= as "true" or "false", and false when it is left out.
+func flag(q url.Values, key string) (bool, error) {
+	switch q.Get(key) {
+	case "", "false":
+		return false, nil
+	case "true":
+		return true, nil
+	}
+
+	return false, &module.Refusal{Status: http.StatusBadRequest, Text: key + ` is "true" or "false"`}
 }
 
 // noteID reads the id in the path; one that is not a number names no note.

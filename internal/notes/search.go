@@ -17,17 +17,18 @@ const (
 
 const (
 	// hitColumns are a hit's, in the order search reads them.
-	hitColumns = `notes.id, area_id, kind, notes.title, notes.body, inbox, changed_at,
+	hitColumns = `notes.id, area_id, kind, notes.title, notes.body, inbox, archived_at IS NOT NULL, changed_at,
 		coalesce((SELECT group_concat(tag, ' ') FROM note_tags WHERE note_id = notes.id), '')`
 	// within keeps a search to the user ?1's notes outside the trash, in the area ?2 unless it is 0.
 	within = `user_id = ?1 AND ?2 IN (0, area_id) AND trashed_at IS NULL`
 )
 
-// search gives the caller's notes outside the trash, within q's area unless
-// it is 0, that hold every word of q's text in their title, body or tags, in
-// any case: the best ranked first, and at most maxHits. A word too short for
-// the index is looked for in the notes the other words found, or in every
-// note, the most recently changed first, when no word is long enough.
+// search gives the caller's notes outside the trash, archived or not, within
+// q's area unless it is 0, that hold every word of q's text in their title,
+// body or tags, in any case: the best ranked first, and at most maxHits. A
+// word too short for the index is looked for in the notes the other words
+// found, or in every note, the most recently changed first, when no word is
+// long enough.
 func (n notes) search(ctx context.Context, q module.Query) ([]module.Hit, error) {
 	c, _ := module.CallerFrom(ctx)
 
@@ -61,10 +62,10 @@ func (n notes) search(ctx context.Context, q module.Query) ([]module.Hit, error)
 			h                 module.Hit
 			id, changed       int64
 			title, body, tags string
-			inbox             bool
+			inbox, archived   bool
 		)
 
-		if err := rows.Scan(&id, &h.AreaID, &h.Kind, &title, &body, &inbox, &changed, &tags); err != nil {
+		if err := rows.Scan(&id, &h.AreaID, &h.Kind, &title, &body, &inbox, &archived, &changed, &tags); err != nil {
 			return nil, fmt.Errorf("notes: search: %w", err)
 		}
 
@@ -73,7 +74,7 @@ func (n notes) search(ctx context.Context, q module.Query) ([]module.Hit, error)
 		}
 
 		h.Ref, h.Title, h.Snippet = module.NewRef(name, id), label(title, body), words.Snippet(body)
-		h.State, h.ChangedAt = state(inbox), time.UnixMilli(changed).UTC()
+		h.State, h.ChangedAt = state(inbox, archived), time.UnixMilli(changed).UTC()
 		hits = append(hits, h)
 	}
 
@@ -101,9 +102,13 @@ func label(title, body string) string {
 	return line
 }
 
-// state is how a hit or a link tells a capture that waits to be filed.
-func state(inbox bool) string {
-	if inbox {
+// state is how a hit or a link tells an archived note, and a capture that
+// waits to be filed.
+func state(inbox, archived bool) string {
+	switch {
+	case archived:
+		return "archived"
+	case inbox:
 		return "inbox"
 	}
 

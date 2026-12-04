@@ -14,8 +14,8 @@ import TagField from './TagField.tsx'
 
 type Props = { note: Note; areas: Area[]; narrow: boolean; onDone: () => void; onMade: (made: Named) => void }
 
-// Files a capture where it stands, or makes another module's item of it in the area chosen, with what the owner said on
-// it, and trashes it. Read again at a new revision, it shows as it now is but for what was chosen here.
+// Files a capture where it stands, archives it, or makes another module's item of it in the area chosen, with what the
+// owner said on it, and trashes it. Read again at a new revision, it shows as it now is but for what was chosen here.
 export default function Filing({ note, areas, narrow, onDone, onMade }: Props) {
   const makers = useModules().flatMap((m) => (m.make ? [m.make] : []))
   const [chosen, setChosen] = useState<{ area?: string; kind?: Kind; tags?: string[] }>({})
@@ -95,6 +95,9 @@ export default function Filing({ note, areas, narrow, onDone, onMade }: Props) {
             <span className="spacer" />
           </>
         )}
+        <button className="btn" disabled={sending} onClick={() => void send('POST', `/notes/${note.id}/archive`)}>
+          Archive
+        </button>
         <button className="btn danger" disabled={sending} onClick={() => void send('POST', `/notes/${note.id}/trash`)}>
           Trash
         </button>

@@ -27,6 +27,7 @@ export type Row = {
   created_at: string
   changed_at: string
   trashed_at: string | null
+  archived_at: string | null
 }
 
 // A file attached to a note, of the type it was declared as.
@@ -73,3 +74,10 @@ export const count = (n: number, one: string) => `${n} ${one}${n === 1 ? '' : 's
 
 // The class of a note's mark: blue for a note, purple for an idea, and the yellow of what waits for a capture not yet filed.
 export const mark = (kind: string, inbox: boolean) => (inbox ? 'wait' : kind === 'idea' ? 'm-idea' : 'm-note')
+
+// A note's state as a hit or a link gives it.
+export const stateOf = (r: Row) => (r.archived_at ? 'archived' : r.inbox ? 'inbox' : 'filed')
+
+// Where a note out of the archive is listed, and what that list is called: the Inbox while it waits there, else Notes or
+// the idea bank, with the note open.
+export const listedIn = (r: Row) => (r.inbox ? ['/inbox', 'the Inbox'] : r.kind === 'idea' ? [`/ideas/${r.id}`, 'the idea bank'] : [`/notes/${r.id}`, 'Notes'])
