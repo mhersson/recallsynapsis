@@ -171,10 +171,10 @@ func New(d module.Deps) module.Module {
 			{Pattern: "GET /api/notes/limits", Access: module.Read, Serve: n.serveLimits},
 			{Pattern: "GET /api/notes/{id}", Access: module.Read, Serve: n.serveGet},
 			{Pattern: "PATCH /api/notes/{id}", Access: module.Write, Serve: n.serveChange},
-			{Pattern: "POST /api/notes/{id}/trash", Access: module.Write, Serve: n.servePut(n.trash, true)},
-			{Pattern: "POST /api/notes/{id}/restore", Access: module.Write, Serve: n.servePut(n.trash, false)},
-			{Pattern: "POST /api/notes/{id}/archive", Access: module.Write, Serve: n.servePut(n.archive, true)},
-			{Pattern: "POST /api/notes/{id}/unarchive", Access: module.Write, Serve: n.servePut(n.archive, false)},
+			{Pattern: "POST /api/notes/{id}/trash", Access: module.Write, Serve: n.servePut(trashedAt, true)},
+			{Pattern: "POST /api/notes/{id}/restore", Access: module.Write, Serve: n.servePut(trashedAt, false)},
+			{Pattern: "POST /api/notes/{id}/archive", Access: module.Write, Serve: n.servePut(archivedAt, true)},
+			{Pattern: "POST /api/notes/{id}/unarchive", Access: module.Write, Serve: n.servePut(archivedAt, false)},
 			{Pattern: "DELETE /api/notes/{id}", Access: module.Owner, Serve: n.serveDelete},
 			{Pattern: "DELETE /api/notes/trash", Access: module.Owner, Serve: n.serveEmpty},
 			{Pattern: "GET /api/notes/{id}/revisions", Access: module.Read, Serve: n.serveHistory},
@@ -940,10 +940,19 @@ func (n notes) restoreRevision(ctx context.Context, id, rev int64) (note, error)
 	return n.read(ctx, slugs, c.UserID, id)
 }
 
-// trash puts the caller's note with the id in the trash, or takes it out
-// when trashed is false. Neither writes a revision or moves the note in its
-// list, and finding the note where it is asked to be changes nothing.
-func (n notes) trash(ctx context.Context, id int64, trashed bool) (note, error) {
+// The columns that put a note in the trash and in the archive: the time it
+// went there, or null while it is out.
+const (
+	trashedAt  = "trashed_at"
+	archivedAt = "archived_at"
+)
+
+// put puts the caller's note with the id in the trash or the archive, as
+// column says, or takes it out when in is false. Neither writes a revision or
+// moves the note in its list, and finding the note where it is asked to be
+// changes nothing. A note in the trash is not put in or taken out of the
+// archive: ErrConflict.
+func (n notes) put(ctx context.Context, id int64, column string, in bool) (note, error) {
 	c, _ := module.CallerFrom(ctx)
 
 	slugs, _, err := n.places(ctx, c.UserID)
@@ -956,53 +965,21 @@ func (n notes) trash(ctx context.Context, id int64, trashed bool) (note, error) 
 		area int64
 	)
 
-	if trashed {
+	if in {
 		at = n.Now().UnixMilli()
 	}
 
-	err = n.Store.QueryRowContext(ctx, `UPDATE notes SET trashed_at = ?1 WHERE user_id = ?2 AND id = ?3 AND (trashed_at IS NULL) = ?4
-		RETURNING area_id`, at, c.UserID, id, trashed).Scan(&area)
+	// column is trashedAt or archivedAt, never what a request gives.
+	err = n.Store.QueryRowContext(ctx, `UPDATE notes SET `+column+` = ?1
+		WHERE user_id = ?2 AND id = ?3 AND (`+column+` IS NULL) = ?4 AND (?5 OR trashed_at IS NULL) RETURNING area_id`,
+		at, c.UserID, id, in, column == trashedAt).Scan(&area)
 
 	switch {
 	case err == nil:
 		n.Changed(ctx, module.Change{Module: name, Kind: "note", ID: id, Area: area})
 	case !errors.Is(err, sql.ErrNoRows):
-		return note{}, fmt.Errorf("notes: trash: %w", err)
-	}
-
-	return n.read(ctx, slugs, c.UserID, id)
-}
-
-// archive puts the caller's note with the id in the archive, or takes it out
-// when archived is false, as trash does with the trash. A note in the trash
-// is ErrConflict.
-func (n notes) archive(ctx context.Context, id int64, archived bool) (note, error) {
-	c, _ := module.CallerFrom(ctx)
-
-	slugs, _, err := n.places(ctx, c.UserID)
-	if err != nil {
-		return note{}, err
-	}
-
-	var (
-		at   any // null takes the note out
-		area int64
-	)
-
-	if archived {
-		at = n.Now().UnixMilli()
-	}
-
-	err = n.Store.QueryRowContext(ctx, `UPDATE notes SET archived_at = ?1
-		WHERE user_id = ?2 AND id = ?3 AND trashed_at IS NULL AND (archived_at IS NULL) = ?4 RETURNING area_id`,
-		at, c.UserID, id, archived).Scan(&area)
-
-	switch {
-	case err == nil:
-		n.Changed(ctx, module.Change{Module: name, Kind: "note", ID: id, Area: area})
-	case !errors.Is(err, sql.ErrNoRows):
-		return note{}, fmt.Errorf("notes: archive: %w", err)
-	default:
+		return note{}, fmt.Errorf("notes: %s: %w", column, err)
+	case column == archivedAt:
 		// Nothing changed: the note is not the caller's, is in the trash, or is where it was asked to be.
 		if _, err := changeable(ctx, n.Store, c.UserID, id); err != nil {
 			return note{}, err

@@ -1,7 +1,6 @@
 package notes
 
 import (
-	"context"
 	"errors"
 	"fmt"
 	"mime"
@@ -133,16 +132,16 @@ func (n notes) serveChange(w http.ResponseWriter, r *http.Request) error {
 	return nil
 }
 
-// servePut answers the note once put, trash or archive, has put it there, or
-// taken it out when in is false.
-func (n notes) servePut(put func(context.Context, int64, bool) (note, error), in bool) func(http.ResponseWriter, *http.Request) error {
+// servePut answers the note once put has put it in the trash or the archive,
+// as column says, or taken it out when in is false.
+func (n notes) servePut(column string, in bool) func(http.ResponseWriter, *http.Request) error {
 	return func(w http.ResponseWriter, r *http.Request) error {
 		id, err := noteID(r)
 		if err != nil {
 			return err
 		}
 
-		out, err := put(r.Context(), id, in)
+		out, err := n.put(r.Context(), id, column, in)
 		if err != nil {
 			return err
 		}

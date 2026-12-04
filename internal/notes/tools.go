@@ -47,16 +47,16 @@ func (n notes) tools() []module.Tool {
 			"It leaves the inbox and every list but the archive's, and keeps its text, tags, links, files and history: "+
 			"search and get_note still find it, and unarchive_note brings it back. "+
 			"Gives the note as list_notes lists it, with when it was archived.",
-			module.Write, n.archiveNote(true)),
+			module.Write, n.putNote(archivedAt, true)),
 		module.NewTool("unarchive_note", "Bring one of the owner's archived notes or ideas back, by its ref (notes:ID), when the owner asks for it: "+
 			"it returns to the inbox when it waited there, and else to its area's notes or ideas. "+
 			"Gives the note as list_notes lists it.",
-			module.Write, n.archiveNote(false)),
+			module.Write, n.putNote(archivedAt, false)),
 		module.NewTool("trash_note", "Move one of the owner's notes to the trash, by its ref (notes:ID), only when the owner asks you to remove it. "+
 			"No tool finds the note after that: it leaves every list and search, and no tool restores it or deletes it for good. "+
 			"To put a note away that may be wanted again, archive it with archive_note instead. "+
 			"Gives the note as list_notes lists it, with when it was trashed.",
-			module.Write, n.trashNote),
+			module.Write, n.putNote(trashedAt, true)),
 	}
 }
 
@@ -134,27 +134,16 @@ func (n notes) updateNote(ctx context.Context, in updateIn) (note, error) {
 	return n.change(ctx, id, in.change)
 }
 
-func (n notes) trashNote(ctx context.Context, in refIn) (row, error) {
-	id, err := n.open(ctx, in.Ref)
-	if err != nil {
-		return row{}, err
-	}
-
-	out, err := n.trash(ctx, id, true)
-
-	return out.row, err
-}
-
-// archiveNote gives the tool that puts the note it names in the archive, or
-// takes it out when archived is false.
-func (n notes) archiveNote(archived bool) func(context.Context, refIn) (row, error) {
-	return func(ctx context.Context, in refIn) (row, error) {
-		id, err := n.open(ctx, in.Ref)
+// putNote gives the tool that puts the note it names in the trash or the
+// archive, as column says, or takes it out when in is false.
+func (n notes) putNote(column string, in bool) func(context.Context, refIn) (row, error) {
+	return func(ctx context.Context, ref refIn) (row, error) {
+		id, err := n.open(ctx, ref.Ref)
 		if err != nil {
 			return row{}, err
 		}
 
-		out, err := n.archive(ctx, id, archived)
+		out, err := n.put(ctx, id, column, in)
 
 		return out.row, err
 	}
