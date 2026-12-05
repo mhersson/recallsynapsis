@@ -511,11 +511,17 @@ Every package states its one responsibility in its package comment, and
   tabs, and a name the page does not know opens Activity. A module may also
   give the tag a Links row shows after one of its items, a part of
   Settings, shown after Backups, its kinds of notification, which the part
-  Notifications shows, and what it does before a person signs out, which
-  never keeps the session open. The push module gives no page, only the part
+  Notifications shows, what it does before a person signs out, which
+  never keeps the session open, and `dated`, a function that reads its items
+  with a day in a span of days, each with its title, where a click on it
+  leads, the class of its mark, its first and last day, a time on its first
+  day or none, whether it is a deadline, whether it is done, and its area's
+  slug. The push module gives no page, only the part
   Notifications, and turns this browser's notifications off as a person
   signs out. The tasks module gives its four kinds of notification, each a
-  switch applied as it is flipped, three with an hour that waits for Save.
+  switch applied as it is flipped, three with an hour that waits for Save,
+  and as its dated items the plan and the deadline of each task of the span,
+  open and done, each an item of its own that leads to the task.
   The knowledge module gives no navigation. Its tab of a project's page,
   Decisions, carries the number of the decisions that stand and lists them,
   the newest first, as a table of When, The decision, Why, Source and

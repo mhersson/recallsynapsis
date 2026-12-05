@@ -46,6 +46,11 @@ export type Tab = { name: string; label: string; count?: ComponentType<{ area: A
 // A part of the Settings page: its anchor, its title and what it holds.
 export type Part = { id: string; title: string; body: ReactNode }
 
+// An item of a module on one day or across days: its title, where a click on it leads, the class of its mark, its first
+// and its last day, YYYY-MM-DD, its time on its first day, HH:MM or '', whether it is a deadline, whether it is done, and
+// its area's slug.
+export type Dated = { title: string; to: string; mark: string; first: string; last: string; time: string; deadline: boolean; done: boolean; area: string }
+
 // What a module adds to the web app; the shell shows it only while GET /api/session names it.
 export type Module = {
   name: string
@@ -77,6 +82,8 @@ export type Module = {
   notify?: ComponentType
   // What it does before the session ends, as a person signs out; the session ends whether it worked or not.
   signOut?: () => Promise<unknown>
+  // Reads its items with a day from from to to, both counted; a refusal throws.
+  dated?: (from: string, to: string, signal?: AbortSignal) => Promise<Dated[]>
 }
 
 // Every module, one line each, in the order the navigation shows them.

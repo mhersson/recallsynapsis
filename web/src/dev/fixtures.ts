@@ -441,12 +441,15 @@ export function task(id: number, minutes: number, t: Partial<Task>): Task {
 export const taskRow = ({ notes: _, said: __, links: ___, linked_from: ____, log: _____, now: ______, ...r }: Task): TaskRow => r
 
 // GET /api/tasks from tasks, as the server answers it: the open tasks outside the trash, or the done with done=true, or
-// with trashed=true the whole trash, done and open alike, of the area and the list asked, or those to sort, in the
-// server's order, as many as its limit, how many it asked for in all, and now.
+// with trashed=true the whole trash, done and open alike, of the area and the list asked, or those to sort, of the span
+// asked, whose plan overlaps it or whose deadline lies in it, a side left out being open, in the server's order, as many
+// as its limit, how many it asked for in all, and now.
 export function listTasks(tasks: Task[], q: URLSearchParams, now: Now): TaskList {
   const done = q.get('done') === 'true'
   const trash = q.get('trashed') === 'true'
   const list = q.get('list') === 'none' ? '' : q.get('list')
+  const from = q.get('from') ?? ''
+  const to = q.get('to') || '9999-12-31'
   const found = tasks
     .filter(
       (t) =>
@@ -454,7 +457,8 @@ export function listTasks(tasks: Task[], q: URLSearchParams, now: Now): TaskList
         ((trash && !done) || !!t.done_at === done) &&
         (!q.has('area') || t.area === q.get('area')) &&
         (list === null || t.list === list) &&
-        (q.get('unsorted') !== 'true' || t.state === 'unsorted'),
+        (q.get('unsorted') !== 'true' || t.state === 'unsorted') &&
+        ((!from && !q.get('to')) || (t.planned_from && t.planned_from <= to && t.planned_to >= from) || (t.deadline && t.deadline <= to && t.deadline >= from)),
     )
     .sort(trash ? (a, b) => b.trashed_at!.localeCompare(a.trashed_at!) : done ? (a, b) => b.done_at!.localeCompare(a.done_at!) : order)
   const offset = Number(q.get('offset'))

@@ -1,5 +1,5 @@
 import type { Entry, Module } from '../registry.ts'
-import { made, make, ring, split, type State } from './api.ts'
+import { dated, made, make, ring, split, type State } from './api.ts'
 import AreaTasks from './AreaTasks.tsx'
 import MakeTask from './MakeTask.tsx'
 import { TasksIcon, Unsorted } from './nav.tsx'
@@ -30,4 +30,5 @@ export const tasks: Module = {
     state: state === 'done' ? 'done' : state === 'unsorted' ? 'to sort' : undefined,
   }),
   notify: Notify,
+  dated,
 }
