@@ -7,6 +7,10 @@ import type { Dated, Module } from '../registry.ts'
 // The server's today in its time zone, with its ISO week.
 export type Now = { date: string; weekday: string; time: string; timezone: string; week: number }
 
+// The kinds of notification, as GET /api/calendar/notify gives them: a reminder before an event with a time starts, the
+// minutes given before it, and the day's events at an hour, HH:MM. They hold for every browser of the user.
+export type Kinds = { before: boolean; before_minutes: number; morning: boolean; morning_at: string }
+
 // Another occurrence whose time meets an occurrence's own.
 export type Overlap = { ref: string; occurrence: string; title: string; starts: string; ends: string }
 

@@ -139,10 +139,10 @@ After a change to `web/`, look at the screen before you finish.
   `failed`, `home`, `refused` or `none` makes this browser one whose
   notifications are off, on, or on with the last one failed, an iPhone's
   Safari tab, one that refuses notifications, or one with no Web Push, with
-  two other browsers on but for `off`; with `tasks` and `push` among `modules=`,
-  Settings shows the kinds of notification at their first values, and
-  `notify=refused` refuses every change of them. What the page changes holds
-  until it reloads, and a change of an area, a note, a task, a decision, an
+  two other browsers on but for `off`; with `tasks` or `calendar` and `push`
+  among `modules=`, Settings shows that module's kinds of notification at
+  their first values, and `notify=refused` refuses every change of them.
+  What the page changes holds until it reloads, and a change of an area, a note, a task, a decision, an
   event, a browser or a kind of notification reaches the event stream, as the
   server's does.
 - Read the PNG and say what you see. Fix what looks wrong and shoot again.
@@ -587,7 +587,12 @@ Every package states its one responsibility in its package comment, and
   open and done, each an item of its own that leads to the task.
   The calendar module gives Calendar, after Tasks in the side bar, with its
   own icon and no number, and the first row of More, which names the tasks'
-  plans and deadlines only while the tasks module is on, and no tab. Its page,
+  plans and deadlines only while the tasks module is on, its two kinds of
+  notification, after the tasks' four: "Before an event starts", with the
+  browser's own select of how long before, "At the start", 5, 10, 15 or 30
+  minutes or "1 hour", and "In the morning, at", with the browser's own time
+  field, each a switch applied as it is flipped, the select and the hour
+  waiting for Save, and no tab. Its page,
   at `/calendar`, has the area select, with "All areas" first, and New event
   at its head, the server's today and its ISO week under it, going on, while
   the list's `has_events` says there is no event at all, that nothing is in

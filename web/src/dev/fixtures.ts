@@ -1,6 +1,6 @@
 import type { Area, Hit, Linked, Session, Token } from '../api/types.ts'
 import type { Wording } from '../pages/Projects/Brief.tsx'
-import type { Now as CalendarNow, Full as CalendarEvent, Occurrence, Page as CalendarPage } from '../modules/calendar/api.ts'
+import type { Now as CalendarNow, Full as CalendarEvent, Kinds as CalendarKinds, Occurrence, Page as CalendarPage } from '../modules/calendar/api.ts'
 import { fieldsOf, type Decision, type Full, type Wording as Worded } from '../modules/knowledge/api.ts'
 import { stateOf, type Kind, type List, type Note, type Row, type Version } from '../modules/notes/api.ts'
 import type { Entry, Kinds, Now, List as TaskList, Row as TaskRow, Task } from '../modules/tasks/api.ts'
@@ -797,6 +797,9 @@ export function searchDecisions(decisions: Decision[], q: string, area: string |
 
 // The calendar's today in the harness, as GET /api/calendar gives it: the day of NOW, in its ISO week.
 export const CALENDAR_NOW: CalendarNow = { date: '2026-11-23', weekday: 'Monday', time: '10:00', timezone: 'Europe/Oslo', week: 48 }
+
+// GET /api/calendar/notify for a user who has changed none of the kinds.
+export const CALENDAR_KINDS: CalendarKinds = { before: true, before_minutes: 15, morning: true, morning_at: '07:00' }
 
 // What a day changed on its own has of its own: its texts, and both its times or neither.
 type Own = Partial<Record<'title' | 'where' | 'description' | 'starts' | 'ends', string>>

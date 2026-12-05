@@ -12,7 +12,7 @@ import type { Area, Token } from '../api/types.ts'
 import type { Wording } from '../pages/Projects/Brief.tsx'
 import { fieldsOf, type Decision, type Fields, type Line } from '../modules/knowledge/api.ts'
 import type { Note, Version } from '../modules/notes/api.ts'
-import { AREAS, CALENDAR_NOW, DECIDED_TODAY, DECISIONS, DONE, EVENTS, HEALTH, KINDS, NOTES, NOW, OLDER, OLDER_DONE, SECRET, SESSION, TASKS, TOKENS, TRASHED, answerEvents, answerTasks, decisionOf, decisionWording, decisionWordings, eventOf, full, history, listEvents, listNotes, listed, note, onToday, refs, searchDecisions, searchEvents, searchNotes, searchTasks, tagsOf, version, wordings } from './fixtures.ts'
+import { AREAS, CALENDAR_KINDS, CALENDAR_NOW, DECIDED_TODAY, DECISIONS, DONE, EVENTS, HEALTH, KINDS, NOTES, NOW, OLDER, OLDER_DONE, SECRET, SESSION, TASKS, TOKENS, TRASHED, answerEvents, answerTasks, decisionOf, decisionWording, decisionWordings, eventOf, full, history, listEvents, listNotes, listed, note, onToday, refs, searchDecisions, searchEvents, searchNotes, searchTasks, tagsOf, version, wordings } from './fixtures.ts'
 
 const query = new URLSearchParams(window.location.search)
 
@@ -99,16 +99,16 @@ function answerPush(method: string, url: URL): Response {
   return told()
 }
 
-// The kinds of notification, telling the stream of every change; notify=refused refuses every change, as a server that
-// cannot keep them.
-const kinds = { ...KINDS }
-function answerNotify(method: string, body: Record<string, unknown>): Response {
+// The kinds of notification of each module, telling the stream of every change; notify=refused refuses every change, as
+// a server that cannot keep them.
+const kinds: Record<string, object> = { tasks: { ...KINDS }, calendar: { ...CALENDAR_KINDS } }
+function answerNotify(module: string, method: string, body: Record<string, unknown>): Response {
   if (method === 'PATCH') {
     if (query.get('notify') === 'refused') return json({ error: 'internal error' }, 500)
-    Object.assign(kinds, body)
-    tell({ module: 'tasks', kind: 'notify', id: 0, area: 0 })
+    Object.assign(kinds[module], body)
+    tell({ module, kind: 'notify', id: 0, area: 0 })
   }
-  return json(kinds)
+  return json(kinds[module])
 }
 
 // login=wrong refuses every sign-in, and login=wait makes it wait 28 seconds.
@@ -152,6 +152,7 @@ function answer(method: string, url: URL, body: Record<string, unknown>, file?: 
   if (path.startsWith('/api/push')) return answerPush(method, url)
   if (path.startsWith('/api/knowledge') && session.modules.includes('knowledge')) return answerKnowledge(method, url, body)
   if (path.startsWith('/api/calendar') && session.modules.includes('calendar')) {
+    if (path === '/api/calendar/notify') return answerNotify('calendar', method, body)
     if (method === 'GET' && path === '/api/calendar') return json(listEvents(events, url.searchParams, CALENDAR_NOW))
     const told = (e: { id: number; area: string }) => tell({ module: 'calendar', kind: 'event', id: e.id, area: areas.find((x) => x.slug === e.area)?.id ?? 0 })
     const [status, answered] =
@@ -160,7 +161,7 @@ function answer(method: string, url: URL, body: Record<string, unknown>, file?: 
         : answerEvents(events, method, url, body, CALENDAR_NOW, told, notes, tasks)
     return status === 204 ? new Response(null, { status }) : json(answered, status)
   }
-  if (path === '/api/tasks/notify') return answerNotify(method, body)
+  if (path === '/api/tasks/notify') return answerNotify('tasks', method, body)
   if (path.startsWith('/api/tasks')) {
     const [status, answered] = answerTasks(
       tasks,

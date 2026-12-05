@@ -2,6 +2,7 @@ import type { Entry, Module } from '../registry.ts'
 import AreaEvents from './AreaEvents.tsx'
 import Calendar from './Calendar.tsx'
 import { CalendarIcon } from './icons.tsx'
+import Notify from './Notify.tsx'
 
 const entry: Entry = { to: '/calendar', label: 'Calendar', icon: <CalendarIcon /> }
 
@@ -19,4 +20,5 @@ export const calendar: Module = {
   section: AreaEvents,
   // A reference is calendar:ID, which names no day; an event has no state to tell and no tag.
   item: (ref) => ({ to: `/calendar/${ref.slice('calendar:'.length)}`, mark: 'm-event' }),
+  notify: { label: 'Calendar', body: Notify },
 }
