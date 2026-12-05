@@ -2,9 +2,10 @@
 // areas, with its title, description and where, and a start and an end that
 // are dates, of an event that lasts all day, or wall-clock times read in the
 // configured time zone. It lists the events that fall on a span of days and
-// tells which day it is. An event keeps no history: the last change wins. It
-// searches the events through an index of their title, description and
-// where. It owns the tables events and events_fts.
+// tells which day it is. An event keeps no history: the last change wins. A
+// note or a task may link to an event, which lists what links to it and keeps
+// no links of its own. It searches the events through an index of their
+// title, description and where. It owns the tables events and events_fts.
 package calendar
 
 import (
@@ -79,6 +80,7 @@ func New(d module.Deps) module.Module {
 		Name:       name,
 		Migrations: migrations,
 		Search:     cal.search,
+		Resolve:    cal.resolve,
 		Routes: []module.Route{
 			{Pattern: "GET /api/calendar", Access: module.Read, Serve: cal.serveList},
 			{Pattern: "POST /api/calendar", Access: module.Owner, Serve: cal.serveCreate},
@@ -121,15 +123,17 @@ type occurrence struct {
 	Occurrence string `json:"occurrence"` // the date it has in its series: the day it starts
 }
 
-// event is an event in full, and which day it is.
+// event is an event in full, with the items that link to it, and which day
+// it is.
 type event struct {
 	row
-	Description string    `json:"description"`
-	UID         string    `json:"uid"` // made with the event and never changed
-	ChangedBy   string    `json:"changed_by"`
-	CreatedAt   time.Time `json:"created_at"`
-	ChangedAt   time.Time `json:"changed_at"`
-	Now         clock     `json:"now"`
+	Description string        `json:"description"`
+	UID         string        `json:"uid"` // made with the event and never changed
+	ChangedBy   string        `json:"changed_by"`
+	CreatedAt   time.Time     `json:"created_at"`
+	ChangedAt   time.Time     `json:"changed_at"`
+	LinkedFrom  []module.Item `json:"linked_from"`
+	Now         clock         `json:"now"`
 }
 
 // page is what a list gives: the occurrences of its span, none when it asks
@@ -427,7 +431,8 @@ func (cal calendar) get(ctx context.Context, id int64) (event, error) {
 	return cal.read(ctx, slugs, c.UserID, id)
 }
 
-// read gives the user's event with the id in full.
+// read gives the user's event with the id in full, the items that link to it
+// each as the core resolves it for the caller.
 func (cal calendar) read(ctx context.Context, slugs map[int64]string, userID, id int64) (event, error) {
 	var (
 		out              event
@@ -445,9 +450,37 @@ func (cal calendar) read(ctx context.Context, slugs map[int64]string, userID, id
 		return event{}, fmt.Errorf("calendar: read: %w", err)
 	}
 
+	from, err := cal.LinksTo(ctx, out.Ref)
+	if err != nil {
+		return event{}, err
+	}
+
+	if out.LinkedFrom, err = cal.Items(ctx, from); err != nil {
+		return event{}, err
+	}
+
 	out.CreatedAt, out.ChangedAt, out.Now = time.UnixMilli(created).UTC(), time.UnixMilli(changed).UTC(), cal.today()
 
 	return out, nil
+}
+
+// resolve gives the caller's event with the id as a link shows it: its title
+// and the kind event.
+func (cal calendar) resolve(ctx context.Context, id int64) (module.Item, error) {
+	c, _ := module.CallerFrom(ctx)
+
+	it := module.Item{Kind: "event"}
+
+	err := cal.Store.QueryRowContext(ctx, `SELECT title FROM events WHERE user_id = ? AND id = ?`, c.UserID, id).Scan(&it.Title)
+	if errors.Is(err, sql.ErrNoRows) {
+		return module.Item{}, fmt.Errorf("event %s: %w", module.NewRef(name, id), store.ErrNotFound)
+	}
+
+	if err != nil {
+		return module.Item{}, fmt.Errorf("calendar: resolve: %w", err)
+	}
+
+	return it, nil
 }
 
 // create makes d an event of the caller's and gives it in full. Every event

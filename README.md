@@ -84,7 +84,9 @@ session renames a project or archives one.
   day it is and its week, reads one, and makes, changes and deletes one for
   good, which only a signed-in session does. Search finds an event by a word of
   its title, its description or where, and the web app lists the events' hits
-  after the others'. The web app has no page of it yet.
+  after the others'. A note or a task links to an event, which shows its title,
+  and an event read whole lists what links to it. The web app has no page of it
+  yet.
 - Knowledge keeps the decisions that shape each project: what was decided, in
   one line, why, its source, the day it was decided and the decision it
   replaces, with every wording of it. A decision stands until another

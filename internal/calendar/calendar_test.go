@@ -286,6 +286,42 @@ func (f *fixture) count(t *testing.T, table string) int {
 	return n
 }
 
+// note makes a note of the body JSON with ada's laptop, links it to refs, and returns it.
+func (f *fixture) note(t *testing.T, body string, refs ...any) object {
+	t.Helper()
+
+	code, made := f.do(t, http.MethodPost, "/api/notes", body, f.laptop)
+	require.Equal(t, http.StatusCreated, code, made)
+
+	links, err := json.Marshal(object{"revision": 1, "links": refs})
+	require.NoError(t, err)
+
+	code, got := f.do(t, http.MethodPatch, fmt.Sprintf("/api/notes/%v", made["id"]), string(links), f.laptop)
+	require.Equal(t, http.StatusOK, code, got)
+
+	return got
+}
+
+// links gives the links of note as it now reads with ada's phone.
+func (f *fixture) links(t *testing.T, note object) any {
+	t.Helper()
+
+	code, got := f.do(t, http.MethodGet, fmt.Sprintf("/api/notes/%v", note["id"]), "", f.phone)
+	require.Equal(t, http.StatusOK, code, got)
+
+	return got["links"]
+}
+
+// linkTo is a link to event as it reads while the event is there.
+func linkTo(event object) object {
+	return object{"ref": event["ref"], "kind": "event", "state": "", "title": event["title"], "available": true}
+}
+
+// unavailable is a link to ref that leads nowhere.
+func unavailable(ref any) object {
+	return object{"ref": ref, "kind": "", "state": "", "title": "", "available": false}
+}
+
 func TestAnEventIsMadeReadChangedAndDeleted(t *testing.T) {
 	t.Parallel()
 
@@ -298,7 +334,7 @@ func TestAnEventIsMadeReadChangedAndDeleted(t *testing.T) {
 		"id": dentist["id"], "ref": fmt.Sprintf("calendar:%v", dentist["id"]), "title": "Dentist", "area": "garden", "where": "Storgata 1",
 		"all_day": false, "starts": "2026-11-26T09:30", "starts_day": "Thursday", "ends": "2026-11-26T10:30", "ends_day": "Thursday",
 		"description": "Bring the card.\n\nAsk about the crown.", "uid": dentist["uid"], "changed_by": "web",
-		"created_at": dentist["created_at"], "changed_at": dentist["created_at"], "now": now,
+		"created_at": dentist["created_at"], "changed_at": dentist["created_at"], "linked_from": []any{}, "now": now,
 	}, dentist, "an event with a time and no end is an hour long")
 	assert.NotEmpty(t, dentist["uid"])
 
@@ -310,7 +346,8 @@ func TestAnEventIsMadeReadChangedAndDeleted(t *testing.T) {
 	assert.Equal(t, object{
 		"id": harvest["id"], "ref": harvest["ref"], "title": "Harvest", "area": "personal", "where": "", "all_day": true,
 		"starts": "2026-11-28", "starts_day": "Saturday", "ends": "2026-11-28", "ends_day": "Saturday", "description": "",
-		"uid": harvest["uid"], "changed_by": "web", "created_at": harvest["created_at"], "changed_at": harvest["created_at"], "now": now,
+		"uid": harvest["uid"], "changed_by": "web", "created_at": harvest["created_at"], "changed_at": harvest["created_at"],
+		"linked_from": []any{}, "now": now,
 	}, harvest, "an event that names no area is in the personal area, and one that lasts all day with no end lasts that one day")
 	assert.NotEqual(t, dentist["uid"], harvest["uid"], "each event has its own identifier")
 	assert.Equal(t, dentist, f.read(t, dentist, f.phone))
@@ -640,8 +677,14 @@ func TestAnEventOfOneUserIsFoundByNoRouteOfAnother(t *testing.T) {
 		assert.NotContains(t, f.hits(t, text, "", f.grace), "calendar", "nor found by another user's search: %s", text)
 	}
 
+	code, note := f.do(t, http.MethodPost, "/api/notes", `{"title":"Teeth"}`, grace)
+	require.Equal(t, http.StatusCreated, code, note)
+	code, note = f.do(t, http.MethodPatch, fmt.Sprintf("/api/notes/%v", note["id"]), fmt.Sprintf(`{"revision":1,"links":[%q]}`, dentist["ref"]), grace)
+	require.Equal(t, http.StatusOK, code, note)
+	assert.Equal(t, []any{unavailable(dentist["ref"])}, note["links"], "another user's event is never resolved")
+
 	assert.Equal(t, 1, f.count(t, "events"))
-	assert.Equal(t, dentist, f.read(t, dentist, f.phone))
+	assert.Equal(t, dentist, f.read(t, dentist, f.phone), "nor lists another user's note")
 }
 
 func TestAModuleSwitchedOffKeepsItsEvents(t *testing.T) {
@@ -651,12 +694,14 @@ func TestAModuleSwitchedOffKeepsItsEvents(t *testing.T) {
 	web := f.signIn(t, "ada")
 
 	dentist := f.add(t, `{"title":"Dentist","area":"garden","starts":"2026-11-26T09:30"}`, web)
+	crown := f.note(t, `{"title":"The crown","area":"garden"}`, dentist["ref"])
 	want := f.read(t, dentist, f.phone)
 
 	for _, table := range []object{{"enabled": false}, nil} {
 		f.load(t, table)
 
-		assert.NotContains(t, f.hits(t, "dentist", "", f.phone), "calendar", "search finds none")
+		assert.Equal(t, []any{unavailable(dentist["ref"])}, f.links(t, crown), "a link to an event leads nowhere")
+		assert.NotContains(t, f.hits(t, "dentist", "", f.phone), "calendar", "and search finds none")
 
 		for _, r := range []struct{ method, target, body string }{
 			{http.MethodGet, "/api/calendar", ""},
@@ -675,8 +720,37 @@ func TestAModuleSwitchedOffKeepsItsEvents(t *testing.T) {
 
 	f.load(t, object{"enabled": true})
 	assert.Equal(t, want, f.read(t, dentist, f.phone), "switched on again, the event reads as before")
+	assert.Len(t, want["linked_from"], 1)
 	assert.Equal(t, []string{"Dentist"}, f.listed(t, "from=2026-11-26&to=2026-11-26"))
 	assert.Equal(t, []string{"Dentist"}, f.found(t, "dentist", ""))
+	assert.Equal(t, []any{linkTo(dentist)}, f.links(t, crown))
+}
+
+func TestANoteThatLinksToAnEventShowsIt(t *testing.T) {
+	t.Parallel()
+
+	f := newFixture(t)
+	web := f.signIn(t, "ada")
+
+	dentist := f.add(t, `{"title":"Dentist","area":"garden","starts":"2026-11-26T09:30"}`, web)
+	market := f.add(t, `{"title":"Market","starts":"2026-11-30"}`, web)
+	crown := f.note(t, `{"title":"The crown","area":"garden"}`, dentist["ref"], market["ref"], "calendar:9999")
+
+	assert.Equal(t, []any{linkTo(dentist), linkTo(market), unavailable("calendar:9999")}, crown["links"],
+		"a link shows an event's title and the kind event, with no state")
+
+	item := object{"ref": crown["ref"], "kind": "note", "state": "filed", "title": "The crown", "available": true}
+	assert.Equal(t, []any{item}, f.read(t, dentist, f.phone)["linked_from"], "and the event in full lists the note")
+	assert.Equal(t, []any{}, f.read(t, f.add(t, `{"title":"Harvest","starts":"2026-11-28"}`, web), f.phone)["linked_from"])
+
+	renamed := f.change(t, market, `{"title":"Christmas market"}`, web)
+	assert.Equal(t, []any{item}, renamed["linked_from"], "an event changed lists it too")
+	assert.Equal(t, []any{linkTo(dentist), linkTo(renamed), unavailable("calendar:9999")}, f.links(t, crown))
+
+	code, got := f.do(t, http.MethodDelete, path(dentist), "", web)
+	require.Equal(t, http.StatusNoContent, code, got)
+	assert.Equal(t, []any{unavailable(dentist["ref"]), linkTo(renamed), unavailable("calendar:9999")}, f.links(t, crown),
+		"a link to a deleted event leads nowhere")
 }
 
 func TestEachWriteReachesAnOpenStream(t *testing.T) {
