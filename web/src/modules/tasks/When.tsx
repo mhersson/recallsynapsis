@@ -1,6 +1,6 @@
 import { useNarrow } from '../../components/useNarrow.ts'
 import { useNow } from './api.ts'
-import { period } from './dates.ts'
+import { period } from '../../components/dates.ts'
 import { Shortcuts } from './fields.tsx'
 
 type Props = { value: Record<string, string>; onChange: (v: Record<string, string>) => void }

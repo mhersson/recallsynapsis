@@ -2,7 +2,8 @@ import { useId } from 'react'
 import type { Area } from '../../api/types.ts'
 import Seg from '../../components/Seg.tsx'
 import type { Now, Task } from './api.ts'
-import { period, shortcuts } from './dates.ts'
+import { period } from '../../components/dates.ts'
+import { shortcuts } from './dates.ts'
 
 // What a task's form holds of its plan, its deadline and its list.
 export type Plan = Pick<Task, 'planned_from' | 'planned_to' | 'planned_time' | 'deadline' | 'list'>
