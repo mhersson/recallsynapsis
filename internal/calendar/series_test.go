@@ -156,6 +156,21 @@ func TestASeriesEndsOnADateOrAfterANumberOfTimes(t *testing.T) {
 		values(f.of(t, accounts, "from=2026-01-01&to=2026-12-31"), "occurrence"), "a date that does not exist is not counted")
 	assert.Equal(t, []any{"", float64(4), "2026-07-31", ""}, []any{accounts["until"], accounts["times"], accounts["last"], accounts["next"]})
 
+	rent := f.add(t, `{"title":"Rent","starts":"2026-01-31","repeats":"monthly","times":2}`, web)
+	assert.Equal(t, []any{"2026-01-31", "2026-03-31"}, values(f.of(t, rent, "from=2026-01-01&to=2026-12-31"), "occurrence"),
+		"with no 31 February, 31 March is the second")
+	assert.Equal(t, "2026-03-31", rent["last"])
+
+	leap := f.add(t, `{"title":"Leap day","starts":"2024-02-29","repeats":"yearly","times":2}`, web)
+	assert.Equal(t, []any{"2028-02-29", "2028-02-29"}, []any{leap["last"], leap["next"]}, "the second is in the next leap year")
+	assert.Equal(t, []any{"2028-02-29"}, values(f.of(t, leap, "from=2028-01-01&to=2028-12-31"), "occurrence"))
+	assert.Empty(t, f.of(t, leap, "from=2032-01-01&to=2032-12-31"), "and there is no third")
+
+	drill := f.add(t, `{"title":"Drill","starts":"2026-11-04T09:00","repeats":"weekly","times":3}`, web)
+	assert.Equal(t, []any{"2026-11-18"}, values(f.of(t, drill, "from=2026-11-12&to=2026-12-31"), "occurrence"),
+		"a span after its first days counts them all the same")
+	assert.Equal(t, "2026-11-18", drill["last"])
+
 	for _, body := range []string{
 		`{"title":"Once","starts":"2026-11-25","repeats":"daily","until":"2026-11-25"}`,
 		`{"title":"Once","starts":"2026-11-25","repeats":"weekly","times":1}`,
