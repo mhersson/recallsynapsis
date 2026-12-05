@@ -288,12 +288,22 @@ Every package states its one responsibility in its package comment, and
   with the trigram tokenizer, which every write keeps level, which keeps no
   copy of the text, and which deleting an event rewrites; a hit's title is the
   event's and its snippet is from its description. Its MCP tools,
-  `list_events` and `get_event`, each call what a REST route calls, ask for
-  `read`, and change nothing. `list_events` takes `from` and `to`, both
-  required, with `to` at most 92 days after `from`, where REST takes a span
-  of 366 days, and `area`, which may be left out. `get_event` takes an
-  event's ref, refusing one of another module, and `occurrence`, which may be
-  left out. It owns the tables `events`, `event_exceptions` and `events_fts`.
+  `list_events`, `get_event`, `create_event` and `update_event`, each call
+  what a REST route calls. `list_events` and `get_event` ask for `read` and
+  change nothing. `list_events` takes `from` and `to`, both required, with
+  `to` at most 92 days after `from`, where REST takes a span of 366 days, and
+  `area`, which may be left out. `get_event` takes an event's ref, refusing
+  one of another module, and `occurrence`, which may be left out.
+  `create_event` and `update_event` ask for `write`, are each marked with
+  `module.Tool.Asked`, and are the one way a token makes or changes an event.
+  Each takes the fields its route takes, `update_event` with the event's ref,
+  as `get_event` takes it, and an `occurrence` that names one day and is
+  refused when given empty. A call of either that sets `starts`, `ends` or
+  `until` is refused, and saves nothing, unless its `today` is the date in the
+  configured `timezone`, with a line that gives that date, its weekday, the
+  time zone and the ISO week; REST takes no `today`. No tool deletes an event
+  or cancels a day of one. It owns the tables `events`, `event_exceptions` and
+  `events_fts`.
 - `internal/config`: reads the configuration file strictly: an unknown key, a
   wrong type or an unusable value is refused with the key named. It keeps
   each `[modules.NAME]` table as read, and decodes one as strictly for its

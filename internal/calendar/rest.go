@@ -108,8 +108,13 @@ func target(r *http.Request) (int64, string, error) {
 
 	q := r.URL.Query()
 	if q.Has("occurrence") && q.Get("occurrence") == "" {
-		return 0, "", fmt.Errorf("event %s has no day \"\": %w", module.NewRef(name, id), store.ErrNotFound)
+		return 0, "", noDay(id)
 	}
 
 	return id, q.Get("occurrence"), nil
+}
+
+// noDay refuses an occurrence of the event id given empty.
+func noDay(id int64) error {
+	return fmt.Errorf("event %s has no day \"\": %w", module.NewRef(name, id), store.ErrNotFound)
 }

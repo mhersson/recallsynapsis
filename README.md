@@ -91,9 +91,13 @@ session renames a project or archives one.
   through the MCP tools `list_events`, which lists the events of a span of up
   to 93 days, each day of one that repeats on its own, with what each
   overlaps, so the client tells when the owner is free, and `get_event`, which
-  reads one in full or one day of one. Search finds an event by a word of its
-  title, its description or where, and the web app lists the events' hits
-  after the tasks', each leading to its event, as a link to one does. A note
+  reads one in full or one day of one. When the owner asks, it makes an event
+  through `create_event` and changes one, or one day of one, through
+  `update_event`, both of which Claude Code, connected directly, asks the
+  owner about before every call; no tool deletes an event or cancels a day of
+  one. Search finds an event by a word of its title, its description or
+  where, and the web app lists the events' hits after the tasks', each
+  leading to its event, as a link to one does. A note
   or a task links to an event, which shows its title, and an event read
   whole lists what links to it. In the web app Calendar,
   after Tasks in the navigation and the first row of More on a phone, shows

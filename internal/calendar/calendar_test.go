@@ -64,7 +64,7 @@ type fixture struct {
 	users  map[string]int64
 	laptop string // ada's write token
 	phone  string // ada's read token
-	grace  string // grace's read token
+	grace  string // grace's write token
 	areas  map[string]int64
 	dir    string
 }
@@ -113,7 +113,7 @@ func newDatabase(t *testing.T) *fixture {
 		return "Bearer " + text
 	}
 
-	f.laptop, f.phone, f.grace = token("ada", "laptop", "write"), token("ada", "phone", "read"), token("grace", "tablet", "read")
+	f.laptop, f.phone, f.grace = token("ada", "laptop", "write"), token("ada", "phone", "read"), token("grace", "tablet", "write")
 
 	project := func(user, name string) module.Area {
 		a, err := f.core.CreateProject(t.Context(), module.Caller{UserID: f.users[user]}, name, "")
@@ -849,4 +849,12 @@ func TestEachWriteReachesAnOpenStream(t *testing.T) {
 	code, got = f.do(t, http.MethodDelete, day(choir, "2026-12-09"), "", web)
 	refused(t, http.StatusNotFound, code, got)
 	expect(f.add(t, `{"title":"Fair","starts":"2026-12-01"}`, web), "personal") // and not the cancel of none
+
+	laptop := f.client(t, f.laptop)
+	expect(use(t, laptop, "create_event", object{"title": "Picking", "area": "orchard", "starts": "2026-12-05", "today": today}), "orchard")
+	expect(use(t, laptop, "update_event", object{"ref": choir["ref"], "title": "Rehearsal"}), "garden")
+
+	use(t, f.client(t, f.grace), "create_event", object{"title": "Hers", "starts": "2026-12-05", "today": today})
+	use(t, laptop, "update_event", object{"ref": choir["ref"], "occurrence": "2026-12-16", "title": "Carols"})
+	expect(choir, "garden") // and not grace's
 }

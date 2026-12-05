@@ -153,7 +153,8 @@ func TestEveryToolOfTheBinaryAsClaudeCodeReadsIt(t *testing.T) {
 
 	others := []string{
 		"list_areas", "search", "update_area", "create_note", "list_notes", "get_note", "update_note", "archive_note", "unarchive_note",
-		"trash_note", "create_tasks", "list_tasks", "get_task", "update_task", "trash_task", "list_events", "get_event", "add_item",
+		"trash_note", "create_tasks", "list_tasks", "get_task", "update_task", "trash_task", "list_events", "get_event", "create_event",
+		"update_event", "add_item",
 	}
 	marker, instructions := mcp.Meta{"anthropic/requiresUserInteraction": true}, map[bool]string{}
 
@@ -201,14 +202,15 @@ func TestEveryToolOfTheBinaryAsClaudeCodeReadsIt(t *testing.T) {
 			}
 		}
 
-		want, asked := others, map[string]mcp.Meta{"update_area": marker}
+		want, asked := others, map[string]mcp.Meta{"update_area": marker, "create_event": marker, "update_event": marker}
 		if on {
 			want = append(slices.Clone(others), "get_knowledge", "update_knowledge")
 			asked["update_knowledge"] = marker
 		}
 
 		assert.ElementsMatch(t, want, names, "knowledge on: %t", on)
-		assert.Equal(t, asked, marked, "Claude Code's marker, as the JSON boolean true, on update_area and update_knowledge alone")
+		assert.Equal(t, asked, marked,
+			"Claude Code's marker, as the JSON boolean true, on update_area, create_event, update_event and update_knowledge alone")
 	}
 
 	assert.NotEmpty(t, instructions[true])
