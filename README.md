@@ -108,7 +108,9 @@ session renames a project or archives one.
   week that holds something. A task leads to its page in Tasks, and an event
   opens, read, over the calendar on desktop and as a page on a phone: when
   it is, where, how it repeats, how a day changed on its own differs from
-  the others, what it overlaps, its description and what links to it.
+  the others, what it overlaps, its description and what links to it. An
+  area's page shows its events of today and the 13 days after it, after its
+  tasks, each leading to the event, and leads to the calendar on the area.
 - Knowledge keeps the decisions that shape each project: what was decided, in
   one line, why, its source, the day it was decided and the decision it
   replaces, with every wording of it. A decision stands until another

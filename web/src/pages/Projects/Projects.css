@@ -118,6 +118,12 @@
   margin-bottom: 8px;
 }
 
+/* The link at the foot of a module's section, to more of what it holds. */
+.area-parts .afoot {
+  margin: 12px 0 0;
+  font-size: 13px;
+}
+
 @media (max-width: 720px) {
   .area-parts {
     display: block;

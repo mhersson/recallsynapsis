@@ -611,25 +611,34 @@ Every package states its one responsibility in its package comment, and
   to where it was opened from, so to the calendar as it was, and opens the
   calendar when it was opened by its address alone; the way back on a phone
   opens the calendar with the view, the day and the area the address keeps.
-  An event that repeats, reached
-  with no day, is read again on the day the server's `next` names, or
-  `last` once none is left. Under its title is a quiet line of its mark,
-  "event", its project unless it is personal, when it changed on the
-  server's clock and what changed it, as a task's page says them; then when
-  it is, with the weekday, as "Thu 3 Dec, 17:30 to 20:00", "Fri-Sun 4-6
-  Dec, all day" or "Thu 31 Dec, 19:00 to Fri 1 Jan, 01:00", in the colour
-  of the text, and quiet under it "At" and where it is, its rule in words,
-  as "Every week on Tuesday, until 30 June 2027" or "Every month on the
-  15th, 10 times", of a day changed on its own that it differs from the
-  others, with the series' times, and a line for each occurrence it
-  overlaps, with its title and its times, and no colour or mark; then its
-  description as Markdown, and Linked from, as a decision's page has it,
-  while anything links to it. It has no Links of its own and no history, and
-  is read again on every change the stream tells of. Of a reference
-  `calendar:ID`, which names no day, the module gives the event's address
-  and the mark `m-event`, with no state and no tag, so an event found in
-  Search, after the tasks' hits, and a link to one in a note's or a task's
-  Links lead to it, and Add a link finds events through the same search.
+  An event that repeats, reached with no day, is read again on the day the
+  server's `next` names, or `last` once none is left. Under its title is a
+  quiet line of its mark, "event", its project unless it is personal, when
+  it changed on the server's clock and what changed it, as a task's page
+  says them; then when it is, with the weekday, as "Thu 3 Dec, 17:30 to
+  20:00", "Fri-Sun 4-6 Dec, all day" or "Thu 31 Dec, 19:00 to Fri 1 Jan,
+  01:00", in the colour of the text, and quiet under it "At" and where it
+  is, its rule in words, as "Every week on Tuesday, until 30 June 2027" or
+  "Every month on the 15th, 10 times", of a day changed on its own that it
+  differs from the others, with the series' times, and a line for each
+  occurrence it overlaps, with its title and its times, and no colour or
+  mark; then its description as Markdown, and Linked from, as a decision's
+  page has it, while anything links to it. It has no Links of its own and
+  no history, and is read again on every change the stream tells of. Of a
+  reference `calendar:ID`, which names no day, the module gives the event's
+  address and the mark `m-event`, with no state and no tag, so an event
+  found in Search, after the tasks' hits, and a link to one in a note's or
+  a task's Links lead to it, and Add a link finds events through the same
+  search.
+  Its section of an area's page, Events, after Tasks and beside Notes and
+  Ideas, with the quiet number of its rows, lists what the calendar shows
+  of the area's events from the server's today, which it asks the list with
+  no span for, through the 13 days after it, the soonest first, so an event
+  every week is two rows: each its mark, its title and a quiet line of its
+  day and its times, as "Sat 5 Dec" and "10:00-14:00" or "Fri-Sun 4-6 Dec"
+  and "all day", leading to the event. Under them "Hytta in the calendar",
+  of the project Hytta, opens the calendar on the area. On a phone it folds,
+  open when it comes first, as the other sections do.
   The knowledge module gives no navigation. Its tab of a project's page,
   Decisions, carries the number of the decisions that stand and lists them,
   the newest first, as a table of When, The decision, Why, Source and
