@@ -19,8 +19,17 @@ import (
 // years, months and days.
 var steps = map[string][3]int{"daily": {0, 0, 1}, "weekly": {0, 0, 7}, "monthly": {0, 1, 0}, "yearly": {1, 0, 0}}
 
+// exception is one day of a series cancelled or changed on its own: a field
+// that is not valid has the series' value, and starts and ends are valid
+// together.
+type exception struct {
+	cancelled                               bool
+	title, description, where, starts, ends sql.NullString
+}
+
 // querier is the store or a transaction of it.
 type querier interface {
+	QueryContext(ctx context.Context, query string, args ...any) (*sql.Rows, error)
 	QueryRowContext(ctx context.Context, query string, args ...any) *sql.Row
 }
 
@@ -129,37 +138,64 @@ func (f fields) days(lo string) iter.Seq[string] {
 	}
 }
 
-// from gives the first day of the series f not before the date lo, or ""
-// when none is left.
-func (f fields) from(lo string) string {
+// from gives the first day of the series f not before the date lo that xs
+// does not cancel, or "" when none is left.
+func (f fields) from(lo string, xs map[string]exception) string {
 	for d := range f.days(lo) {
-		return d
+		if !xs[d].cancelled {
+			return d
+		}
 	}
 
 	return ""
 }
 
-// on gives the occurrence of the series f on its date date, as an event that
-// does not repeat: the series' times of day on that date, and its length in
-// days, so no change of the clocks moves it.
-func (f fields) on(date string) fields {
+// named refuses date unless it names a day of the series f of the event id
+// that xs does not cancel. Only an event that repeats has days to name.
+func (f fields) named(id int64, date string, xs map[string]exception) error {
+	switch {
+	case f.repeats == "":
+		return fmt.Errorf("event %s does not repeat, so no occurrence of it is named: %w", module.NewRef(name, id), store.ErrInvalid)
+	case form(date) != time.DateOnly || f.from(date, xs) != date:
+		return fmt.Errorf("event %s has no day %q: %w", module.NewRef(name, id), date, store.ErrNotFound)
+	}
+
+	return nil
+}
+
+// on gives the occurrence of the series f on its date date, as x changes it,
+// as an event that does not repeat: the series' times of day on that date,
+// and its length in days, so no change of the clocks moves it.
+func (f fields) on(date string, x exception) fields {
 	o := f
 	o.repeats, o.until, o.times = "", "", 0
 	o.starts, o.ends = date+f.starts[len(time.DateOnly):], plus(date, f.length())+f.ends[len(time.DateOnly):]
+
+	own := func(field *string, v sql.NullString) {
+		if v.Valid {
+			*field = v.String
+		}
+	}
+
+	own(&o.title, x.title)
+	own(&o.description, x.description)
+	own(&o.where, x.where)
+	own(&o.starts, x.starts)
+	own(&o.ends, x.ends)
 
 	return o
 }
 
 // shown gives the occurrence of the series f, of the event id in the area
-// whose slug is area, on its date date, as a list and an event in full give
-// it.
-func (f fields) shown(id int64, date, area string) row {
-	o := f.on(date)
+// whose slug is area, on its date date as x changes it, as a list and an
+// event in full give it.
+func (f fields) shown(id int64, date string, x exception, area string) row {
+	o := f.on(date, x)
 
 	return row{
 		ID: id, Ref: module.NewRef(name, id), Title: o.title, Area: area, Where: o.where, AllDay: len(o.starts) == len(time.DateOnly),
 		Starts: o.starts, StartsDay: weekday(o.starts), Ends: o.ends, EndsDay: weekday(o.ends), Occurrence: date, Repeats: f.repeats,
-		area: f.area,
+		Differs: x != (exception{}), area: f.area,
 	}
 }
 
@@ -180,10 +216,10 @@ func (cal calendar) spread(ctx context.Context, slugs map[int64]string, userID i
 
 	// Every start on to or before it is at most to||'T23:59'. An end that is a
 	// date is on its own day, and one that is a time is on from only after
-	// from's midnight. A series is read whole, and touches tells which of its
-	// occurrences are in the span.
-	rows, err := cal.Store.QueryContext(ctx, `SELECT id, `+fieldColumns+` FROM events WHERE user_id = ?1 AND starts <= ?3 || 'T23:59'
-		AND (repeats != '' OR ends = ?2 OR ends > ?2 || 'T00:00')`, userID, from, to)
+	// from's midnight. Every series is read, since a day of one may move to
+	// any date, and touches tells which of its occurrences are in the span.
+	rows, err := cal.Store.QueryContext(ctx, `SELECT id, `+fieldColumns+` FROM events WHERE user_id = ?1
+		AND (repeats != '' OR starts <= ?3 || 'T23:59' AND (ends = ?2 OR ends > ?2 || 'T00:00'))`, userID, from, to)
 	if err != nil {
 		return nil, fmt.Errorf("calendar: list: %w", err)
 	}
@@ -204,7 +240,17 @@ func (cal calendar) spread(ctx context.Context, slugs map[int64]string, userID i
 		return nil, fmt.Errorf("calendar: list: %w", err)
 	}
 
+	xs, err := exceptions(ctx, cal.Store, userID, 0)
+	if err != nil {
+		return nil, err
+	}
+
 	out := []row{}
+	keep := func(r row) {
+		if touches(r.Starts, r.Ends, from, to) {
+			out = append(out, r)
+		}
+	}
 
 	for _, s := range all {
 		area, err := slug(slugs, s.id, s.area)
@@ -217,8 +263,14 @@ func (cal calendar) spread(ctx context.Context, slugs map[int64]string, userID i
 				break
 			}
 
-			if r := s.shown(s.id, date, area); touches(r.Starts, r.Ends, from, to) {
-				out = append(out, r)
+			if _, ok := xs[s.id][date]; !ok {
+				keep(s.shown(s.id, date, exception{}, area))
+			}
+		}
+
+		for date, x := range xs[s.id] {
+			if !x.cancelled {
+				keep(s.shown(s.id, date, x, area))
 			}
 		}
 	}
@@ -231,18 +283,172 @@ func (cal calendar) spread(ctx context.Context, slugs map[int64]string, userID i
 	return out, nil
 }
 
-// load reads the user's event with the id.
-func load(ctx context.Context, q querier, userID, id int64) (fields, error) {
+// exceptions gives the cancelled and changed days of the user's events, or
+// of their event id alone unless it is 0, by event and date.
+func exceptions(ctx context.Context, q querier, userID, id int64) (map[int64]map[string]exception, error) {
+	rows, err := q.QueryContext(ctx, `SELECT event_id, occurrence, cancelled, x.title, x.description, x.location, x.starts, x.ends
+		FROM event_exceptions x JOIN events ON events.id = x.event_id WHERE user_id = ?1 AND ?2 IN (0, x.event_id)`, userID, id)
+	if err != nil {
+		return nil, fmt.Errorf("calendar: days: %w", err)
+	}
+	defer rows.Close()
+
+	out := map[int64]map[string]exception{}
+
+	for rows.Next() {
+		var (
+			id   int64
+			date string
+			x    exception
+		)
+
+		if err := rows.Scan(&id, &date, &x.cancelled, &x.title, &x.description, &x.where, &x.starts, &x.ends); err != nil {
+			return nil, fmt.Errorf("calendar: days: %w", err)
+		}
+
+		if out[id] == nil {
+			out[id] = map[string]exception{}
+		}
+
+		out[id][date] = x
+	}
+
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("calendar: days: %w", err)
+	}
+
+	return out, nil
+}
+
+// load reads the user's event with the id, and its cancelled and changed
+// days by date.
+func load(ctx context.Context, q querier, userID, id int64) (fields, map[string]exception, error) {
 	var f fields
 
 	err := q.QueryRowContext(ctx, `SELECT `+fieldColumns+` FROM events WHERE user_id = ? AND id = ?`, userID, id).Scan(f.targets()...)
 	if errors.Is(err, sql.ErrNoRows) {
-		return fields{}, fmt.Errorf("event %s: %w", module.NewRef(name, id), store.ErrNotFound)
+		return fields{}, nil, fmt.Errorf("event %s: %w", module.NewRef(name, id), store.ErrNotFound)
 	}
 
 	if err != nil {
-		return fields{}, fmt.Errorf("calendar: read: %w", err)
+		return fields{}, nil, fmt.Errorf("calendar: read: %w", err)
 	}
 
-	return f, nil
+	xs, err := exceptions(ctx, q, userID, id)
+	if err != nil {
+		return fields{}, nil, err
+	}
+
+	return f, xs[id], nil
+}
+
+// put keeps x as the day date of the event id, or drops the day's row when x
+// leaves the day as its series has it.
+func put(ctx context.Context, tx *sql.Tx, id int64, date string, x exception) error {
+	query, args := `DELETE FROM event_exceptions WHERE event_id = ? AND occurrence = ?`, []any{id, date}
+
+	if x != (exception{}) {
+		query = `REPLACE INTO event_exceptions (event_id, occurrence, cancelled, title, description, location, starts, ends)
+			VALUES (?, ?, ?, ?, ?, ?, ?, ?)`
+
+		args = append(args, x.cancelled, x.title, x.description, x.where, x.starts, x.ends)
+	}
+
+	if _, err := tx.ExecContext(ctx, query, args...); err != nil {
+		return fmt.Errorf("calendar: day: %w", err)
+	}
+
+	return nil
+}
+
+// reshape sets what ch gives on the series f of the event id, whose
+// cancelled and changed days are xs, with area the id of the area ch names.
+// A day changed on its own loses its own value of each field ch gives, and
+// both its own times when ch gives either, and a day cancelled stays so; a
+// date no longer of the series loses its day, and an event that repeats no
+// more keeps none. It reports whether it changed anything.
+func reshape(ctx context.Context, tx *sql.Tx, id int64, f *fields, xs map[string]exception, ch change, area int64, zone string) (bool, error) {
+	was := *f
+	f.apply(ch, area, zone)
+
+	if err := f.check(); err != nil {
+		return false, err
+	}
+
+	changed := *f != was
+
+	for date, x := range xs {
+		y := x
+
+		if ch.Title != nil {
+			y.title = sql.NullString{}
+		}
+
+		if ch.Description != nil {
+			y.description = sql.NullString{}
+		}
+
+		if ch.Where != nil {
+			y.where = sql.NullString{}
+		}
+
+		if ch.Starts != nil || ch.Ends != nil {
+			y.starts, y.ends = sql.NullString{}, sql.NullString{}
+		}
+
+		if f.repeats == "" || f.from(date, nil) != date {
+			y = exception{}
+		}
+
+		if y == x {
+			continue
+		}
+
+		if err := put(ctx, tx, id, date, y); err != nil {
+			return false, err
+		}
+
+		changed = true
+	}
+
+	return changed, nil
+}
+
+// alter sets what ch gives on the day date of the series f of the event id,
+// whose cancelled and changed days are xs, keeping of the day only what
+// differs from the series. It reports whether it changed the day.
+func alter(ctx context.Context, tx *sql.Tx, id int64, f fields, xs map[string]exception, date string, ch change) (bool, error) {
+	if err := f.named(id, date, xs); err != nil {
+		return false, err
+	}
+
+	x, plain := xs[date], f.on(date, exception{})
+
+	o := f.on(date, x)
+	o.apply(ch, 0, "")
+
+	if err := o.check(); err != nil {
+		return false, err
+	}
+
+	own := func(v, series string) sql.NullString {
+		if v == series {
+			return sql.NullString{}
+		}
+
+		return sql.NullString{String: v, Valid: true}
+	}
+
+	y := exception{title: own(o.title, plain.title), description: own(o.description, plain.description), where: own(o.where, plain.where)}
+
+	// The two times are one thing: a day with either of its own keeps both.
+	if o.starts != plain.starts || o.ends != plain.ends {
+		y.starts, y.ends = sql.NullString{String: o.starts, Valid: true}, sql.NullString{String: o.ends, Valid: true}
+	}
+
+	if y == x {
+		return false, nil
+	}
+
+	return true, put(ctx, tx, id, date, y)
 }

@@ -40,13 +40,14 @@ func (cal calendar) serveCreate(w http.ResponseWriter, r *http.Request) error {
 	return nil
 }
 
+// serveGet answers the event in full, or its day ?occurrence= when it names one.
 func (cal calendar) serveGet(w http.ResponseWriter, r *http.Request) error {
-	id, err := eventID(r)
+	id, date, err := target(r)
 	if err != nil {
 		return err
 	}
 
-	out, err := cal.get(r.Context(), id)
+	out, err := cal.get(r.Context(), id, date)
 	if err != nil {
 		return err
 	}
@@ -56,8 +57,9 @@ func (cal calendar) serveGet(w http.ResponseWriter, r *http.Request) error {
 	return nil
 }
 
+// serveChange changes the event, or its day ?occurrence= alone when it names one.
 func (cal calendar) serveChange(w http.ResponseWriter, r *http.Request) error {
-	id, err := eventID(r)
+	id, date, err := target(r)
 	if err != nil {
 		return err
 	}
@@ -67,7 +69,7 @@ func (cal calendar) serveChange(w http.ResponseWriter, r *http.Request) error {
 		return err
 	}
 
-	out, err := cal.change(r.Context(), id, ch)
+	out, err := cal.change(r.Context(), id, date, ch)
 	if err != nil {
 		return err
 	}
@@ -77,13 +79,15 @@ func (cal calendar) serveChange(w http.ResponseWriter, r *http.Request) error {
 	return nil
 }
 
+// serveDelete deletes the event, or cancels its day ?occurrence= alone when it
+// names one.
 func (cal calendar) serveDelete(w http.ResponseWriter, r *http.Request) error {
-	id, err := eventID(r)
+	id, date, err := target(r)
 	if err != nil {
 		return err
 	}
 
-	if err := cal.remove(r.Context(), id); err != nil {
+	if err := cal.remove(r.Context(), id, date); err != nil {
 		return err
 	}
 
@@ -92,12 +96,20 @@ func (cal calendar) serveDelete(w http.ResponseWriter, r *http.Request) error {
 	return nil
 }
 
-// eventID reads the id in the path; one that is not a number names no event.
-func eventID(r *http.Request) (int64, error) {
+// target reads the id in the path, and ?occurrence=, the date of the one day
+// a route acts on, or "" for the whole event. An id that is not a number names
+// no event, and an occurrence given empty names no day, so a request meant
+// for one day never reaches every day.
+func target(r *http.Request) (int64, string, error) {
 	id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
 	if err != nil {
-		return 0, fmt.Errorf("event %q: %w", r.PathValue("id"), store.ErrNotFound)
+		return 0, "", fmt.Errorf("event %q: %w", r.PathValue("id"), store.ErrNotFound)
 	}
 
-	return id, nil
+	q := r.URL.Query()
+	if q.Has("occurrence") && q.Get("occurrence") == "" {
+		return 0, "", fmt.Errorf("event %s has no day \"\": %w", module.NewRef(name, id), store.ErrNotFound)
+	}
+
+	return id, q.Get("occurrence"), nil
 }

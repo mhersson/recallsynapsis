@@ -11,6 +11,11 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
+// day is the path of the day of event that has date in its series.
+func day(event object, date string) string {
+	return path(event) + "?occurrence=" + date
+}
+
 // of are the occurrences of event in ada's list that query asks for, in their order.
 func (f *fixture) of(t *testing.T, event object, query string) []object {
 	t.Helper()
@@ -37,6 +42,45 @@ func values(os []object, key string) []any {
 }
 
 // readDay gives the day date of event in full as it reads with ada's phone.
+func (f *fixture) readDay(t *testing.T, event object, date string) object {
+	t.Helper()
+
+	code, got := f.do(t, http.MethodGet, day(event, date), "", f.phone)
+	require.Equal(t, http.StatusOK, code, got)
+
+	return got
+}
+
+// changeDay changes the day date of event with the fields of the JSON object body with auth and returns it.
+func (f *fixture) changeDay(t *testing.T, event object, date, body, auth string) object {
+	t.Helper()
+
+	code, got := f.do(t, http.MethodPatch, day(event, date), body, auth)
+	require.Equal(t, http.StatusOK, code, got)
+
+	return got
+}
+
+// cancel cancels the day date of event with auth.
+func (f *fixture) cancel(t *testing.T, event object, date, auth string) {
+	t.Helper()
+
+	code, got := f.do(t, http.MethodDelete, day(event, date), "", auth)
+	require.Equal(t, http.StatusNoContent, code, got)
+}
+
+// gone wants the day date of event not found by any route that names a day.
+func (f *fixture) gone(t *testing.T, event object, date, auth string) {
+	t.Helper()
+
+	for _, r := range []struct{ method, body string }{
+		{http.MethodGet, ""}, {http.MethodPatch, `{"title":"Found"}`}, {http.MethodDelete, ""},
+	} {
+		code, got := f.do(t, r.method, day(event, date), r.body, auth)
+		refused(t, http.StatusNotFound, code, got)
+	}
+}
+
 func TestEachRuleFallsOnItsDays(t *testing.T) {
 	t.Parallel()
 
@@ -49,6 +93,7 @@ func TestEachRuleFallsOnItsDays(t *testing.T) {
 	assert.Equal(t, []any{"2026-11-27T07:00", "2026-11-28T07:00", "2026-11-29T07:00", "2026-11-30T07:00", "2026-12-01T07:00"},
 		values(walks, "starts"))
 	assert.Equal(t, []any{"daily", "daily", "daily", "daily", "daily"}, values(walks, "repeats"))
+	assert.Equal(t, []any{false, false, false, false, false}, values(walks, "differs"))
 
 	choir := f.add(t, `{"title":"Choir","starts":"2026-11-25T18:00","ends":"2026-11-25T20:00","repeats":"weekly"}`, web)
 	choirs := f.of(t, choir, "from=2026-11-01&to=2026-12-31")
@@ -217,6 +262,146 @@ func TestAnOccurrenceThatBeganBeforeTheSpanIsInIt(t *testing.T) {
 	assert.Equal(t, []any{"2026-06-02"}, values(f.of(t, birthday, "from=2026-01-01&to=2026-12-31"), "occurrence"))
 }
 
+func TestOneDayIsCancelled(t *testing.T) {
+	t.Parallel()
+
+	f := newFixture(t)
+	web := f.signIn(t, "ada")
+
+	choir := f.add(t, `{"title":"Choir","starts":"2026-11-25T18:00","ends":"2026-11-25T20:00","repeats":"weekly"}`, web)
+	f.cancel(t, choir, "2026-12-02", web)
+
+	assert.Equal(t, []any{"2026-11-25", "2026-12-09", "2026-12-16"}, values(f.of(t, choir, "from=2026-11-25&to=2026-12-16"), "occurrence"))
+	f.gone(t, choir, "2026-12-02", web)
+
+	next := f.readDay(t, choir, "2026-12-09")
+	assert.Equal(t, []any{"2026-12-09", "2026-12-09T18:00", "Choir", false},
+		[]any{next["occurrence"], next["starts"], next["title"], next["differs"]}, "and the others are as they were")
+
+	whole := f.read(t, choir, f.phone)
+	assert.NotEqual(t, choir["changed_at"], whole["changed_at"])
+
+	delete(whole, "changed_at")
+	delete(choir, "changed_at")
+	assert.Equal(t, choir, whole)
+}
+
+func TestOneDayIsChanged(t *testing.T) {
+	t.Parallel()
+
+	f := newFixture(t)
+	web := f.signIn(t, "ada")
+
+	choir := f.add(t, `{"title":"Choir","description":"Bring the scores.","where":"Hall","starts":"2026-11-25T18:00","ends":"2026-11-25T20:00",
+		"repeats":"weekly"}`, web)
+
+	concert := f.changeDay(t, choir, "2026-12-02", `{"title":"Choir, the concert"}`, web)
+	assert.Equal(t, []any{"Choir, the concert", "2026-12-02", true, "2026-12-02T18:00", "2026-12-02T20:00", "Hall", "Bring the scores."},
+		[]any{
+			concert["title"], concert["occurrence"], concert["differs"], concert["starts"], concert["ends"], concert["where"],
+			concert["description"],
+		})
+	assert.Equal(t, []any{"weekly", "2026-11-25T18:00", "2026-11-25T20:00"}, []any{concert["repeats"], concert["series_starts"], concert["series_ends"]})
+	assert.Equal(t, concert, f.readDay(t, choir, "2026-12-02"))
+
+	choirs := f.of(t, choir, "from=2026-11-25&to=2026-12-16")
+	assert.Equal(t, []any{"Choir", "Choir, the concert", "Choir", "Choir"}, values(choirs, "title"))
+	assert.Equal(t, []any{false, true, false, false}, values(choirs, "differs"), "only that day differs")
+
+	moved := f.changeDay(t, choir, "2026-12-09", `{"starts":"2026-12-10T19:00","ends":"2026-12-10T21:00"}`, web)
+	assert.Equal(t, []any{"2026-12-09", "2026-12-10T19:00", "Thursday", "2026-12-10T21:00", "Choir", true},
+		[]any{moved["occurrence"], moved["starts"], moved["starts_day"], moved["ends"], moved["title"], moved["differs"]},
+		"a day moved keeps the date it has in its series, and the series' title when it changed its times alone")
+	assert.Equal(t, moved, f.readDay(t, choir, "2026-12-09"))
+	assert.Empty(t, f.of(t, choir, "from=2026-12-09&to=2026-12-09"))
+	assert.Equal(t, []any{"2026-12-09"}, values(f.of(t, choir, "from=2026-12-10&to=2026-12-10"), "occurrence"), "it is listed where it now is")
+
+	f.change(t, choir, `{"where":"Church"}`, web)
+	assert.Equal(t, []any{"Church", "Choir", "2026-12-10T19:00"},
+		[]any{f.readDay(t, choir, "2026-12-09")["where"], f.readDay(t, choir, "2026-12-09")["title"], f.readDay(t, choir, "2026-12-09")["starts"]},
+		"it has the series' value of what it left alone")
+
+	back := f.changeDay(t, choir, "2026-12-02", `{"title":"Choir"}`, web)
+	assert.Equal(t, false, back["differs"], "a day changed back to the series is as the series has it")
+	assert.Equal(t, 1, f.count(t, "event_exceptions"))
+
+	again := f.changeDay(t, choir, "2026-12-09", `{"starts":"2026-12-10T19:00"}`, web)
+	assert.Equal(t, f.read(t, choir, f.phone)["changed_at"], again["changed_at"])
+	assert.Equal(t, back["changed_at"], again["changed_at"], "a change that changes nothing writes nothing")
+}
+
+func TestAChangeOfTheSeriesReachesEveryDay(t *testing.T) {
+	t.Parallel()
+
+	f := newFixture(t)
+	web := f.signIn(t, "ada")
+
+	choir := f.add(t, `{"title":"Choir","where":"Hall","starts":"2026-11-25T18:00","ends":"2026-11-25T20:00","repeats":"weekly"}`, web)
+	f.changeDay(t, choir, "2026-12-02", `{"title":"Concert","starts":"2026-12-02T19:00","ends":"2026-12-02T21:00"}`, web)
+	f.changeDay(t, choir, "2026-12-09", `{"where":"Church"}`, web)
+	f.cancel(t, choir, "2026-12-16", web)
+
+	f.change(t, choir, `{"title":"Singing"}`, web)
+
+	concert := f.readDay(t, choir, "2026-12-02")
+	assert.Equal(t, []any{"Singing", "2026-12-02T19:00", "2026-12-02T21:00", true},
+		[]any{concert["title"], concert["starts"], concert["ends"], concert["differs"]}, "a day loses its own title and keeps its own times")
+	assert.Equal(t, []any{"Singing", "Church"}, []any{f.readDay(t, choir, "2026-12-09")["title"], f.readDay(t, choir, "2026-12-09")["where"]})
+	f.gone(t, choir, "2026-12-16", web)
+	assert.Equal(t, []any{"Singing", "Singing", "Singing", "Singing"}, values(f.of(t, choir, "from=2026-11-25&to=2026-12-23"), "title"))
+
+	f.change(t, choir, `{"ends":"2026-11-25T20:30"}`, web)
+
+	concert = f.readDay(t, choir, "2026-12-02")
+	assert.Equal(t, []any{"2026-12-02T18:00", "2026-12-02T20:30", false}, []any{concert["starts"], concert["ends"], concert["differs"]},
+		"a change of either time takes both of a day's own")
+
+	church := f.readDay(t, choir, "2026-12-09")
+	assert.Equal(t, []any{"Church", "2026-12-09T18:00", "2026-12-09T20:30", true},
+		[]any{church["where"], church["starts"], church["ends"], church["differs"]})
+	f.gone(t, choir, "2026-12-16", web)
+	assert.Equal(t, 2, f.count(t, "event_exceptions"), "a day left with nothing of its own keeps no row")
+
+	f.changeDay(t, choir, "2026-12-23", `{"starts":"2026-12-23T17:00"}`, web)
+	before := f.read(t, choir, f.phone)
+	f.change(t, choir, `{"starts":"2026-11-25T18:00","where":"Church"}`, web)
+
+	for _, date := range []string{"2026-12-09", "2026-12-23"} {
+		o := f.readDay(t, choir, date)
+		assert.Equal(t, []any{date + "T18:00", "Church", false}, []any{o["starts"], o["where"], o["differs"]},
+			"a field the change gives is taken from every day, whatever its value: %s", date)
+	}
+
+	assert.NotEqual(t, before["changed_at"], f.read(t, choir, f.phone)["changed_at"])
+	f.gone(t, choir, "2026-12-16", web)
+	assert.Equal(t, 1, f.count(t, "event_exceptions"))
+}
+
+func TestADayChangedOrCancelledMarksItsEventChanged(t *testing.T) {
+	t.Parallel()
+
+	f := newFixture(t)
+	web := f.signIn(t, "ada")
+	choir := f.add(t, `{"title":"Choir","starts":"2026-11-25T18:00","repeats":"weekly"}`, web)
+
+	for _, write := range []func(){
+		func() { f.changeDay(t, choir, "2026-12-02", `{"title":"Concert"}`, web) },
+		func() { f.cancel(t, choir, "2026-12-09", web) },
+	} {
+		_, err := f.store.ExecContext(t.Context(), `UPDATE events SET changed_by = 'mcp'`)
+		require.NoError(t, err)
+
+		before := f.read(t, choir, f.phone)
+		require.Equal(t, "mcp", before["changed_by"])
+
+		write()
+
+		after := f.read(t, choir, f.phone)
+		assert.Equal(t, "web", after["changed_by"])
+		assert.NotEqual(t, before["changed_at"], after["changed_at"])
+	}
+}
+
 func TestAnEventInFullHasOneShape(t *testing.T) {
 	t.Parallel()
 
@@ -227,8 +412,8 @@ func TestAnEventInFullHasOneShape(t *testing.T) {
 	standup := f.add(t, `{"title":"Standup","starts":"2026-11-23T09:00","ends":"2026-11-23T09:15","repeats":"weekly"}`, web)
 
 	whole := f.read(t, standup, f.phone)
-	assert.Equal(t, []any{"2026-11-23", "2026-11-23T09:00", "Monday", "2026-11-23T09:15", "Monday"},
-		[]any{whole["occurrence"], whole["starts"], whole["starts_day"], whole["ends"], whole["ends_day"]},
+	assert.Equal(t, []any{"2026-11-23", "2026-11-23T09:00", "Monday", "2026-11-23T09:15", "Monday", false},
+		[]any{whole["occurrence"], whole["starts"], whole["starts_day"], whole["ends"], whole["ends_day"], whole["differs"]},
 		"a series read whole is as it has it, from its first day")
 	assert.Equal(t, []any{"weekly", "2026-11-23T09:00", "2026-11-23T09:15", "2026-11-30", ""},
 		[]any{whole["repeats"], whole["series_starts"], whole["series_ends"], whole["next"], whole["last"]})
@@ -244,12 +429,18 @@ func TestAnEventInFullHasOneShape(t *testing.T) {
 	}
 
 	shape := keys(dentist)
-	for _, o := range []object{f.read(t, dentist, f.phone), standup, whole, f.change(t, standup, `{"where":"Room 1"}`, web)} {
+	for _, o := range []object{
+		f.read(t, dentist, f.phone), standup, whole, f.readDay(t, standup, "2026-11-30"),
+		f.changeDay(t, standup, "2026-12-07", `{"title":"Retro"}`, web), f.change(t, standup, `{"where":"Room 1"}`, web),
+	} {
 		assert.Equal(t, shape, keys(o))
 	}
 
 	assert.Contains(t, shape, "starts_day")
 	assert.Contains(t, shape, "ends_day")
+
+	f.cancel(t, standup, "2026-11-30", web)
+	assert.Equal(t, "2026-12-07", f.read(t, standup, f.phone)["next"], "a cancelled day is passed over")
 
 	at := func(date string, hour int) {
 		d, err := time.Parse(time.DateOnly, date)
@@ -270,6 +461,9 @@ func TestAnEventInFullHasOneShape(t *testing.T) {
 
 	ended := f.read(t, standup, f.phone)
 	assert.Equal(t, []any{"", "2026-12-14"}, []any{ended["next"], ended["last"]}, "none is left")
+
+	f.cancel(t, standup, "2026-12-14", web)
+	assert.Equal(t, "2026-12-07", f.read(t, standup, f.phone)["last"])
 }
 
 func TestTheEndOfASeriesChanges(t *testing.T) {
@@ -321,4 +515,145 @@ func TestTheEndOfASeriesChanges(t *testing.T) {
 		code, got := f.do(t, http.MethodPatch, path(once), body, web)
 		refused(t, http.StatusBadRequest, code, got)
 	}
+}
+
+func TestADayIsChangedAloneOrNotAtAll(t *testing.T) {
+	t.Parallel()
+
+	f := newFixture(t)
+	web := f.signIn(t, "ada")
+
+	choir := f.add(t, `{"title":"Choir","starts":"2026-11-25T18:00","ends":"2026-11-25T20:00","repeats":"weekly"}`, web)
+	dentist := f.add(t, `{"title":"Dentist","starts":"2026-11-26T09:30"}`, web)
+
+	for _, body := range []string{
+		`{"area":"garden"}`,
+		`{"title":"Concert","area":"garden"}`,
+		`{"repeats":"daily"}`,
+		`{"repeats":""}`,
+		`{"until":"2026-12-31"}`,
+		`{"until":""}`,
+		`{"times":3}`,
+		`{"times":0}`,
+		`{}`,
+		`{"title":""}`,
+		`{"starts":"2026-12-02T21:00"}`,
+		`{"starts":"2026-12-02"}`,
+		`{"colour":"red"}`,
+	} {
+		code, got := f.do(t, http.MethodPatch, day(choir, "2026-12-02"), body, web)
+		refused(t, http.StatusBadRequest, code, got)
+	}
+
+	for _, date := range []string{"", "2026-12-03", "2026-11-18", "2026-02-30", "x", "2026-12-02T18:00"} {
+		f.gone(t, choir, date, web)
+	}
+
+	for _, r := range []struct{ method, body string }{
+		{http.MethodGet, ""}, {http.MethodPatch, `{"title":"Found"}`}, {http.MethodDelete, ""},
+	} {
+		code, got := f.do(t, r.method, day(dentist, "2026-11-26"), r.body, web)
+		refused(t, http.StatusBadRequest, code, got)
+	}
+
+	f.gone(t, dentist, "", web)
+
+	assert.Zero(t, f.count(t, "event_exceptions"), "nothing is saved")
+	assert.Equal(t, choir, f.read(t, choir, f.phone))
+	assert.Equal(t, dentist, f.read(t, dentist, f.phone))
+}
+
+func TestAChangeOfTheSeriesDropsTheDaysThatLeaveIt(t *testing.T) {
+	t.Parallel()
+
+	f := newFixture(t)
+	web := f.signIn(t, "ada")
+
+	standup := f.add(t, `{"title":"Standup","starts":"2026-11-23T09:00","ends":"2026-11-23T09:15","repeats":"weekly"}`, web)
+	f.cancel(t, standup, "2026-11-30", web)
+	f.changeDay(t, standup, "2026-12-07", `{"title":"Retro"}`, web)
+
+	f.change(t, standup, `{"repeats":"daily"}`, web)
+	assert.Equal(t, 2, f.count(t, "event_exceptions"), "each date is still of the series")
+	assert.Equal(t, []any{"2026-11-29", "2026-12-01"}, values(f.of(t, standup, "from=2026-11-29&to=2026-12-01"), "occurrence"))
+	assert.Equal(t, "Retro", f.readDay(t, standup, "2026-12-07")["title"])
+
+	code, got := f.do(t, http.MethodPatch, path(standup), `{"until":"2026-11-20"}`, web)
+	refused(t, http.StatusBadRequest, code, got)
+	assert.Equal(t, 2, f.count(t, "event_exceptions"), "a change refused leaves every day as it was")
+	f.gone(t, standup, "2026-11-30", web)
+	assert.Equal(t, "Retro", f.readDay(t, standup, "2026-12-07")["title"])
+
+	f.change(t, standup, `{"until":"2026-12-01"}`, web)
+	assert.Equal(t, 1, f.count(t, "event_exceptions"), "a date the series ends before goes")
+	f.gone(t, standup, "2026-11-30", web)
+
+	f.change(t, standup, `{"repeats":"weekly","until":""}`, web)
+	f.gone(t, standup, "2026-11-30", web)
+
+	retro := f.readDay(t, standup, "2026-12-07")
+	assert.Equal(t, []any{"Standup", false}, []any{retro["title"], retro["differs"]}, "a day that went is back as the series has it")
+
+	f.change(t, standup, `{"starts":"2026-11-24T09:00","ends":"2026-11-24T09:15"}`, web)
+	assert.Zero(t, f.count(t, "event_exceptions"), "a day that falls on no Tuesday goes, cancelled or not")
+	assert.Equal(t, []any{"2026-12-01"}, values(f.of(t, standup, "from=2026-11-30&to=2026-12-06"), "occurrence"))
+
+	f.changeDay(t, standup, "2026-12-08", `{"title":"Retro"}`, web)
+	f.cancel(t, standup, "2026-12-15", web)
+	f.change(t, standup, `{"repeats":""}`, web)
+	assert.Zero(t, f.count(t, "event_exceptions"), "an event that repeats no more keeps none")
+}
+
+func TestDeletingASeriesTakesItsDays(t *testing.T) {
+	t.Parallel()
+
+	f := newFixture(t)
+	web := f.signIn(t, "ada")
+
+	// Each trigram looked for starts with a letter no other term of the index
+	// does, so FTS5's prefix compression leaves it whole in a block.
+	choir := f.add(t, `{"title":"Choir qxjqxj","description":"Bring the scores.","starts":"2026-11-25T18:00","repeats":"weekly"}`, web)
+	f.changeDay(t, choir, "2026-12-02", `{"title":"Concert zvkzvk","description":"ymfymf"}`, web)
+	f.cancel(t, choir, "2026-12-09", web)
+
+	for _, text := range []string{"zvkzvk", "ymfymf", "concert"} {
+		assert.Equal(t, []string{}, f.found(t, text, ""), "what a day was changed to is not indexed: %s", text)
+	}
+
+	assert.False(t, f.indexes(t, "zvk"))
+	assert.True(t, f.indexes(t, "qxj"))
+	assert.Equal(t, []string{"Choir qxjqxj"}, f.found(t, "qxjqxj", ""), "the series is found by its own texts")
+
+	code, got := f.do(t, http.MethodDelete, path(choir), "", web)
+	require.Equal(t, http.StatusNoContent, code, got)
+
+	assert.Zero(t, f.count(t, "event_exceptions"))
+	assert.False(t, f.indexes(t, "qxj"))
+	assert.Equal(t, []string{}, f.found(t, "qxjqxj", ""))
+	f.gone(t, choir, "2026-11-25", web)
+}
+
+func TestNoTokenChangesADayAndNoUserReachesAnothers(t *testing.T) {
+	t.Parallel()
+
+	f := newFixture(t)
+	ada, grace := f.signIn(t, "ada"), f.signIn(t, "grace")
+
+	choir := f.add(t, `{"title":"Choir","starts":"2026-11-25T18:00","repeats":"weekly"}`, ada)
+
+	for _, token := range []string{f.laptop, f.phone} {
+		for _, r := range []struct{ method, body string }{{http.MethodPatch, `{"title":"Concert"}`}, {http.MethodDelete, ""}} {
+			code, got := f.do(t, r.method, day(choir, "2026-12-02"), r.body, token)
+			refused(t, http.StatusForbidden, code, got)
+		}
+	}
+
+	f.readDay(t, choir, "2026-12-02")
+	f.gone(t, choir, "2026-12-02", grace)
+
+	code, got := f.do(t, http.MethodGet, day(choir, "2026-12-02"), "", f.grace)
+	refused(t, http.StatusNotFound, code, got)
+
+	assert.Zero(t, f.count(t, "event_exceptions"))
+	assert.Equal(t, choir, f.read(t, choir, f.phone))
 }

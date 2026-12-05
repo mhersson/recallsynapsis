@@ -335,7 +335,7 @@ func TestAnEventIsMadeReadChangedAndDeleted(t *testing.T) {
 		"all_day": false, "starts": "2026-11-26T09:30", "starts_day": "Thursday", "ends": "2026-11-26T10:30", "ends_day": "Thursday",
 		"description": "Bring the card.\n\nAsk about the crown.", "uid": dentist["uid"], "changed_by": "web",
 		"created_at": dentist["created_at"], "changed_at": dentist["created_at"], "linked_from": []any{}, "now": now,
-		"occurrence": "2026-11-26", "repeats": "", "until": "", "times": float64(0),
+		"occurrence": "2026-11-26", "repeats": "", "differs": false, "until": "", "times": float64(0),
 		"series_starts": "", "series_ends": "", "next": "", "last": "",
 	}, dentist, "an event with a time and no end is an hour long")
 	assert.NotEmpty(t, dentist["uid"])
@@ -349,7 +349,7 @@ func TestAnEventIsMadeReadChangedAndDeleted(t *testing.T) {
 		"id": harvest["id"], "ref": harvest["ref"], "title": "Harvest", "area": "personal", "where": "", "all_day": true,
 		"starts": "2026-11-28", "starts_day": "Saturday", "ends": "2026-11-28", "ends_day": "Saturday", "description": "",
 		"uid": harvest["uid"], "changed_by": "web", "created_at": harvest["created_at"], "changed_at": harvest["created_at"],
-		"linked_from": []any{}, "now": now, "occurrence": "2026-11-28", "repeats": "", "until": "",
+		"linked_from": []any{}, "now": now, "occurrence": "2026-11-28", "repeats": "", "differs": false, "until": "",
 		"times": float64(0), "series_starts": "", "series_ends": "", "next": "", "last": "",
 	}, harvest, "an event that names no area is in the personal area, and one that lasts all day with no end lasts that one day")
 	assert.NotEqual(t, dentist["uid"], harvest["uid"], "each event has its own identifier")
@@ -562,7 +562,7 @@ func TestAListGivesTheEventsWithADayInItsSpan(t *testing.T) {
 	assert.Equal(t, object{
 		"id": dentist["id"], "ref": dentist["ref"], "title": "Dentist", "area": "garden", "where": "Storgata 1", "all_day": false,
 		"occurrence": "2026-11-26", "starts": "2026-11-26T09:30", "starts_day": "Thursday", "ends": "2026-11-26T10:30", "ends_day": "Thursday",
-		"repeats": "",
+		"repeats": "", "differs": false,
 	}, occurrences[1], "an occurrence gives no description")
 	assert.Equal(t, []any{"2026-11-20", true, "Friday", "Wednesday"},
 		[]any{occurrences[0]["occurrence"], occurrences[0]["all_day"], occurrences[0]["starts_day"], occurrences[0]["ends_day"]},
@@ -835,4 +835,18 @@ func TestEachWriteReachesAnOpenStream(t *testing.T) {
 	code, got = f.do(t, http.MethodDelete, path(dentist), "", web)
 	refused(t, http.StatusNotFound, code, got)
 	expect(f.add(t, `{"title":"Market","starts":"2026-11-30"}`, web), "personal") // and not the delete of none
+
+	choir := f.add(t, `{"title":"Choir","area":"garden","starts":"2026-11-25T18:00","repeats":"weekly"}`, web)
+	expect(choir, "garden")
+
+	f.changeDay(t, choir, "2026-12-02", `{"title":"Concert"}`, web)
+	expect(choir, "garden")
+
+	f.changeDay(t, choir, "2026-12-02", `{"title":"Concert"}`, web)
+	f.cancel(t, choir, "2026-12-09", web)
+	expect(choir, "garden") // and not the change of nothing
+
+	code, got = f.do(t, http.MethodDelete, day(choir, "2026-12-09"), "", web)
+	refused(t, http.StatusNotFound, code, got)
+	expect(f.add(t, `{"title":"Fair","starts":"2026-12-01"}`, web), "personal") // and not the cancel of none
 }

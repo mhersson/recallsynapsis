@@ -81,14 +81,16 @@ session renames a project or archives one.
   times of day in the configured time zone, kept as written, for an event that
   may run past midnight. An event repeats every day, week, month or year,
   without end, until a date or a number of times, at the same time of day
-  whatever the clocks do. Its REST API, at `/api/calendar`, lists the events of
-  a span of up to 366 days, in every area or one, the soonest first, with which
-  day it is and its week, reads one, and makes, changes and deletes one for
-  good, which only a signed-in session does. Search finds an event by a word of
-  its title, its description or where, and the web app lists the events' hits
-  after the others'. A note or a task links to an event, which shows its title,
-  and an event read whole lists what links to it. The web app has no page of it
-  yet.
+  whatever the clocks do, and one day of it is changed or cancelled on its own,
+  while a change of the whole reaches every day. Its REST API, at
+  `/api/calendar`, lists the events of a span of up to 366 days, in every area
+  or one, the soonest first, with which day it is and its week, reads one or
+  one day of one, and makes, changes and deletes one for good, or changes or
+  cancels one day of it, which only a signed-in session does. Search finds an
+  event by a word of its title, its description or where, and the web app
+  lists the events' hits after the others'. A note or a task links to an
+  event, which shows its title, and an event read whole lists what links to
+  it. The web app has no page of it yet.
 - Knowledge keeps the decisions that shape each project: what was decided, in
   one line, why, its source, the day it was decided and the decision it
   replaces, with every wording of it. A decision stands until another

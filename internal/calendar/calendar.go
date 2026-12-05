@@ -1,12 +1,13 @@
 // Package calendar keeps each user's events: each in one of the user's
 // areas, with its title, description and where, and a start and an end that
 // are dates, of an event that lasts all day, or wall-clock times read in the
-// configured time zone. An event may repeat every day, week, month or year.
-// It lists the occurrences that fall on a span of days and tells which day it
-// is. An event keeps no history: the last change wins. A note or a task may
-// link to an event, which lists what links to it and keeps no links of its
-// own. It searches the events through an index of their title, description
-// and where. It owns the tables events and events_fts.
+// configured time zone. An event may repeat every day, week, month or year,
+// and one day of it may be cancelled or changed on its own. It lists the
+// occurrences that fall on a span of days and tells which day it is. An event
+// keeps no history: the last change wins. A note or a task may link to an
+// event, which lists what links to it and keeps no links of its own. It
+// searches the events through an index of their title, description and
+// where. It owns the tables events, event_exceptions and events_fts.
 package calendar
 
 import (
@@ -29,7 +30,9 @@ import (
 // to another event. Its start and end are text, both dates or both times, so
 // they compare as text. Its zone and uid are kept for an exchange with other
 // calendars. The index keeps no copy of the text, which a hit reads from the
-// event.
+// event. A day of a series cancelled or changed on its own is a row of
+// event_exceptions, by the date it has in its series, whose NULL fields have
+// the series' values.
 var migrations = []store.Migration{{Version: 1, SQL: `
 CREATE TABLE events (
 	id          INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -60,6 +63,18 @@ END;
 ALTER TABLE events ADD COLUMN repeats TEXT NOT NULL DEFAULT '';
 ALTER TABLE events ADD COLUMN until TEXT NOT NULL DEFAULT '';
 ALTER TABLE events ADD COLUMN times INTEGER NOT NULL DEFAULT 0;
+`}, {Version: 4, SQL: `
+CREATE TABLE event_exceptions (
+	event_id    INTEGER NOT NULL REFERENCES events (id) ON DELETE CASCADE,
+	occurrence  TEXT NOT NULL,
+	cancelled   INTEGER NOT NULL,
+	title       TEXT,
+	description TEXT,
+	location    TEXT,
+	starts      TEXT,
+	ends        TEXT,
+	PRIMARY KEY (event_id, occurrence)
+) WITHOUT ROWID;
 `}}
 
 const (
@@ -121,19 +136,21 @@ type row struct {
 	StartsDay  string     `json:"starts_day"`
 	Ends       string     `json:"ends"`
 	EndsDay    string     `json:"ends_day"`
-	Occurrence string     `json:"occurrence"` // the date it has in its series
+	Occurrence string     `json:"occurrence"` // the date it has in its series, which a day moved keeps
 	Repeats    string     `json:"repeats"`    // how its event repeats, "" when it does not
+	Differs    bool       `json:"differs"`    // whether this day was changed on its own
 
 	area int64
 }
 
-// event is an event in full, as its series has it from its first day, with
-// its rule, the items that link to it, and which day it is.
+// event is an event in full, one day of it or its series read whole, from
+// its first day, with its rule, the items that link to it, and which day it
+// is. It has one shape whatever was asked.
 type event struct {
 	row
 	Description  string        `json:"description"`
 	Until        string        `json:"until"`         // the last date a series may fall on, or ""
-	Times        int           `json:"times"`         // how many days a series falls on, or 0
+	Times        int           `json:"times"`         // how many days a series falls on, the cancelled counted, or 0
 	SeriesStarts string        `json:"series_starts"` // of an event that repeats, the series' own, else ""
 	SeriesEnds   string        `json:"series_ends"`   // likewise
 	Next         string        `json:"next"`          // of an event that repeats, its first day not before today, else ""
@@ -175,7 +192,8 @@ type draft struct {
 	Times       int    `json:"times,omitempty"`   // how many days it falls on
 }
 
-// change is what a change sets; a nil field stays as it is.
+// change is what a change sets; a nil field stays as it is. A change of one
+// day of a series gives no area and no rule.
 type change struct {
 	Title       *string `json:"title,omitempty"`
 	Description *string `json:"description,omitempty"`
@@ -432,8 +450,9 @@ func (cal calendar) list(ctx context.Context, s span) (page, error) {
 	return out, nil
 }
 
-// get gives the caller's event with the id in full.
-func (cal calendar) get(ctx context.Context, id int64) (event, error) {
+// get gives the caller's event with the id in full: its day date, or its
+// series read whole when date is "".
+func (cal calendar) get(ctx context.Context, id int64, date string) (event, error) {
 	c, _ := module.CallerFrom(ctx)
 
 	slugs, _, err := cal.places(ctx, c.UserID)
@@ -441,14 +460,14 @@ func (cal calendar) get(ctx context.Context, id int64) (event, error) {
 		return event{}, err
 	}
 
-	return cal.read(ctx, slugs, c.UserID, id)
+	return cal.read(ctx, slugs, c.UserID, id, date)
 }
 
-// read gives the user's event with the id in full, as its series has it from
-// its first day. The items that link to it are each as the core resolves them
-// for the caller.
-func (cal calendar) read(ctx context.Context, slugs map[int64]string, userID, id int64) (event, error) {
-	f, err := load(ctx, cal.Store, userID, id)
+// read gives the user's event with the id in full: its day date, or, when
+// date is "", the event as its series has it, from its first day. The items
+// that link to it are each as the core resolves them for the caller.
+func (cal calendar) read(ctx context.Context, slugs map[int64]string, userID, id int64, date string) (event, error) {
+	f, xs, err := load(ctx, cal.Store, userID, id)
 	if err != nil {
 		return event{}, err
 	}
@@ -458,15 +477,28 @@ func (cal calendar) read(ctx context.Context, slugs map[int64]string, userID, id
 		return event{}, err
 	}
 
-	date := dateOf(f.starts)
-	out := event{row: f.shown(id, date, area), Description: f.description, Until: f.until, Times: f.times, Now: cal.today()}
+	var x exception
+
+	if date == "" {
+		date = dateOf(f.starts)
+	} else {
+		if err := f.named(id, date, xs); err != nil {
+			return event{}, err
+		}
+
+		x = xs[date]
+	}
+
+	out := event{row: f.shown(id, date, x, area), Description: f.on(date, x).description, Until: f.until, Times: f.times, Now: cal.today()}
 
 	if f.repeats != "" {
-		out.SeriesStarts, out.SeriesEnds, out.Next = f.starts, f.ends, f.from(out.Now.Date)
+		out.SeriesStarts, out.SeriesEnds, out.Next = f.starts, f.ends, f.from(out.Now.Date, xs)
 
 		if f.until != "" || f.times != 0 {
 			for d := range f.days(out.Next) {
-				out.Last = d
+				if !xs[d].cancelled {
+					out.Last = d
+				}
 			}
 		}
 	}
@@ -582,17 +614,21 @@ func (cal calendar) create(ctx context.Context, d draft) (event, error) {
 
 	cal.Changed(ctx, module.Change{Module: name, Kind: "event", ID: id, Area: f.area})
 
-	return cal.read(ctx, slugs, c.UserID, id)
+	return cal.read(ctx, slugs, c.UserID, id, "")
 }
 
-// change sets what ch gives on the caller's event with the id and gives it in
-// full. A change that leaves the event as it is writes nothing and tells no
-// page.
-func (cal calendar) change(ctx context.Context, id int64, ch change) (event, error) {
+// change sets what ch gives on the caller's event with the id, or on its day
+// date alone unless it is "", and gives in full what it changed. A change
+// that leaves it as it is writes nothing and tells no page.
+func (cal calendar) change(ctx context.Context, id int64, date string, ch change) (event, error) {
 	c, _ := module.CallerFrom(ctx)
 
-	if ch == (change{}) {
+	switch {
+	case ch == (change{}):
 		return event{}, fmt.Errorf("a change gives at least one field to change: %w", store.ErrInvalid)
+	case date != "" && (ch.Area != nil || ch.Repeats != nil || ch.Until != nil || ch.Times != nil):
+		return event{}, fmt.Errorf("one day has its series' area and rule, so its change gives no area, repeats, until or times: %w",
+			store.ErrInvalid)
 	}
 
 	slugs, _, err := cal.places(ctx, c.UserID)
@@ -617,21 +653,23 @@ func (cal calendar) change(ctx context.Context, id int64, ch change) (event, err
 	)
 
 	err = cal.Store.Tx(ctx, func(tx *sql.Tx) error {
-		var err error
+		var (
+			xs  map[string]exception
+			err error
+		)
 
-		if f, err = load(ctx, tx, c.UserID, id); err != nil {
+		if f, xs, err = load(ctx, tx, c.UserID, id); err != nil {
 			return err
 		}
 
-		was := f
-		f.apply(ch, area, cal.Zone.String())
-
-		if err := f.check(); err != nil {
-			return err
+		if date == "" {
+			changed, err = reshape(ctx, tx, id, &f, xs, ch, area, cal.Zone.String())
+		} else {
+			changed, err = alter(ctx, tx, id, f, xs, date, ch)
 		}
 
-		if f == was {
-			return nil
+		if err != nil || !changed {
+			return err
 		}
 
 		_, err = tx.ExecContext(ctx, `UPDATE events SET title = ?, description = ?, location = ?, area_id = ?, starts = ?, ends = ?, zone = ?,
@@ -645,8 +683,6 @@ func (cal calendar) change(ctx context.Context, id int64, ch change) (event, err
 			return fmt.Errorf("calendar: index: %w", err)
 		}
 
-		changed = true
-
 		return nil
 	})
 	if err != nil {
@@ -657,17 +693,42 @@ func (cal calendar) change(ctx context.Context, id int64, ch change) (event, err
 		cal.Changed(ctx, module.Change{Module: name, Kind: "event", ID: id, Area: f.area})
 	}
 
-	return cal.read(ctx, slugs, c.UserID, id)
+	return cal.read(ctx, slugs, c.UserID, id, date)
 }
 
-// remove deletes the caller's event with the id for good, with its text in
-// the search index.
-func (cal calendar) remove(ctx context.Context, id int64) error {
+// remove deletes the caller's event with the id for good, with its days and
+// its text in the search index, or cancels its day date alone unless it is
+// "", dropping any change of that day.
+func (cal calendar) remove(ctx context.Context, id int64, date string) error {
 	c, _ := module.CallerFrom(ctx)
 
 	var area int64
 
 	err := cal.Store.Tx(ctx, func(tx *sql.Tx) error {
+		if date != "" {
+			f, xs, err := load(ctx, tx, c.UserID, id)
+			if err != nil {
+				return err
+			}
+
+			if err := f.named(id, date, xs); err != nil {
+				return err
+			}
+
+			if err := put(ctx, tx, id, date, exception{cancelled: true}); err != nil {
+				return err
+			}
+
+			area = f.area
+
+			if _, err := tx.ExecContext(ctx, `UPDATE events SET changed_at = ?, changed_by = ? WHERE id = ?`, cal.Now().UnixMilli(), c.Source,
+				id); err != nil {
+				return fmt.Errorf("calendar: cancel: %w", err)
+			}
+
+			return nil
+		}
+
 		err := tx.QueryRowContext(ctx, `DELETE FROM events WHERE user_id = ? AND id = ? RETURNING area_id`, c.UserID, id).Scan(&area)
 		if errors.Is(err, sql.ErrNoRows) {
 			return fmt.Errorf("event %s: %w", module.NewRef(name, id), store.ErrNotFound)
