@@ -76,6 +76,7 @@ func TestEveryVerbAppliesTheMigrationsOfAModuleThatIsOff(t *testing.T) {
 			assert.True(t, hasTable(t, dir, "notes"), "the binary's own modules are built too")
 			assert.True(t, hasTable(t, dir, "tasks"))
 			assert.True(t, hasTable(t, dir, "events"))
+			assert.True(t, hasTable(t, dir, "events_fts"))
 			assert.True(t, hasTable(t, dir, "decisions"))
 			assert.True(t, hasTable(t, dir, "decision_revisions"))
 			assert.True(t, hasTable(t, dir, "push_subscriptions"))

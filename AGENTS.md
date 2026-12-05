@@ -221,7 +221,12 @@ Every package states its one responsibility in its package comment, and
   on Monday, and `has_events`, whether the user has any event at all; with no
   span it gives those alone. Over REST only the session cookie makes, changes
   or deletes an event, which is deleted for good, and every route that reads
-  asks for `read`. It owns the table `events`.
+  asks for `read`. It searches the events for every word of a query, in the
+  title, the description and where and in any case, as notes does, through an
+  FTS5 index with the trigram tokenizer, which every write keeps level, which
+  keeps no copy of the text, and which deleting an event rewrites; a hit's
+  title is the event's and its snippet is from its description. It owns the
+  tables `events` and `events_fts`.
 - `internal/config`: reads the configuration file strictly: an unknown key, a
   wrong type or an unusable value is refused with the key named. It keeps
   each `[modules.NAME]` table as read, and decodes one as strictly for its

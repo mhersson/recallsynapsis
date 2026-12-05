@@ -3,7 +3,8 @@
 // are dates, of an event that lasts all day, or wall-clock times read in the
 // configured time zone. It lists the events that fall on a span of days and
 // tells which day it is. An event keeps no history: the last change wins. It
-// owns the table events.
+// searches the events through an index of their title, description and
+// where. It owns the tables events and events_fts.
 package calendar
 
 import (
@@ -25,7 +26,8 @@ import (
 // that is deleted never gives its id to another, and a link to it never leads
 // to another event. Its start and end are text, both dates or both times, so
 // they compare as text. Its zone and uid are kept for an exchange with other
-// calendars.
+// calendars. The index keeps no copy of the text, which a hit reads from the
+// event.
 var migrations = []store.Migration{{Version: 1, SQL: `
 CREATE TABLE events (
 	id          INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -44,6 +46,14 @@ CREATE TABLE events (
 );
 
 CREATE INDEX events_starts ON events (user_id, starts);
+`}, {Version: 2, SQL: `
+CREATE VIRTUAL TABLE events_fts USING fts5 (title, description, location, tokenize = 'trigram', content = '', contentless_delete = 1);
+
+INSERT INTO events_fts (rowid, title, description, location) SELECT id, title, description, location FROM events;
+
+CREATE TRIGGER events_fts_delete AFTER DELETE ON events BEGIN
+	DELETE FROM events_fts WHERE rowid = old.id;
+END;
 `}}
 
 const (
@@ -68,6 +78,7 @@ func New(d module.Deps) module.Module {
 	return module.Module{
 		Name:       name,
 		Migrations: migrations,
+		Search:     cal.search,
 		Routes: []module.Route{
 			{Pattern: "GET /api/calendar", Access: module.Read, Serve: cal.serveList},
 			{Pattern: "POST /api/calendar", Access: module.Owner, Serve: cal.serveCreate},
@@ -260,6 +271,14 @@ func (cal calendar) today() clock {
 
 // columns are a row's, in the order scanRow reads them.
 const columns = `id, area_id, title, location, starts, ends`
+
+const (
+	// index writes the event ?1 into the search index as it now stands.
+	index = `REPLACE INTO events_fts (rowid, title, description, location) SELECT id, title, description, location FROM events WHERE id = ?1`
+	// purge rewrites the search index whole. A delete only marks an event's
+	// rows in it, whose text a backup would copy until a merge drops them.
+	purge = `INSERT INTO events_fts (events_fts) VALUES ('optimize')`
+)
 
 // scanRow reads a row of columns, and extra after it, naming its area by its
 // slug in slugs.
@@ -471,13 +490,24 @@ func (cal calendar) create(ctx context.Context, d draft) (event, error) {
 
 	var id int64
 
-	now := cal.Now().UnixMilli()
+	err = cal.Store.Tx(ctx, func(tx *sql.Tx) error {
+		now := cal.Now().UnixMilli()
 
-	err = cal.Store.QueryRowContext(ctx, `INSERT INTO events (user_id, area_id, uid, title, description, location, starts, ends, zone,
-		created_at, changed_at, changed_by) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id`,
-		c.UserID, f.area, rand.Text(), f.title, f.description, f.where, f.starts, f.ends, f.zone, now, now, c.Source).Scan(&id)
+		err := tx.QueryRowContext(ctx, `INSERT INTO events (user_id, area_id, uid, title, description, location, starts, ends, zone,
+			created_at, changed_at, changed_by) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id`,
+			c.UserID, f.area, rand.Text(), f.title, f.description, f.where, f.starts, f.ends, f.zone, now, now, c.Source).Scan(&id)
+		if err != nil {
+			return fmt.Errorf("calendar: create: %w", err)
+		}
+
+		if _, err := tx.ExecContext(ctx, index, id); err != nil {
+			return fmt.Errorf("calendar: index: %w", err)
+		}
+
+		return nil
+	})
 	if err != nil {
-		return event{}, fmt.Errorf("calendar: create: %w", err)
+		return event{}, err
 	}
 
 	cal.Changed(ctx, module.Change{Module: name, Kind: "event", ID: id, Area: f.area})
@@ -545,6 +575,10 @@ func (cal calendar) change(ctx context.Context, id int64, ch change) (event, err
 			return fmt.Errorf("calendar: change: %w", err)
 		}
 
+		if _, err := tx.ExecContext(ctx, index, id); err != nil {
+			return fmt.Errorf("calendar: index: %w", err)
+		}
+
 		changed = true
 
 		return nil
@@ -560,19 +594,31 @@ func (cal calendar) change(ctx context.Context, id int64, ch change) (event, err
 	return cal.read(ctx, slugs, c.UserID, id)
 }
 
-// remove deletes the caller's event with the id for good.
+// remove deletes the caller's event with the id for good, with its text in
+// the search index.
 func (cal calendar) remove(ctx context.Context, id int64) error {
 	c, _ := module.CallerFrom(ctx)
 
 	var area int64
 
-	err := cal.Store.QueryRowContext(ctx, `DELETE FROM events WHERE user_id = ? AND id = ? RETURNING area_id`, c.UserID, id).Scan(&area)
-	if errors.Is(err, sql.ErrNoRows) {
-		return fmt.Errorf("event %s: %w", module.NewRef(name, id), store.ErrNotFound)
-	}
+	err := cal.Store.Tx(ctx, func(tx *sql.Tx) error {
+		err := tx.QueryRowContext(ctx, `DELETE FROM events WHERE user_id = ? AND id = ? RETURNING area_id`, c.UserID, id).Scan(&area)
+		if errors.Is(err, sql.ErrNoRows) {
+			return fmt.Errorf("event %s: %w", module.NewRef(name, id), store.ErrNotFound)
+		}
 
+		if err != nil {
+			return fmt.Errorf("calendar: delete: %w", err)
+		}
+
+		if _, err := tx.ExecContext(ctx, purge); err != nil {
+			return fmt.Errorf("calendar: delete: %w", err)
+		}
+
+		return nil
+	})
 	if err != nil {
-		return fmt.Errorf("calendar: delete: %w", err)
+		return err
 	}
 
 	cal.Changed(ctx, module.Change{Module: name, Kind: "event", ID: id, Area: area})

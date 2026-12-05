@@ -277,12 +277,11 @@ func refused(t *testing.T, status, code int, got object) string {
 	return line
 }
 
-// events counts the events kept, of every user.
-func (f *fixture) events(t *testing.T) int {
+func (f *fixture) count(t *testing.T, table string) int {
 	t.Helper()
 
 	var n int
-	require.NoError(t, f.store.QueryRowContext(t.Context(), `SELECT count(*) FROM events`).Scan(&n))
+	require.NoError(t, f.store.QueryRowContext(t.Context(), `SELECT count(*) FROM `+table).Scan(&n))
 
 	return n
 }
@@ -407,7 +406,7 @@ func TestWhatNoEventMayHoldIsRefused(t *testing.T) {
 
 	code, got := f.do(t, http.MethodPost, "/api/calendar", `{"title":"Dentist","starts":"2026-11-26","area":"nowhere"}`, web)
 	refused(t, http.StatusNotFound, code, got)
-	assert.Zero(t, f.events(t), "nothing is saved")
+	assert.Zero(t, f.count(t, "events"), "nothing is saved")
 
 	full := f.add(t, fmt.Sprintf(`{"title":"%s","description":"%s","where":"%s","starts":"2026-11-26"}`,
 		strings.Repeat("å", 200), strings.Repeat("å", 3996)+`\n\t\nå`, strings.Repeat("å", 500)), web)
@@ -607,7 +606,7 @@ func TestATokenReadsEventsAndChangesNoneOverREST(t *testing.T) {
 		}
 	}
 
-	assert.Equal(t, 1, f.events(t))
+	assert.Equal(t, 1, f.count(t, "events"))
 	assert.Equal(t, dentist, f.read(t, dentist, f.laptop))
 	assert.Equal(t, []string{"Dentist"}, f.listed(t, "from=2026-11-26&to=2026-11-26"))
 }
@@ -637,7 +636,11 @@ func TestAnEventOfOneUserIsFoundByNoRouteOfAnother(t *testing.T) {
 	code, got = f.do(t, http.MethodDelete, path(dentist), "", grace)
 	refused(t, http.StatusNotFound, code, got)
 
-	assert.Equal(t, 1, f.events(t))
+	for _, text := range []string{"dentist", "de"} {
+		assert.NotContains(t, f.hits(t, text, "", f.grace), "calendar", "nor found by another user's search: %s", text)
+	}
+
+	assert.Equal(t, 1, f.count(t, "events"))
 	assert.Equal(t, dentist, f.read(t, dentist, f.phone))
 }
 
@@ -653,6 +656,8 @@ func TestAModuleSwitchedOffKeepsItsEvents(t *testing.T) {
 	for _, table := range []object{{"enabled": false}, nil} {
 		f.load(t, table)
 
+		assert.NotContains(t, f.hits(t, "dentist", "", f.phone), "calendar", "search finds none")
+
 		for _, r := range []struct{ method, target, body string }{
 			{http.MethodGet, "/api/calendar", ""},
 			{http.MethodGet, "/api/calendar?from=2026-11-26&to=2026-11-26", ""},
@@ -665,12 +670,13 @@ func TestAModuleSwitchedOffKeepsItsEvents(t *testing.T) {
 			refused(t, http.StatusNotFound, code, got)
 		}
 
-		assert.Equal(t, 1, f.events(t))
+		assert.Equal(t, 1, f.count(t, "events"))
 	}
 
 	f.load(t, object{"enabled": true})
 	assert.Equal(t, want, f.read(t, dentist, f.phone), "switched on again, the event reads as before")
 	assert.Equal(t, []string{"Dentist"}, f.listed(t, "from=2026-11-26&to=2026-11-26"))
+	assert.Equal(t, []string{"Dentist"}, f.found(t, "dentist", ""))
 }
 
 func TestEachWriteReachesAnOpenStream(t *testing.T) {
