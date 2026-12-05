@@ -3,11 +3,11 @@ import { MONTHS } from '../../components/dates.ts'
 import { back } from '../../components/useClose.ts'
 import { WEEKDAYS, isBar, isoWeek, lay, type Entry, type Placed } from './grid.ts'
 
-type Props = { weeks: string[][]; shown: string; today: string; all: Entry[] }
+type Props = { weeks: string[][]; shown: string; today: string; all: Entry[]; toDay: (date: string) => string }
 
-// An entry placed in a week: an event's line or bar, or an item, which leads to where it is changed. A bar is flat where
-// the week or a full day cuts it.
-function Item({ p, week }: { p: Placed; week: string[] }) {
+// An entry placed in a row of days: an event's line or bar, or an item, which leads to where it is changed. A bar is flat
+// where the row's end or a full day cuts it.
+export function Item({ p, week }: { p: Placed; week: string[] }) {
   const e = p.entry
   const starts = e.first === week[p.col]
   const cut = (!starts ? ' cut-l' : '') + (e.last !== week[p.col + p.span - 1] ? ' cut-r' : '')
@@ -38,7 +38,7 @@ function Item({ p, week }: { p: Placed; week: string[] }) {
 
 // Month on desktop: a row a week, Monday first, under the days' names, with the ISO week's number at the left of each. A
 // month of six weeks has a lane fewer a day than one of five, so it stands about as high.
-export default function Month({ weeks, shown, today, all }: Props) {
+export default function Month({ weeks, shown, today, all, toDay }: Props) {
   const fit = weeks.length > 5 ? 4 : 5
   return (
     <div className={'cal-month' + (weeks.length > 5 ? ' six' : '')}>
@@ -67,9 +67,9 @@ export default function Month({ weeks, shown, today, all }: Props) {
             {more.map(
               (n, i) =>
                 n > 0 && (
-                  <span key={week[i]} className="cal-more" style={{ gridColumn: i + 2, gridRow: fit + 1 }} data-day={week[i]}>
+                  <Link key={week[i]} className="cal-more" style={{ gridColumn: i + 2, gridRow: fit + 1 }} data-day={week[i]} to={toDay(week[i])}>
                     {n} more
-                  </span>
+                  </Link>
                 ),
             )}
           </div>

@@ -1,4 +1,4 @@
-import { add, at, day, period } from '../../components/dates.ts'
+import { add, at, day, MONTHS as SHORT, period } from '../../components/dates.ts'
 import type { Dated } from '../registry.ts'
 import type { Occurrence } from './api.ts'
 
@@ -14,19 +14,29 @@ export function month(date: string, months = 0) {
   return new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + months, 1)).toISOString().slice(0, 10)
 }
 
-// The weeks of the month date is in, each its seven dates from Monday: from the Monday on or before the month's first day
-// to the Sunday on or after its last.
+// The Monday on or before date.
+export const monday = (date: string) => add(date, -((at(date).getUTCDay() + 6) % 7))
+
+// The seven dates of the week date is in, from Monday.
+export const week = (date: string) => Array.from({ length: 7 }, (_, i) => add(monday(date), i))
+
+// The weeks of the month date is in: from the week of the month's first day to the week of its last.
 export function weeks(date: string): string[][] {
-  const first = month(date)
   const last = add(month(date, 1), -1)
   const out = []
-  for (let monday = add(first, -((at(first).getUTCDay() + 6) % 7)); monday <= last; monday = add(monday, 7)) out.push(Array.from({ length: 7 }, (_, i) => add(monday, i)))
+  for (let m = monday(month(date)); m <= last; m = add(m, 7)) out.push(week(m))
   return out
 }
 
-// The ISO week of the week that starts on monday: the week of its Thursday in that Thursday's year.
-export function isoWeek(monday: string) {
-  const thursday = at(add(monday, 3))
+// The title of the days from from to to: 7-13 Dec 2026, 30 Nov-6 Dec 2026, and 28 Dec-3 Jan 2027 across a year's end.
+export function range(from: string, to: string) {
+  const [a, b] = [at(from), at(to)]
+  return `${a.getUTCDate()}${a.getUTCMonth() === b.getUTCMonth() ? '' : ' ' + SHORT[a.getUTCMonth()]}-${b.getUTCDate()} ${SHORT[b.getUTCMonth()]} ${b.getUTCFullYear()}`
+}
+
+// The ISO week of date: the week of its week's Thursday in that Thursday's year.
+export function isoWeek(date: string) {
+  const thursday = at(add(monday(date), 3))
   return Math.floor((thursday.getTime() - Date.UTC(thursday.getUTCFullYear(), 0, 1)) / 864e5 / 7) + 1
 }
 
@@ -63,15 +73,16 @@ export const on = (all: Entry[], date: string) => all.filter((e) => e.first <= d
 // An entry placed in a week: from its column col, over span days, in its lane.
 export type Placed = { entry: Entry; col: number; span: number; lane: number }
 
-// Lays out a week's entries in lanes, fit of them a day: in a day's order, a bar in the first lane free across its days,
-// and the rest of a day under what it holds. A day that needs more lanes than fit shows all but the last, where more
-// counts what it does not show, and a bar is cut where it is not shown.
+// Lays out the entries of a row of days in lanes, fit of them a day: in a day's order, a bar in the first lane free across
+// its days, and the rest of a day under what it holds. A day that needs more lanes than fit shows all but the last, where
+// more counts what it does not show, and a bar is cut where it is not shown.
 export function lay(week: string[], all: Entry[], fit: number): { shown: Placed[]; more: number[] } {
+  const end = week.length - 1
   const used = week.map(() => [] as boolean[])
   const placed: Placed[] = []
-  for (const e of all.filter((x) => x.first <= week[6] && x.last >= week[0]).sort(order)) {
+  for (const e of all.filter((x) => x.first <= week[end] && x.last >= week[0]).sort(order)) {
     const col = Math.max(0, week.indexOf(e.first))
-    const span = (e.last > week[6] ? 6 : week.indexOf(e.last)) - col + 1
+    const span = (e.last > week[end] ? end : week.indexOf(e.last)) - col + 1
     const cols = used.slice(col, col + span)
     let lane = isBar(e) ? 0 : used[col].length
     while (cols.some((u) => u[lane])) lane++

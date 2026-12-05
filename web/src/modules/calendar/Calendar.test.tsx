@@ -20,6 +20,12 @@ const placed = (title: string) => items(title).map((e) => [e.dataset.day, Number
 const onDay = (date: string) => [...page().querySelectorAll(`.cal-item[data-day="${date}"] .cal-t`)].map((t) => t.textContent)
 const more = (date: string) => page().querySelector(`.cal-more[data-day="${date}"]`)?.textContent?.match(/\d+/)?.[0]
 const [back, forward, today] = [0, 1, 2].map((i) => () => page().querySelectorAll<HTMLButtonElement>('.cal-nav button')[i])
+const [monthly, weekly, daily] = [0, 1, 2].map((i) => () => page().querySelectorAll<HTMLAnchorElement>('.cal-views a')[i])
+// The blocks of the hours, each its title, its day, its column and the columns its day is shared in.
+const blocks = () => [...page().querySelectorAll<HTMLElement>('.cal-block')].map((b) => [b.querySelector('.cal-t')!.textContent, b.dataset.day, Number(b.dataset.col), Number(b.dataset.cols)])
+const parts = (title: string) => [...page().querySelectorAll<HTMLElement>('.cal-block')].filter((b) => b.querySelector('.cal-t')!.textContent === title)
+// Where an entry of the row over the hours is placed: the day it is placed from and the days it spans.
+const tops = (title: string) => [...page().querySelectorAll<HTMLElement>('.cal-top .cal-item')].filter((e) => e.querySelector('.cal-t')!.textContent === title).map((e) => [e.dataset.day, Number(e.dataset.days)])
 
 test('the page asks for today with no span, then for the weeks of today’s month, by the server’s clock and never the browser’s', async () => {
   // The browser's clock says June; the server says Wednesday 2 December.
@@ -157,19 +163,25 @@ test('a day changed on its own is where it now is, and a day cancelled is not th
   await waitFor(() => expect(placed('training').map(([d]) => d)).toEqual(['2026-12-03', '2026-12-09', '2026-12-24', '2026-12-31']))
 })
 
-test('a day with more than fits keeps all but the last and counts the rest, and a month of six weeks fits fewer', async () => {
+test('a day with more than fits keeps all but the last and counts the rest, a month of six weeks fits fewer, and the count opens that day in Day', async () => {
   narrow(false)
-  calendarServer([
+  const calls = calendarServer([
     ev(9, 'all day', '2026-12-01', '2026-12-01'),
     ...Array.from({ length: 6 }, (_, i) => ev(i + 1, `meeting ${i}`, `2026-12-01T0${i + 1}:00`, `2026-12-01T0${i + 1}:30`)),
   ])
-  await open('/calendar')
+  const { where } = await open('/calendar?area=personal')
   await waitFor(() => expect(onDay('2026-12-01')).toEqual(['all day', 'meeting 0', 'meeting 1', 'meeting 2']))
   expect(more('2026-12-01')).toBe('3')
   expect(more('2026-12-02')).toBeUndefined()
   await userEvent.click(back())
   await waitFor(() => expect(onDay('2026-12-01')).toEqual(['all day', 'meeting 0', 'meeting 1']))
   expect(more('2026-12-01')).toBe('4')
+
+  await userEvent.click(page().querySelector('.cal-more[data-day="2026-12-01"]')!)
+  await waitFor(() => expect(where()).toBe('/calendar?view=day&day=2026-12-01&area=personal'))
+  await waitFor(() => expect(asked(calls).at(-1)).toBe('/api/calendar?from=2026-12-01&to=2026-12-01&area=personal'))
+  await waitFor(() => expect(blocks().map(([title]) => title)).toEqual(Array.from({ length: 6 }, (_, i) => `meeting ${i}`)))
+  expect(tops('all day')).toEqual([['2026-12-01', 1]])
 })
 
 test('on a phone a day picked lists what it holds, in its order, and a day with nothing says so', async () => {
@@ -258,4 +270,181 @@ test('Calendar follows Tasks in the side bar with no number, is the first row of
   }
   const withTasks = await note(['tasks', 'calendar', 'notes'])
   expect(await note(['calendar', 'notes'])).not.toBe(withTasks)
+})
+
+test('each view asks for its own span, Back, Forward and Today move by a week or a day, and the view lives in the address', async () => {
+  narrow(false)
+  const calls = calendarServer([])
+  const view = await open('/calendar')
+  await waitFor(() => expect(asked(calls).at(-1)).toBe('/api/calendar?from=2026-11-30&to=2027-01-03'))
+  expect(monthly()).toHaveAttribute('aria-current', 'page')
+
+  await userEvent.click(weekly())
+  await waitFor(() => expect(view.where()).toBe('/calendar?view=week'))
+  await waitFor(() => expect(asked(calls).at(-1)).toBe('/api/calendar?from=2026-11-30&to=2026-12-06'))
+  expect(weekly()).toHaveAttribute('aria-current', 'page')
+  expect(monthly()).not.toHaveAttribute('aria-current')
+  await userEvent.click(forward())
+  await waitFor(() => expect(view.where()).toBe('/calendar?view=week&day=2026-12-09'))
+  await waitFor(() => expect(asked(calls).at(-1)).toBe('/api/calendar?from=2026-12-07&to=2026-12-13'))
+  await userEvent.click(back())
+  await userEvent.click(back())
+  await waitFor(() => expect(asked(calls).at(-1)).toBe('/api/calendar?from=2026-11-23&to=2026-11-29'))
+
+  await userEvent.click(daily())
+  await waitFor(() => expect(view.where()).toBe('/calendar?view=day&day=2026-11-25'))
+  await waitFor(() => expect(asked(calls).at(-1)).toBe('/api/calendar?from=2026-11-25&to=2026-11-25'))
+  await userEvent.click(forward())
+  await waitFor(() => expect(asked(calls).at(-1)).toBe('/api/calendar?from=2026-11-26&to=2026-11-26'))
+  await userEvent.click(back())
+  await userEvent.click(back())
+  await waitFor(() => expect(view.where()).toBe('/calendar?view=day&day=2026-11-24'))
+  await userEvent.click(today())
+  await waitFor(() => expect(view.where()).toBe('/calendar?view=day'))
+  await waitFor(() => expect(asked(calls).at(-1)).toBe('/api/calendar?from=2026-12-02&to=2026-12-02'))
+  expect(page().querySelectorAll('.cal-col')).toHaveLength(1)
+  await userEvent.click(monthly())
+  await waitFor(() => expect(view.where()).toBe('/calendar'))
+  await waitFor(() => expect(asked(calls).at(-1)).toBe('/api/calendar?from=2026-11-30&to=2027-01-03'))
+  view.unmount()
+
+  // Opened again, the address keeps the view, and the views keep the day and the area. The week across the year's end
+  // is the 53rd of 2026.
+  const again = calendarServer([])
+  await open('/calendar?view=week&day=2026-12-31&area=garden')
+  await waitFor(() => expect(asked(again)).toEqual(['/api/calendar', '/api/calendar?from=2026-12-28&to=2027-01-03&area=garden']))
+  expect([monthly(), weekly(), daily()].map((a) => a.getAttribute('href'))).toEqual([
+    '/calendar?day=2026-12-31&area=garden',
+    '/calendar?view=week&day=2026-12-31&area=garden',
+    '/calendar?view=day&day=2026-12-31&area=garden',
+  ])
+  expect([...page().querySelectorAll<HTMLElement>('.cal-top .cal-day')].map((d) => d.dataset.day)).toEqual(['2026-12-28', '2026-12-29', '2026-12-30', '2026-12-31', '2027-01-01', '2027-01-02', '2027-01-03'])
+  const title = page().querySelector('.cal-title')!
+  expect(title.textContent).toContain('2027')
+  expect(title.querySelector('.cal-of')!.textContent!.match(/\d+/)![0]).toBe('53')
+})
+
+test('events that overlap share their day side by side, two or three, with their start alone, and a short one keeps one line', async () => {
+  narrow(false)
+  calendarServer([
+    ev(1, 'a', '2026-12-02T09:00', '2026-12-02T10:00'),
+    ev(2, 'b', '2026-12-02T09:30', '2026-12-02T10:30'),
+    ev(3, 'alone', '2026-12-02T17:00', '2026-12-02T18:00'),
+    ev(4, 'short', '2026-12-02T12:00', '2026-12-02T12:15'),
+    ev(5, 'c', '2026-12-03T13:00', '2026-12-03T16:00'),
+    ev(6, 'd', '2026-12-03T13:30', '2026-12-03T14:30'),
+    ev(7, 'e', '2026-12-03T14:00', '2026-12-03T15:00'),
+  ])
+  await open('/calendar?view=week')
+  await waitFor(() => expect(blocks()).toHaveLength(7))
+  expect(blocks()).toEqual([
+    ['a', '2026-12-02', 0, 2],
+    ['b', '2026-12-02', 1, 2],
+    ['short', '2026-12-02', 0, 1],
+    ['alone', '2026-12-02', 0, 1],
+    ['c', '2026-12-03', 0, 3],
+    ['d', '2026-12-03', 1, 3],
+    ['e', '2026-12-03', 2, 3],
+  ])
+  const times = (title: string) => parts(title)[0].querySelector('.cal-time')!.textContent
+  expect([times('a'), times('b'), times('alone'), times('short')]).toEqual(['09:00', '09:30', '17:00-18:00', '12:00'])
+  expect(parts('alone')[0]).toHaveClass('two')
+  expect(parts('short')[0]).not.toHaveClass('two')
+  expect(parts('alone')[0]).toHaveStyle({ top: '680px', height: '40px' })
+  expect(page().querySelectorAll('.cal-hours a')).toHaveLength(0)
+})
+
+test('an event with a time is on each day it touches, cut flat at midnight, and one that ends at 00:00 is not on that day', async () => {
+  narrow(false)
+  calendarServer([
+    ev(1, 'party', '2026-12-03T19:00', '2026-12-04T01:00'),
+    ev(2, 'late', '2026-12-05T22:00', '2026-12-06T00:00'),
+    ev(3, 'trip', '2026-12-01T18:00', '2026-12-03T09:00'),
+  ])
+  await open('/calendar?view=week')
+  await waitFor(() => expect(parts('party')).toHaveLength(2))
+  const [evening, night] = parts('party')
+  expect([evening.dataset.day, night.dataset.day]).toEqual(['2026-12-03', '2026-12-04'])
+  expect(evening).toHaveClass('cut-b')
+  expect(evening).not.toHaveClass('cut-t')
+  expect(evening).toHaveStyle({ top: '760px', height: '200px' })
+  expect(evening.querySelector('.cal-time')!.textContent).toBe('19:00-01:00')
+  expect(night).toHaveClass('cut-t')
+  expect(night).not.toHaveClass('cut-b')
+  expect(night).toHaveStyle({ top: '0px', height: '40px' })
+  expect(night.querySelector('.cal-time')!.textContent).toContain('01:00')
+  expect(night.querySelector('.cal-time')!.textContent).not.toContain('19:00')
+
+  expect(parts('late').map((p) => p.dataset.day)).toEqual(['2026-12-05'])
+  expect(parts('late')[0]).not.toHaveClass('cut-b')
+  expect(parts('trip').map((p) => p.dataset.day)).toEqual(['2026-12-01', '2026-12-02', '2026-12-03'])
+  expect(parts('trip')[1]).toHaveClass('cut-t', 'cut-b')
+  expect(parts('trip')[1]).toHaveStyle({ top: '0px', height: '960px' })
+})
+
+test('what has no time is in the row over the hours, a plan of several days across its days, and a task with a time is a line that leads to Tasks', async () => {
+  narrow(false)
+  calendarServer(
+    [ev(1, 'holiday', '2026-12-01', '2026-12-02'), ev(2, 'meeting', '2026-12-02T10:00', '2026-12-02T11:00')],
+    [
+      task(1, 5, { title: 'plan', planned_from: '2026-12-02' }),
+      task(2, 5, { title: 'weekend', planned_from: '2026-12-05', planned_to: '2026-12-08' }),
+      task(3, 5, { title: 'call', planned_from: '2026-12-03', planned_time: '14:00' }),
+      task(4, 5, { title: 'due', deadline: '2026-12-04' }),
+      task(5, 5, { title: 'trip', planned_from: '2026-12-01', planned_to: '2026-12-02', planned_time: '08:00' }),
+    ],
+  )
+  const { where } = await open('/calendar?view=week')
+  await waitFor(() => expect(tops('weekend')).toHaveLength(1))
+  expect(['holiday', 'trip', 'plan', 'due', 'weekend', 'meeting', 'call'].map(tops)).toEqual([
+    [['2026-12-01', 2]],
+    [['2026-12-01', 2]],
+    [['2026-12-02', 1]],
+    [['2026-12-04', 1]],
+    [['2026-12-05', 2]],
+    [],
+    [],
+  ])
+  expect(page().querySelector('.cal-top .cal-item[data-day="2026-12-05"]')).toHaveClass('cut-r')
+  expect(blocks()).toEqual([['meeting', '2026-12-02', 0, 1]])
+  const [call] = page().querySelectorAll<HTMLAnchorElement>('.cal-hours a')
+  expect(page().querySelectorAll('.cal-hours a')).toHaveLength(1)
+  expect(call).toHaveClass('cal-at')
+  expect(call.querySelector('.cal-t')!.textContent).toBe('call')
+  expect(call.dataset.day).toBe('2026-12-03')
+  expect(call).toHaveStyle({ top: '560px' })
+  expect(call.querySelector('.mk')).toHaveClass('m-task')
+  expect(call).toHaveAttribute('href', '/tasks/3')
+  await userEvent.click(call)
+  await waitFor(() => expect(where()).toBe('/tasks/3'))
+})
+
+test('now is a line across today alone, at the server’s time, while the browser’s clock says another', async () => {
+  // The browser's clock says Friday 4 December at 22:30; the server says Wednesday 2 December at 10:00.
+  vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-12-04T22:30:00Z') })
+  narrow(false)
+  calendarServer([])
+  await open('/calendar?view=week')
+  await waitFor(() => expect(page().querySelectorAll('.cal-col')).toHaveLength(7))
+  const lines = () => [...page().querySelectorAll<HTMLElement>('.cal-now')].map((l) => [l.closest<HTMLElement>('.cal-col')!.dataset.day, l.style.top])
+  expect(lines()).toEqual([['2026-12-02', '400px']])
+  expect([...page().querySelectorAll<HTMLElement>('.today')].map((d) => d.dataset.day)).toEqual(['2026-12-02', '2026-12-02'])
+  await userEvent.click(forward())
+  await waitFor(() => expect(page().querySelector('.cal-col')).toHaveAttribute('data-day', '2026-12-07'))
+  expect(lines()).toEqual([])
+  await userEvent.click(daily())
+  await waitFor(() => expect(page().querySelector('.cal-col')).toHaveAttribute('data-day', '2026-12-09'))
+  expect(lines()).toEqual([])
+  await userEvent.click(today())
+  await waitFor(() => expect(page().querySelector('.cal-col')).toHaveAttribute('data-day', '2026-12-02'))
+  expect(lines()).toEqual([['2026-12-02', '400px']])
+})
+
+test('on a phone Day is the grid of the hours of one day', async () => {
+  narrow(true)
+  calendarServer([ev(1, 'party', '2026-12-06T19:00', '2026-12-07T01:00')])
+  await open('/calendar?view=day&day=2026-12-07')
+  await waitFor(() => expect(blocks()).toEqual([['party', '2026-12-07', 0, 1]]))
+  expect(page().querySelector('.cal-hgrid')).toHaveClass('one')
+  expect(page().querySelector('.cal-mini')).toBeNull()
 })

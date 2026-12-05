@@ -65,7 +65,7 @@
   color: inherit;
 }
 
-/* Tabs: the parts of a project's page under its brief, in the shape of the views of Tasks. */
+/* Tabs: the parts of a project's page under its brief, in the shape of the views of Tasks, and the calendar's views. */
 .ptabs {
   display: flex;
   gap: 2px;

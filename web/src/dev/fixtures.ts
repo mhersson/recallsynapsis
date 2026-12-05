@@ -793,8 +793,8 @@ export function searchDecisions(decisions: Decision[], q: string, area: string |
 // The calendar's today in the harness, as GET /api/calendar gives it: the day of NOW, in its ISO week.
 export const CALENDAR_NOW: CalendarNow = { date: '2026-11-23', weekday: 'Monday', time: '10:00', timezone: 'Europe/Oslo', week: 48 }
 
-// An event as the server keeps it: its series, the days changed on their own, by the date each has in it, with the times
-// each now has, and the days cancelled.
+// An event as the server keeps it: where it is, if anywhere, its series, the days changed on their own, by the date each
+// has in it, with the times each now has, and the days cancelled.
 export type Series = {
   id: number
   title: string
@@ -804,6 +804,7 @@ export type Series = {
   repeats?: 'daily' | 'weekly' | 'monthly' | 'yearly'
   moved?: Record<string, [string, string]>
   cancelled?: string[]
+  where?: string
 }
 
 // How each rule steps from one day of a series to the next, in months and days.
@@ -835,7 +836,7 @@ function spread(events: Series[], from: string, to: string): Occurrence[] {
       ref: `calendar:${e.id}`,
       title: e.title,
       area: e.area,
-      where: '',
+      where: e.where ?? '',
       all_day: e.starts.length === 10,
       starts,
       starts_day: weekday(starts.slice(0, 10)),
@@ -869,7 +870,7 @@ export function listEvents(events: Series[], q: URLSearchParams, now: CalendarNo
 
 // The events of the harness around NOW, as the calendar screens are drawn: two that overlap; a long weekend in hytta,
 // across the end of a week; a weekly session with one day moved and one cancelled; a birthday every year; a party past
-// midnight; and a day fuller than Month shows.
+// midnight; and a day fuller than Month shows, with a lunch whose place Day shows.
 export const EVENTS: Series[] = (
   [
     { title: 'Tannlege', starts: '2026-11-24T14:30', ends: '2026-11-24T15:15' },
@@ -881,7 +882,7 @@ export const EVENTS: Series[] = (
     { title: 'Standup', area: 'cavu', starts: '2026-12-01T08:30', ends: '2026-12-01T08:45' },
     { title: 'Review the calendar', area: 'recallsynapsis', starts: '2026-12-01T09:30', ends: '2026-12-01T10:30' },
     { title: 'Rotate the portal keys', area: 'portal', starts: '2026-12-01T11:00', ends: '2026-12-01T11:30' },
-    { title: 'Lunsj med Kari', starts: '2026-12-01T12:00', ends: '2026-12-01T13:00' },
+    { title: 'Lunsj med Kari', where: 'Kaffebrenneriet, Grünerløkka', starts: '2026-12-01T12:00', ends: '2026-12-01T13:00' },
     { title: 'Pair on aim', area: 'aim', starts: '2026-12-01T13:30', ends: '2026-12-01T14:30' },
     { title: 'Demo for Ola', area: 'recallsynapsis', starts: '2026-12-01T15:00', ends: '2026-12-01T15:30' },
     { title: 'Elektrikeren kommer', starts: '2026-12-01T16:00', ends: '2026-12-01T17:00' },

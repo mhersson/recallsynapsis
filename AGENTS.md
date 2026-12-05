@@ -98,8 +98,9 @@ After a change to `web/`, look at the screen before you finish.
   dialog open last when one is, `type=TEXT` types TEXT into the field that
   has the focus, and `choose=N` chooses an image of N bytes in the file
   picker of the note being read; given more than once, they run
-  in the order given, and `end=1` then scrolls the page, and what is open
-  beside a list, to their end.
+  in the order given, and `end=1` then scrolls the page, what is open
+  beside a list and the calendar's hours to their end, and `top=1` the
+  calendar's hours to 00:00.
   `login=wrong` refuses a sign-in and `login=wait` makes it wait; `lapsed=1`
   ends the access to the page; `empty=1` starts with the personal area
   alone, no token, no note, no task and no event; `brief=none` starts every
@@ -121,7 +122,8 @@ After a change to `web/`, look at the screen before you finish.
   across a week's end; one every Thursday at 18:00, whose 26 November is
   moved to the Wednesday before and whose 10 December is cancelled; one all
   day every 12 December; one from 19:00 on 31 December to 01:00 on 1
-  January; and seven on 1 December, more than Month fits; with `tasks` on
+  January; and seven on 1 December, more than Month fits, one of them with
+  where it is; with `tasks` on
   too, the tasks' plans and deadlines are beside them, among them one done
   on its planned day; `backup=old` makes the last backup three days old and
   `backup=none` leaves none; with `push` among `modules=`, `push=off`, `on`,
@@ -536,38 +538,64 @@ Every package states its one responsibility in its package comment, and
   own icon and no number, and the first row of More, which names the tasks'
   plans and deadlines only while the tasks module is on, and no tab. Its page,
   at `/calendar`, has the area select, with "All areas" first, at its head,
-  the server's today and its ISO week under it, and a bar of Back, Forward
-  and Today, the month shown and, at the right, the switch Tasks, which hides
-  and shows the other modules' dated items, is kept for the browser with
-  `web/src/components/stored.ts`, and is not there while no other module
-  gives any. On a phone "More /" leads back above the head and the switch
-  stands over the rest of the bar. The day shown and the area live in the
-  address as `?day=` and `?area=`. As it opens the page asks the list with no
-  span for the server's today, which a day not given shows, then for the
-  weeks of the month shown, from its first Monday to its last Sunday, with
-  the area, and the dated items of that span, kept to the area too, and reads
-  them again when the stream tells of a change of an event, an area or an
-  item it shows of another module. A day lists what covers whole days first,
-  the earlier and the longer first, then what has a time, by time, then the
-  items with none, then the deadlines, an event before an item that ties.
+  the server's today and its ISO week under it, and a bar of the views Month,
+  Week and Day, drawn as a project's tabs with the one shown marked, Back,
+  Forward and Today, the title of what is shown and, at the right, the switch
+  Tasks, which hides and shows the other modules' dated items, is kept for
+  the browser with `web/src/components/stored.ts`, and is not there while no
+  other module gives any. Back and Forward move by a month, a week or a day.
+  A week's title is its days, as "30 Nov-6 Dec 2026" or "28 Dec-3 Jan 2027",
+  and a day's its date, as "Wed 2 Dec 2026", each with a quiet "week 49"
+  after it. On a phone "More /" leads back above the head, and the views and
+  the switch are the bar's first row and the rest its second. The view, the
+  day shown and the area live in the address as `?view=`, `week` or `day`
+  and none for Month, `?day=` and `?area=`. As it opens the page asks the
+  list with no span for the server's today, which a day not given shows,
+  then for the span shown, with the area: the weeks of the month, from its
+  first Monday to its last Sunday, the week from its Monday, or the day; and
+  the dated items of that span, kept to the area too, and reads them again
+  when the stream tells of a change of an event, an area or an item it shows
+  of another module. A day lists what covers whole days first, the earlier
+  and the longer first, then what has a time, by time, then the items with
+  none, then the deadlines, an event before an item that ties.
   Month on desktop is a row a week, Monday first, with the ISO week's number
   at its left and five lanes a day, four in a month of six weeks, so it
   stands about as high; a day that needs more shows all but the last and
-  counts the rest there. Today is tinted, with its number in the accent. An
-  event that lasts
+  counts the rest there, a link that opens that day in Day. Today is tinted,
+  with its number in the accent. An event that lasts
   all day is a bar filled with `--bg-blue`, with a 3 px blue edge where it
   starts, across its days, flat where a week's end cuts it and going on in
   the next row; one with a time is a line with the blue edge, its start time
   and its title, on the day it starts alone. An item is its mark, its time,
   "due" for a deadline and its title, an outlined bar across a plan of
   several days, struck once done, and a link to where it is changed. An
-  event is not a link. Month on a phone is a small grid with a quiet dot
-  under each day that holds something, today's number in the accent and the
-  day picked tinted, a tap picking a day, and under it the list of the day
-  picked, today's as it opens, each row with its mark, its title, its
-  project unless it is personal or the one chosen, and when it is; an event
-  with a time is in the list of the day it starts alone. The mark of an
-  event, `m-event`, is a small page with a heavy top, drawn in `--blue`.
+  event is not a link. Week is a time grid of seven days, each
+  headed as "Mon 30", today's in the accent and its column tinted. Over the
+  hours is a row of what has no time, events that last all day, items of one
+  day with no time, plans of several days and deadlines, laid out as a week
+  of Month; the hours under it, 40 px each and named at the left as "07:00",
+  scroll, and open at 07:00. An event with a time is a block of its length,
+  at least half an hour high, filled and edged as a bar, with its title and
+  under it its times, "17:00-18:00", or its title and its start time on one
+  line when it is too short for two. One that runs past midnight is a block
+  on each day it touches, flat where midnight cuts it, the first with its
+  times and the rest with "continues to" its end, and one that ends at 00:00
+  is not on the day it ends. An item with a time has no length: a line at
+  its time in the ring's orange, with its mark, its time and its title under
+  it, half an hour high, and a link to where it is changed. What overlaps,
+  with what overlaps that, shares the day's width side by side, each in the
+  first column free, and an event there shows its start time alone. A line
+  in the accent, with a dot at its left, marks the server's now across
+  today, and never the browser's clock.
+  Day is the same grid with one column and no heads, each block with its
+  title, its times and where on one line, on a phone too. Month on a phone
+  is a small grid with a quiet dot under each day that holds something,
+  today's number in the accent and the day picked tinted, a tap picking a
+  day, and under it the list of the day picked, today's as it opens, each
+  row with its mark, its title, its project unless it is personal or the one
+  chosen, and when it is; an event with a time is in the list of the day it
+  starts alone. The mark of an event, `m-event`, is a small page with a heavy
+  top, drawn in `--blue`.
   The knowledge module gives no navigation. Its tab of a project's page,
   Decisions, carries the number of the decisions that stand and lists them,
   the newest first, as a table of When, The decision, Why, Source and

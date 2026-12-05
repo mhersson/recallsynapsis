@@ -487,7 +487,7 @@ export function Apply() {
 // last when one is, as a person can reach nothing else then, type=TEXT types TEXT into the field that has the focus,
 // and choose=N chooses an image of N bytes in the file picker of the note being read.
 // Each waits until the page shows what it needs, and given more than once they run in order. end=1 then scrolls the
-// page, and what is open beside a list, to their end.
+// page, what is open beside a list and the calendar's hours to their end, and top=1 the calendar's hours to 00:00.
 function step(kind: string, text: string): boolean {
   if (kind === 'choose') {
     const picker = document.querySelector<HTMLInputElement>('.note-read input[type=file]')
@@ -519,9 +519,10 @@ void (async () => {
       if (step(kind, text)) break
     }
   }
-  if (query.get('end') !== '1') return
+  const end = query.get('end') === '1'
+  if (!end && query.get('top') !== '1') return
   await new Promise((r) => setTimeout(r, 300))
-  for (const scrolled of document.querySelectorAll('main, .panes > .box')) scrolled.scrollTo(0, scrolled.scrollHeight)
+  for (const scrolled of document.querySelectorAll(end ? 'main, .panes > .box, .cal-hours' : '.cal-hours')) scrolled.scrollTo(0, end ? scrolled.scrollHeight : 0)
 })()
 
 createRoot(document.getElementById('root')!).render(
