@@ -221,14 +221,6 @@
   margin: 0;
 }
 
-.tgrp {
-  font-size: 12.5px;
-  font-weight: 400;
-  color: var(--grey1);
-  margin: 0;
-  padding: 16px 0 6px;
-}
-
 .task-row:hover,
 .task-row.on {
   background: var(--bg1);
@@ -370,8 +362,7 @@
 }
 
 .task-fields input,
-.task-fields select,
-.notify-line input {
+.task-fields select {
   background: var(--bg0);
   color: var(--fg);
   border: 1px solid var(--bg3);
@@ -381,8 +372,7 @@
   min-height: 32px;
 }
 
-.task-fields input:disabled,
-.notify-line input.off {
+.task-fields input:disabled {
   opacity: 0.55;
 }
 
@@ -554,43 +544,3 @@
   margin: 0;
 }
 
-/* The kinds of notification, in Settings: a switch beside each, and its hour after its words. */
-.set .notify > .note {
-  margin: 0 0 4px;
-}
-
-.notify-kind {
-  display: grid;
-  grid-template-columns: 32px minmax(0, 1fr);
-  gap: 0 12px;
-  padding: 6px 0;
-}
-
-.notify-kind > .switch {
-  margin-top: 7px;
-}
-
-.notify-line {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 4px 8px;
-  min-height: 32px;
-  font-weight: 500;
-}
-
-.notify-line input {
-  font-weight: 400;
-}
-
-.set .notify-kind .note {
-  margin: 0;
-}
-
-.set .notify > .err {
-  margin: 8px 0 0;
-}
-
-.notify > .acts {
-  margin-top: 12px;
-}

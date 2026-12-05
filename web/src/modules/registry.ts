@@ -47,6 +47,10 @@ export type Tab = { name: string; label: string; count?: ComponentType<{ area: A
 // A part of the Settings page: its anchor, its title and what it holds.
 export type Part = { id: string; title: string; body: ReactNode }
 
+// A module's kinds of notification: the label the part Notifications heads them with while another module gives kinds
+// too, and what draws them, which tells whether a value of theirs waits for Save, so leaving asks one question for all.
+export type Notify = { label: string; body: ComponentType<{ onEntered: (entered: boolean) => void }> }
+
 // An item of a module on one day or across days: its title, where a click on it leads, the class of its mark, its first
 // and its last day, YYYY-MM-DD, its time on its first day, HH:MM or '', whether it is a deadline, whether it is done, and
 // its area's slug.
@@ -81,7 +85,7 @@ export type Module = {
   // A part of Settings, after Backups.
   settings?: Part
   // Its kinds of notification, which the part Notifications shows under this browser's lines.
-  notify?: ComponentType
+  notify?: Notify
   // What it does before the session ends, as a person signs out; the session ends whether it worked or not.
   signOut?: () => Promise<unknown>
   // Reads its items with a day from from to to, both counted; a refusal throws.

@@ -564,7 +564,15 @@ Every package states its one responsibility in its package comment, and
   tabs, and a name the page does not know opens Activity. A module may also
   give the tag a Links row shows after one of its items, a part of
   Settings, shown after Backups, its kinds of notification, which the part
-  Notifications shows, what it does before a person signs out, which
+  Notifications shows under one line that says they hold for every browser,
+  each module's under its label in the look of a project's groups of tasks
+  while more than one module gives kinds, and which tell it whether a value
+  waits for Save, so it holds the one question before a value not saved is
+  left, as the router heeds one blocker alone; each module's kinds are drawn
+  by `web/src/components/Notify.tsx`, with Cancel and Save of their own
+  under them while a value of theirs differs from what the server holds, and
+  a control dimmed while its kind is off; what it does before a person signs
+  out, which
   never keeps the session open, and `dated`, a function that reads its items
   with a day in a span of days, each with its title, where a click on it
   leads, the class of its mark, its first and last day, a time on its first

@@ -32,3 +32,7 @@
   margin-top: 14px;
   padding-top: 14px;
 }
+
+.set .push-kinds > .note {
+  margin: 0 0 4px;
+}

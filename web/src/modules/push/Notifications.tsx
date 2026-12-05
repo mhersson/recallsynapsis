@@ -1,8 +1,9 @@
-import { useState } from 'react'
+import { Fragment, useMemo, useState } from 'react'
 import { message } from '../../api/client.ts'
 import { useStream } from '../../api/stream.ts'
 import Dialog from '../../components/Dialog.tsx'
 import { moment } from '../../components/time.ts'
+import { useUnsaved } from '../../components/useUnsaved.tsx'
 import { useModules } from '../../session.ts'
 import { look, offEverywhere, turnOff, turnOn, type Seen, type State } from './push.ts'
 import './Notifications.css'
@@ -17,9 +18,22 @@ const lines: Record<State, string> = {
 
 const browsers = (n: number) => (n === 1 ? 'the browser that has' : `the ${n} browsers that have`)
 
-// The part Notifications of Settings: this browser, the browsers of the caller, and under them each module's kinds.
+// The part Notifications of Settings: this browser, the browsers of the caller, and under them each module's kinds, each
+// under its module's label while more than one module gives kinds. Leaving with a value of any of them entered and not
+// saved asks one question, as the router heeds one blocker alone.
 export default function Notifications() {
-  const kinds = useModules().flatMap((m) => m.notify ?? [])
+  const modules = useModules()
+  // The modules whose kinds have a value that waits for Save.
+  const [waiting, setWaiting] = useState<string[]>([])
+  // Made once for the modules on, so a module's report does not run again on every render.
+  const kinds = useMemo(
+    () =>
+      modules.flatMap(({ name, notify }) =>
+        notify ? [{ name, ...notify, onEntered: (e: boolean) => setWaiting((w) => (w.includes(name) === e ? w : e ? [...w, name] : w.filter((n) => n !== name))) }] : [],
+      ),
+    [modules],
+  )
+  const leaving = useUnsaved(waiting.length > 0, 'Settings')
   const [seen, setSeen] = useState<Seen | null>(null)
   const [refused, setRefused] = useState('')
   const [busy, setBusy] = useState(false)
@@ -82,8 +96,12 @@ export default function Notifications() {
       )}
       {kinds.length > 0 && (
         <div className="push-kinds">
-          {kinds.map((Kinds, i) => (
-            <Kinds key={i} />
+          <p className="note">These hold for every browser of yours. A switch is applied at once.</p>
+          {kinds.map(({ name, label, body: Body, onEntered }) => (
+            <Fragment key={name}>
+              {kinds.length > 1 && <h3 className="tgrp">{label}</h3>}
+              <Body onEntered={onEntered} />
+            </Fragment>
           ))}
         </div>
       )}
@@ -106,6 +124,7 @@ export default function Notifications() {
           </div>
         </Dialog>
       )}
+      {leaving}
     </>
   )
 }
