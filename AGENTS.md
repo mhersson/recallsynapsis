@@ -287,8 +287,13 @@ Every package states its one responsibility in its package comment, and
   changed on its own, and in any case, as notes does, through an FTS5 index
   with the trigram tokenizer, which every write keeps level, which keeps no
   copy of the text, and which deleting an event rewrites; a hit's title is the
-  event's and its snippet is from its description. It owns the tables
-  `events`, `event_exceptions` and `events_fts`.
+  event's and its snippet is from its description. Its MCP tools,
+  `list_events` and `get_event`, each call what a REST route calls, ask for
+  `read`, and change nothing. `list_events` takes `from` and `to`, both
+  required, with `to` at most 92 days after `from`, where REST takes a span
+  of 366 days, and `area`, which may be left out. `get_event` takes an
+  event's ref, refusing one of another module, and `occurrence`, which may be
+  left out. It owns the tables `events`, `event_exceptions` and `events_fts`.
 - `internal/config`: reads the configuration file strictly: an unknown key, a
   wrong type or an unusable value is refused with the key named. It keeps
   each `[modules.NAME]` table as read, and decodes one as strictly for its

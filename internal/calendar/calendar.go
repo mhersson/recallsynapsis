@@ -102,6 +102,7 @@ func New(d module.Deps) module.Module {
 		Migrations: migrations,
 		Search:     cal.search,
 		Resolve:    cal.resolve,
+		Tools:      cal.tools(),
 		Routes: []module.Route{
 			{Pattern: "GET /api/calendar", Access: module.Read, Serve: cal.serveList},
 			{Pattern: "POST /api/calendar", Access: module.Owner, Serve: cal.serveCreate},

@@ -104,10 +104,11 @@ MCP tool `update_area` alone, and add and mend decisions through
 ### The MCP tools
 
 At `/mcp` a client with a token calls the core's three tools and those of each
-module switched on. These are the core's, the tools of notes, those of tasks and
-those of knowledge, with the mark suggested for each in an MCP gateway such as
-Portal, which keeps the marks in its own configuration: a free tool runs at
-once, and one that needs a tap waits for the owner to allow it.
+module switched on. These are the core's, the tools of notes, those of tasks,
+those of the calendar and those of knowledge, with the mark suggested for each
+in an MCP gateway such as Portal, which keeps the marks in its own
+configuration: a free tool runs at once, and one that needs a tap waits for the
+owner to allow it.
 
 | Tool | Access | What it does | Mark |
 | --- | --- | --- | --- |
@@ -126,6 +127,8 @@ once, and one that needs a tap waits for the owner to allow it.
 | `get_task` | `read` | reads one task in full, with its notes, links, what links to it, and its log | free |
 | `update_task` | `write` | changes a task's title, notes, area, plan, deadline, list or links, or marks it done or opens it again | free |
 | `trash_task` | `write` | moves a task to the trash | needs a tap |
+| `list_events` | `read` | lists the events of a span of days, `to` at most 92 days after `from`, in every area or one, an event that repeats once for each day it falls on, each with the events of any area it overlaps, and tells which day it is | free |
+| `get_event` | `read` | reads one event in full, with its description, where, how it repeats, what links to it and what it overlaps, or one day of one that repeats as that day was changed; a series read whole overlaps nothing | free |
 | `get_knowledge` | `read` | gives a project's brief whole, with its revision, and each decision that stands as its line, its day and its ref, and how many are replaced, with `full` each in full and with `replaced` the replaced too; or one decision in full, with what it replaced or what replaced it and what links to it | free |
 | `update_knowledge` | `write` | adds and mends 1 to 20 decisions of one project in one package, all or none, with the owner's words kept on every revision it writes | needs a tap |
 

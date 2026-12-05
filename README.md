@@ -87,7 +87,11 @@ session renames a project or archives one.
   or one, the soonest first, each with the timed events of any area it
   overlaps, with which day it is and its week, reads one or one day of one, and
   makes, changes and deletes one for good, or changes or cancels one day of it,
-  which only a signed-in session does. Search finds an event by a word of its
+  which only a signed-in session does. An AI client reads the calendar
+  through the MCP tools `list_events`, which lists the events of a span of up
+  to 93 days, each day of one that repeats on its own, with what each
+  overlaps, so the client tells when the owner is free, and `get_event`, which
+  reads one in full or one day of one. Search finds an event by a word of its
   title, its description or where, and the web app lists the events' hits
   after the tasks', each leading to its event, as a link to one does. A note
   or a task links to an event, which shows its title, and an event read
