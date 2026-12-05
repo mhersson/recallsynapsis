@@ -3,13 +3,16 @@ import { Link, useParams, useSearchParams } from 'react-router'
 import { useAreas } from '../../api/areas.ts'
 import { useGet } from '../../api/client.ts'
 import { add, day } from '../../components/dates.ts'
+import { AddIcon } from '../../components/icons.tsx'
 import PageHead from '../../components/PageHead.tsx'
 import { store, stored } from '../../components/stored.ts'
 import Switch from '../../components/Switch.tsx'
+import { back } from '../../components/useClose.ts'
 import { useNarrow } from '../../components/useNarrow.ts'
 import { useModules } from '../../session.ts'
-import { useSpan, type Page } from './api.ts'
+import { address, useSpan, type Page } from './api.ts'
 import Event from './Event.tsx'
+import Editor from './Form.tsx'
 import { MONTHS, entry, isDate, isoWeek, month, range, week, weeks } from './grid.ts'
 import Hours from './Hours.tsx'
 import { BackIcon, ForwardIcon } from './icons.tsx'
@@ -23,17 +26,22 @@ const HIDDEN = 'calendar_hide_dated'
 // The views, by their name in the address, where Month has none.
 const VIEWS = { month: 'Month', week: 'Week', day: 'Day' }
 
-// The calendar, and over it on desktop the event its address names, which is a page of its own on a phone.
-export default function Calendar() {
+// The calendar, and over it on desktop the event its address names, or the form of a new event or of the event when
+// editing, each a page of its own on a phone. Every route of the calendar is this one page, so the calendar stays as it
+// was behind what is over it, and a write of the page's own reads it again at once.
+export default function Calendar({ editing = false }: { editing?: boolean }) {
   const narrow = useNarrow()
-  const id = Number(useParams().id) || undefined
-  const event = id && <Event key={id} id={id} />
-  return narrow && event ? (
-    event
+  const param = useParams().id
+  const id = Number(param) || undefined
+  const [again, setAgain] = useState(0)
+  const changed = () => setAgain((n) => n + 1)
+  const over = param === 'new' || (editing && id) ? <Editor key={param} id={id} onChanged={changed} /> : id && <Event key={id} id={id} onChanged={changed} />
+  return narrow && over ? (
+    over
   ) : (
     <>
-      <Shown />
-      {event}
+      <Shown again={again} />
+      {over}
     </>
   )
 }
@@ -41,8 +49,9 @@ export default function Calendar() {
 // A month, a week or a day of the events, with the other modules' dated items beside them unless this browser hides
 // them. The view, the day shown and the area chosen live in the address, so a reload keeps them; with no day it shows the
 // server's today, which it asks for first. An event leads to its own address, with the day it has in its series when it
-// repeats, and the calendar's query, so the calendar stays as it was behind it.
-function Shown() {
+// repeats, and the calendar's query, so the calendar stays as it was behind it, and so does New event. again reads the
+// span again.
+function Shown({ again }: { again: number }) {
   const narrow = useNarrow()
   const [params, setParams] = useSearchParams()
   const areas = useAreas()
@@ -54,7 +63,7 @@ function Shown() {
   const area = params.get('area') ?? ''
   const shown = (isDate(asked) && asked) || first.got?.now.date
   const grid = !shown ? [] : view === 'month' ? weeks(shown) : [view === 'week' ? week(shown) : [shown]]
-  const span = useSpan(first.got && grid[0][0], grid.at(-1)?.at(-1) ?? '', area, hidden ? [] : others)
+  const span = useSpan(first.got && grid[0][0], grid.at(-1)?.at(-1) ?? '', area, hidden ? [] : others, again)
   const now = span.got?.now ?? first.got?.now
   const failed = span.failed || first.failed
   const alert = failed && (
@@ -66,7 +75,7 @@ function Shown() {
 
   const query = (next: Record<string, string>) => Object.entries({ view: view === 'month' ? '' : view, day: asked, area, ...next }).filter(([, v]) => v)
   const go = (next: Record<string, string>) => setParams(query(next), { replace: true })
-  const to = (next: Record<string, string>, path = '/calendar') => `${path}?${new URLSearchParams(query(next))}`
+  const to = (next: Record<string, string>, path = '/calendar') => address(path, new URLSearchParams(query(next)))
   const step = (n: number) => go({ day: view === 'month' ? month(shown, n) : add(shown, view === 'week' ? 7 * n : n) })
   const all = span.got ? [...span.got.occurrences.map((o) => entry(o, to({ occurrence: o.repeats && o.occurrence }, `/calendar/${o.id}`))), ...span.got.items] : []
   const lists = { today: now.date, all, areas, area }
@@ -88,9 +97,14 @@ function Shown() {
             </option>
           ))}
         </select>
+        <Link className="btn sm cal-new" to={to({}, '/calendar/new')} state={back}>
+          <AddIcon />
+          New event
+        </Link>
       </PageHead>
       <p className="sub">
         Today is {day(now.date)}, week {now.week}.
+        {!(span.got ?? first.got)?.has_events && <span className="cal-none"> Nothing is in the calendar yet: New event makes the first.</span>}
       </p>
       <div className="cal-tools">
         <nav className="ptabs cal-views" aria-label="Views">

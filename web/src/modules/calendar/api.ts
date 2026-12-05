@@ -48,16 +48,24 @@ export type Full = Occurrence & {
   now: Now
 }
 
+// What an event's addresses keep beside them: whether a page of the app opened it, to go back to, and the answer of a save,
+// which its read shows until it reads the event.
+export type Kept = { back?: boolean; shown?: Full }
+
+// A path with its query, if it has one.
+export const address = (path: string, q: URLSearchParams) => path + (String(q) && `?${q}`)
+
 // What a list gives: the occurrences of its span, none when it asks for no span, and whether there is any event at all.
 export type Page = { occurrences?: Occurrence[]; now: Now; has_events: boolean }
 
-// What the page shows of a span: its occurrences, the items of the other modules asked, and the server's today.
-export type Span = { occurrences: Occurrence[]; items: Dated[]; now: Now }
+// What the page shows of a span: its occurrences, the items of the other modules asked, the server's today and whether
+// there is any event at all.
+export type Span = { occurrences: Occurrence[]; items: Dated[]; now: Now; has_events: boolean }
 
 // The occurrences of the span from from to to, of the area when one is named, and the dated items of others, read when
-// from is given, and again on every change of an event, an area or an item of others. An answer to a span asked since is
-// dropped.
-export function useSpan(from: string | undefined, to: string, area: string, others: Module[]) {
+// from is given, and again on every change of an event, an area or an item of others, and of again, which the page's own
+// write changes, so it shows the write before the stream tells of it. An answer to a span asked since is dropped.
+export function useSpan(from: string | undefined, to: string, area: string, others: Module[], again = 0) {
   const [got, setGot] = useState<Span>()
   const [failed, setFailed] = useState('')
   const [tick, setTick] = useState(0)
@@ -77,21 +85,21 @@ export function useSpan(from: string | undefined, to: string, area: string, othe
     Promise.all([api<Page>('GET', `/calendar?${q}`, undefined, c.signal), ...asked.current.map((m) => m.dated!(from, to, c.signal))]).then(
       ([page, ...items]) => {
         if (c.signal.aborted) return
-        setGot({ occurrences: page.occurrences ?? [], items: items.flat().filter((i) => !area || i.area === area), now: page.now })
+        setGot({ occurrences: page.occurrences ?? [], items: items.flat().filter((i) => !area || i.area === area), now: page.now, has_events: page.has_events })
         setFailed('')
       },
       (e: unknown) => !c.signal.aborted && setFailed(message(e)),
     )
     return () => c.abort()
-  }, [from, to, area, key, tick])
+  }, [from, to, area, key, tick, again])
   return { got, failed }
 }
 
 // The event id names in full: its day occurrence, or, when that is '', an event that repeats on the day its next names,
 // or its last once none is left. It is read again on every change the stream tells of, since what links to it may be any
-// module's item; one deleted meanwhile is undefined, with the server's line.
-export function useEvent(id: number, occurrence: string) {
-  const [event, setEvent] = useState<Full>()
+// module's item; one deleted meanwhile is undefined, with the server's line. shown, a save's answer, is shown until read.
+export function useEvent(id: number, occurrence: string, shown?: Full) {
+  const [event, setEvent] = useState(shown)
   const [failed, setFailed] = useState('')
   const [tick, setTick] = useState(0)
   useStream(() => setTick((n) => n + 1))

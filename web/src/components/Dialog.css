@@ -24,6 +24,16 @@
   overflow-wrap: anywhere;
 }
 
+.dialog-head {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+}
+
+.dialog-head h2 {
+  flex: 1;
+}
+
 .dialog .acts {
   display: flex;
   gap: 8px;

@@ -1,4 +1,4 @@
-import { screen, waitFor, within } from '@testing-library/react'
+import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { note, refs, task } from '../../dev/fixtures.ts'
 import { from } from '../../components/history.ts'
@@ -225,4 +225,157 @@ test('a task’s link to an event leads to it, and Add a link finds events throu
   await userEvent.click(await waitFor(() => links().querySelector<HTMLAnchorElement>('.lrow a[href="/calendar/2"]')!))
   await waitFor(() => expect(where()).toBe('/calendar/2'))
   await waitFor(() => expect(title()).toBe('training'))
+})
+
+const writes = (calls: Call[]) => calls.filter((c) => c.method !== 'GET').map((c) => [c.method, c.path, c.body])
+const acts = () => [...document.querySelectorAll<HTMLButtonElement>('.ev-acts button')]
+// The question asked is the dialog opened last, its buttons in order.
+const answers = () => within(screen.getAllByRole('dialog').at(-1)!).getAllByRole('button')
+const form = () => document.querySelector<HTMLFormElement>('form.evf-form')
+const field = (name: string) => form()!.elements.namedItem(name) as HTMLInputElement | null
+const save = () => within(form()!).getAllByRole('button').find((b) => b.getAttribute('type') !== 'button')!
+const onDay = (date: string) => [...page().querySelectorAll(`.cal-item[data-day="${date}"] .cal-t`)].map((t) => t.textContent)
+const item = (date: string, t: string) => [...page().querySelectorAll<HTMLAnchorElement>(`.cal-item[data-day="${date}"]`)].find((e) => e.querySelector('.cal-t')!.textContent === t)!
+
+test('Edit and Delete sit at the head of the dialog on desktop, and stacked at the foot of the page on a phone, Delete in the danger look', async () => {
+  narrow(false)
+  calendarServer(events())
+  const view = await open('/calendar/1')
+  await waitFor(() => expect(acts()).toHaveLength(2))
+  expect(dialog()!.querySelector('.dialog-head')).toContainElement(acts()[0])
+  expect(acts()[1]).toHaveClass('danger')
+  view.unmount()
+
+  narrow(true)
+  calendarServer(events())
+  await open('/calendar/1')
+  await waitFor(() => expect(acts()).toHaveLength(2))
+  const foot = page().querySelector('.ev-foot')!
+  expect(foot).toHaveClass('stack')
+  expect(page().querySelector('.ev-read')!.compareDocumentPosition(foot) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+  expect(acts()[1]).toHaveClass('danger')
+})
+
+test('Edit of an event that repeats asks first, Cancel first; Only this one changes the day it was read on alone, with no project and no rule, and All of them the series from its first day', async () => {
+  narrow(false)
+  const calls = calendarServer(events())
+  const { where } = await open('/calendar/2?occurrence=2026-12-03')
+  await waitFor(() => expect(title()).toBe('training'))
+  await userEvent.click(acts()[0])
+  expect(screen.getAllByRole('dialog')).toHaveLength(2)
+  expect(answers()).toHaveLength(3)
+  await userEvent.click(answers()[0])
+  expect(screen.getAllByRole('dialog')).toHaveLength(1)
+  expect(where()).toBe('/calendar/2?occurrence=2026-12-03')
+
+  await userEvent.click(acts()[0])
+  await userEvent.click(answers()[1])
+  await waitFor(() => expect(where()).toBe('/calendar/2/edit?occurrence=2026-12-03'))
+  await waitFor(() => expect(form()).not.toBeNull())
+  expect(['repeats', 'ending', 'area'].map(field)).toEqual([null, null, null])
+  expect(form()!.querySelector('.evf-one')).not.toBeNull()
+  expect(field('start_date')).toHaveValue('2026-12-03')
+  fireEvent.change(field('title')!, { target: { value: 'training, outdoors' } })
+  await userEvent.click(save())
+  await waitFor(() => expect(where()).toBe('/calendar/2?occurrence=2026-12-03'))
+  await waitFor(() => expect(title()).toBe('training, outdoors'))
+  // The month behind shows the change at once, on that day alone.
+  await waitFor(() => expect(onDay('2026-12-03')).toEqual(['dentist', 'training, outdoors']))
+  expect(onDay('2026-12-17')).toEqual(['training'])
+
+  await userEvent.click(acts()[0])
+  await userEvent.click(answers()[2])
+  await waitFor(() => expect(where()).toBe('/calendar/2/edit?occurrence=2026-12-03&series=1'))
+  await waitFor(() => expect(form()).not.toBeNull())
+  expect(['title', 'start_date', 'repeats', 'area'].map((n) => field(n)!.value)).toEqual(['training', '2026-11-05', 'weekly', 'personal'])
+  fireEvent.change(field('where')!, { target: { value: 'the gym' } })
+  await userEvent.click(save())
+  await waitFor(() => expect(where()).toBe('/calendar/2'))
+  expect(writes(calls)).toEqual([
+    ['PATCH', '/api/calendar/2?occurrence=2026-12-03', { title: 'training, outdoors' }],
+    ['PATCH', '/api/calendar/2', { where: 'the gym' }],
+  ])
+  await waitFor(() => expect(document.querySelector('.ev-lines')).toHaveTextContent('the gym'))
+})
+
+test('Delete of an event that repeats asks first, Keep it first; Only this one cancels the day it was read on, All of them deletes the event, and the calendar shows each at once', async () => {
+  narrow(false)
+  const calls = calendarServer(events())
+  const { where } = await open('/calendar?day=2026-12-03')
+  await waitFor(() => expect(onDay('2026-12-03')).toEqual(['dentist', 'training']))
+  await userEvent.click(item('2026-12-03', 'training'))
+  await waitFor(() => expect(title()).toBe('training'))
+  await userEvent.click(acts()[1])
+  expect(answers()).toHaveLength(3)
+  expect(answers()[1]).toHaveClass('danger')
+  expect(answers()[2]).toHaveClass('danger')
+  await userEvent.click(answers()[0])
+  expect(writes(calls)).toEqual([])
+
+  await userEvent.click(acts()[1])
+  await userEvent.click(answers()[1])
+  await waitFor(() => expect(where()).toBe('/calendar?day=2026-12-03'))
+  await waitFor(() => expect(onDay('2026-12-03')).toEqual(['dentist']))
+  expect(dialog()).toBeNull()
+  expect(onDay('2026-12-17')).toEqual(['training'])
+
+  await userEvent.click(item('2026-12-17', 'training'))
+  await waitFor(() => expect(title()).toBe('training'))
+  await userEvent.click(acts()[1])
+  await userEvent.click(answers()[2])
+  await waitFor(() => expect(where()).toBe('/calendar?day=2026-12-03'))
+  await waitFor(() => expect(onDay('2026-12-17')).toEqual([]))
+  expect(writes(calls)).toEqual([
+    ['DELETE', '/api/calendar/2?occurrence=2026-12-03', undefined],
+    ['DELETE', '/api/calendar/2', undefined],
+  ])
+})
+
+test('an event that repeats, reached with no day, edits and cancels the day next named as Only this one', async () => {
+  narrow(false)
+  const calls = calendarServer(events())
+  const { where } = await open('/calendar/2')
+  await waitFor(() => expect(title()).toBe('training'))
+  await userEvent.click(acts()[0])
+  await userEvent.click(answers()[1])
+  await waitFor(() => expect(where()).toBe('/calendar/2/edit?occurrence=2026-12-03'))
+  await waitFor(() => expect(form()).not.toBeNull())
+  await userEvent.click(within(form()!).getAllByRole('button').find((b) => b.textContent && b.getAttribute('type') === 'button' && b.getAttribute('role') !== 'switch')!)
+  await waitFor(() => expect(where()).toBe('/calendar/2?occurrence=2026-12-03'))
+  await waitFor(() => expect(acts()).toHaveLength(2))
+
+  await userEvent.click(acts()[1])
+  await userEvent.click(answers()[1])
+  await waitFor(() => expect(where()).toBe('/calendar'))
+  expect(writes(calls)).toEqual([['DELETE', '/api/calendar/2?occurrence=2026-12-03', undefined]])
+})
+
+test('Edit of an event that does not repeat opens its form at once, and its Delete asks first, Keep it first, Escape keeping it too, and deletes on the second press', async () => {
+  narrow(false)
+  const calls = calendarServer(events())
+  const { where } = await open('/calendar?day=2026-12-03')
+  await waitFor(() => expect(onDay('2026-12-03')).toEqual(['dentist', 'training']))
+  await userEvent.click(item('2026-12-03', 'dentist'))
+  await waitFor(() => expect(title()).toBe('dentist'))
+  await userEvent.click(acts()[0])
+  await waitFor(() => expect(where()).toBe('/calendar/1/edit?day=2026-12-03'))
+  await waitFor(() => expect(form()).not.toBeNull())
+  expect(field('repeats')).toHaveValue('')
+  await userEvent.click(within(form()!).getAllByRole('button').find((b) => b.textContent && b.getAttribute('type') === 'button' && b.getAttribute('role') !== 'switch')!)
+  await waitFor(() => expect(acts()).toHaveLength(2))
+
+  await userEvent.click(acts()[1])
+  expect(answers()).toHaveLength(2)
+  expect(answers()[1]).toHaveClass('danger')
+  await userEvent.click(answers()[0])
+  await userEvent.click(acts()[1])
+  fireEvent(screen.getAllByRole('dialog').at(-1)!, new Event('cancel', { cancelable: true }))
+  expect(screen.getAllByRole('dialog')).toHaveLength(1)
+  expect(writes(calls)).toEqual([])
+
+  await userEvent.click(acts()[1])
+  await userEvent.click(answers()[1])
+  await waitFor(() => expect(where()).toBe('/calendar?day=2026-12-03'))
+  await waitFor(() => expect(onDay('2026-12-03')).toEqual(['training']))
+  expect(writes(calls)).toEqual([['DELETE', '/api/calendar/1', undefined]])
 })

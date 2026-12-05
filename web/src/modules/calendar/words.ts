@@ -16,6 +16,9 @@ export function hours(starts: string, ends: string, on: string) {
 // When the event is: Thu 3 Dec, 17:30 to 20:00, or Fri-Sun 4-6 Dec, all day.
 export const when = (e: Full) => (e.all_day ? `${period(e.starts, e.ends)}, all day` : `${day(e.starts.slice(0, 10))}, ${hours(e.starts, e.ends, e.starts.slice(0, 10))}`)
 
+// A sentence's words, to go on from another's: every week on Tuesday.
+export const lower = (s: string) => s.charAt(0).toLowerCase() + s.slice(1)
+
 // How its series repeats, from the day it has in its series, which a day moved keeps: Every week on Tuesday, 10 times.
 export function rule(e: Full) {
   const every = {

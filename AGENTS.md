@@ -546,8 +546,10 @@ Every package states its one responsibility in its package comment, and
   The calendar module gives Calendar, after Tasks in the side bar, with its
   own icon and no number, and the first row of More, which names the tasks'
   plans and deadlines only while the tasks module is on, and no tab. Its page,
-  at `/calendar`, has the area select, with "All areas" first, at its head,
-  the server's today and its ISO week under it, and a bar of the views Month,
+  at `/calendar`, has the area select, with "All areas" first, and New event
+  at its head, the server's today and its ISO week under it, going on, while
+  the list's `has_events` says there is no event at all, that nothing is in
+  the calendar yet, and a bar of the views Month,
   Week and Day, drawn as a project's tabs with the one shown marked, Back,
   Forward and Today, the title of what is shown and, at the right, the switch
   Tasks, which hides and shows the other modules' dated items, is kept for
@@ -629,12 +631,50 @@ Every package states its one responsibility in its package comment, and
   occurrence it overlaps, with its title and its times, and no colour or
   mark; then its description as Markdown, and Linked from, as a decision's
   page has it, while anything links to it. It has no Links of its own and
-  no history, and is read again on every change the stream tells of. Of a
-  reference `calendar:ID`, which names no day, the module gives the event's
-  address and the mark `m-event`, with no state and no tag, so an event
-  found in Search, after the tasks' hits, and a link to one in a note's or
-  a task's Links lead to it, and Add a link finds events through the same
-  search.
+  no history, and is read again on every change the stream tells of.
+  Edit and Delete sit beside its title on desktop, and stacked at its foot
+  on a phone, each as wide as the page, Delete in the danger look. Of an
+  event that repeats, each first asks which in the shell's dialog, with its
+  rule and when the day it is read on is, which for one reached with no day
+  is the day `next` or `last` named: Cancel, or Keep it for Delete, which
+  has the focus, then Only this one and All of them, in the danger look for
+  Delete. Edit of an event that does not repeat opens its form at once, and
+  its Delete asks first, with when it is: Keep it, which has the focus, as
+  Escape does, and Delete for good in the danger look. Delete's Only this
+  one cancels that day and All of them deletes the event, each for good,
+  and the read then closes as Close does, with the calendar read again at
+  once. New event, and Edit in the read's place, open the one form of an
+  event, at `/calendar/new` or `/calendar/ID/edit` with the calendar's
+  query, `?occurrence=`, the day it was read on, and `?series=1` for All of
+  them: on desktop in the shell's dialog over the calendar, wider than the
+  one an event is read in, under "New event" or "Edit the event", and on a
+  phone a page under "Calendar /", headed "New event" when it makes one.
+  It holds Title; the switch All day; Starts and Ends, each the browser's own
+  date and time field, and the time zone `now` names in a quiet line, the
+  times and the line gone while All day is on; Repeats, the browser's own
+  select of Does not repeat and Every day, week, month or year, and, while it
+  repeats, Repeating ends, Never, On a date with a date field, or After a
+  number of times with a number field; Project, a select of the areas;
+  Where; and Description, with the "Markdown" hint; then Cancel and Save at
+  the right, Save above Cancel on a phone. Moving the start moves the end
+  with it. A new event starts on the server's today, from the `now` of the
+  list asked with no span, at the next whole hour, or at 23:00 late in the
+  day, an hour long, in the personal area. The form of Only this one has no
+  Repeats, Repeating ends or Project, and a quiet line of the rule and of the
+  day it changes alone in their place, and that of All of them the series
+  as it is from its first day. It sends nothing before Save, which makes the
+  event, or sends one change of the fields that differ from the event as the
+  editing began, with the `occurrence` of Only this one, and nothing when
+  none does. It keeps what was entered when the server refuses it, with the
+  server's line above Save, and asks before a change not saved is left.
+  Cancel leads back to the read as it was, or from a new event to the
+  calendar. Once saved, the read opens in the form's place, as the server
+  answered, or, of a series, on the day `next` or `last` names, and the
+  calendar is read again at once. Of a reference `calendar:ID`, which names
+  no day, the module gives the event's address and the mark `m-event`, with
+  no state and no tag, so an event found in Search, after the tasks' hits,
+  and a link to one in a note's or a task's Links lead to it, and Add a
+  link finds events through the same search.
   Its section of an area's page, Events, after Tasks and beside Notes and
   Ideas, with the quiet number of its rows, lists what the calendar shows
   of the area's events from the server's today, which it asks the list with

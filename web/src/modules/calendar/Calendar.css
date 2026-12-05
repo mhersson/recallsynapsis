@@ -17,6 +17,12 @@
   font-size: 12.5px;
 }
 
+.btn.cal-new {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
 /* The views, Back, Forward and Today, the title of what is shown, and the switch at the right. */
 .cal-tools {
   display: flex;
@@ -495,14 +501,79 @@ a.cal-at:hover {
   margin-top: 14px;
 }
 
-/* In the dialog its title is the dialog's heading, close over its quiet line, and Linked from keeps a section's head. */
-.dialog.ev > h2 {
+/* In the dialog its title is the dialog's heading, close over its quiet line, with Edit and Delete beside it, and Linked
+   from keeps a section's head. On a phone they are stacked at its foot. */
+.dialog.ev h2 {
   margin-bottom: 2px;
+}
+
+.dialog-head .ev-acts {
+  margin-top: 0;
+}
+
+.ev-foot {
+  margin-top: 18px;
 }
 
 .ev-read .sect-head h2 {
   font-size: 13px;
   margin: 0;
+}
+
+/* The form of an event, in a dialog wider than an event is read in, with Starts beside Ends and Repeats beside how it
+   ends, each date beside its time. */
+.dialog.evf {
+  width: 720px;
+}
+
+.evf-two {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0 16px;
+}
+
+.evf-at {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.field .evf-at input,
+.field .evf-at select {
+  flex: 1 1 0;
+  min-width: 0;
+}
+
+.field .evf-at .evf-times {
+  flex: 0 0 76px;
+}
+
+.evf-at > span {
+  color: var(--grey2);
+  font-size: 13px;
+}
+
+.evf-switch {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 14px;
+  font-size: 12.5px;
+  color: var(--grey2);
+  cursor: pointer;
+}
+
+/* Its quiet lines sit under what they tell of, in the dialog and on a page alike. */
+.evf-form p.evf-note {
+  margin: -6px 0 14px;
+}
+
+.page .evf-form {
+  margin-top: 14px;
+}
+
+.evf-form .ta {
+  min-height: 96px;
 }
 
 /* On a phone the views and the switch are the bar's first row, and Back, Forward, Today and the title its second. */
@@ -531,5 +602,9 @@ a.cal-at:hover {
     grid-row: 2;
     grid-column: 2 / 4;
     font-size: 15px;
+  }
+
+  .evf-two {
+    grid-template-columns: minmax(0, 1fr);
   }
 }
