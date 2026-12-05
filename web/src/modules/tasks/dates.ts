@@ -1,4 +1,4 @@
-import { add, at, day } from '../../components/dates.ts'
+import { add, at } from '../../components/dates.ts'
 import type { Now } from './api.ts'
 
 const NAMES = ['sunday', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday']
@@ -22,17 +22,4 @@ export function shortcuts(now: Now): [string, string, string][] {
     ['Weekend', weekday === 0 ? today : saturday, weekday === 0 ? today : add(saturday, 1)],
     ['Next week', next, add(next, 6)],
   ]
-}
-
-// An instant on the server's clock, as its date and its time.
-export function clock(iso: string, now: Now): [string, string] {
-  const parts = new Intl.DateTimeFormat('en-CA', { timeZone: now.timezone, year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).formatToParts(new Date(iso))
-  const p = Object.fromEntries(parts.map((x) => [x.type, x.value]))
-  return [`${p.year}-${p.month}-${p.day}`, `${p.hour}:${p.minute}`]
-}
-
-// An instant on the server's clock: today and the time, or the day and the time.
-export function stamp(iso: string, now: Now) {
-  const [date, time] = clock(iso, now)
-  return `${date === now.date ? 'today' : day(date)} ${time}`
 }

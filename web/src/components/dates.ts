@@ -26,3 +26,19 @@ export function period(from: string, to: string) {
   if (a.getUTCMonth() === b.getUTCMonth() && a.getUTCFullYear() === b.getUTCFullYear()) return `${days} ${a.getUTCDate()}-${b.getUTCDate()} ${MONTHS[a.getUTCMonth()]}`
   return `${days} ${a.getUTCDate()} ${MONTHS[a.getUTCMonth()]}-${b.getUTCDate()} ${MONTHS[b.getUTCMonth()]}`
 }
+
+// The server's today and its time zone, as an answer gives them.
+type Today = { date: string; timezone: string }
+
+// An instant on the server's clock, as its date and its time.
+export function clock(iso: string, now: Today): [string, string] {
+  const parts = new Intl.DateTimeFormat('en-CA', { timeZone: now.timezone, year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).formatToParts(new Date(iso))
+  const p = Object.fromEntries(parts.map((x) => [x.type, x.value]))
+  return [`${p.year}-${p.month}-${p.day}`, `${p.hour}:${p.minute}`]
+}
+
+// An instant on the server's clock: today and the time, or the day and the time.
+export function stamp(iso: string, now: Today) {
+  const [date, time] = clock(iso, now)
+  return `${date === now.date ? 'today' : day(date)} ${time}`
+}

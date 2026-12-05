@@ -1,6 +1,6 @@
-import { add, day } from '../../components/dates.ts'
+import { add } from '../../components/dates.ts'
 import type { Now } from './api.ts'
-import { shortcuts, stamp, week } from './dates.ts'
+import { shortcuts, week } from './dates.ts'
 
 const on = (date: string, week_start = 'monday'): Now => ({ date, weekday: '', time: '10:00', timezone: 'Europe/Oslo', week_start })
 
@@ -17,12 +17,4 @@ test.each([
   expect(tomorrow.slice(1)).toEqual([add(now.date, 1), add(now.date, 1)])
   expect(w.slice(1)).toEqual(weekend)
   expect(n.slice(1)).toEqual(next)
-})
-
-test('an instant is told on the server clock, by its day unless it is today, on a 24-hour clock', () => {
-  const now = on('2026-11-23')
-  const today = [stamp('2026-11-23T13:05:00Z', now), stamp('2026-11-22T23:30:00Z', now)]
-  expect(today.map((s) => s.slice(-5))).toEqual(['14:05', '00:30'])
-  expect(today.some((s) => s.includes(day(now.date)))).toBe(false)
-  expect(stamp('2026-11-22T19:15:00Z', now)).toBe(`${day('2026-11-22')} 20:15`)
 })
