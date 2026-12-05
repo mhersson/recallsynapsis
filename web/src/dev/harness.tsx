@@ -12,7 +12,7 @@ import type { Area, Token } from '../api/types.ts'
 import type { Wording } from '../pages/Projects/Brief.tsx'
 import { fieldsOf, type Decision, type Fields, type Line } from '../modules/knowledge/api.ts'
 import type { Note, Version } from '../modules/notes/api.ts'
-import { AREAS, CALENDAR_NOW, DECIDED_TODAY, DECISIONS, DONE, EVENTS, HEALTH, KINDS, NOTES, NOW, OLDER, OLDER_DONE, SECRET, SESSION, TASKS, TOKENS, TRASHED, answerTasks, decisionOf, decisionWording, decisionWordings, eventOf, full, history, listEvents, listNotes, listed, note, onToday, refs, searchDecisions, searchEvents, searchNotes, searchTasks, tagsOf, version, wordings } from './fixtures.ts'
+import { AREAS, CALENDAR_NOW, DECIDED_TODAY, DECISIONS, DONE, EVENTS, HEALTH, KINDS, NOTES, NOW, OLDER, OLDER_DONE, SECRET, SESSION, TASKS, TOKENS, TRASHED, answerEvents, answerTasks, decisionOf, decisionWording, decisionWordings, eventOf, full, history, listEvents, listNotes, listed, note, onToday, refs, searchDecisions, searchEvents, searchNotes, searchTasks, tagsOf, version, wordings } from './fixtures.ts'
 
 const query = new URLSearchParams(window.location.search)
 
@@ -151,11 +151,14 @@ function answer(method: string, url: URL, body: Record<string, unknown>, file?: 
   if (path.startsWith('/api/notes')) return answerNotes(method, url, body, file)
   if (path.startsWith('/api/push')) return answerPush(method, url)
   if (path.startsWith('/api/knowledge') && session.modules.includes('knowledge')) return answerKnowledge(method, url, body)
-  if (method === 'GET' && path === '/api/calendar' && session.modules.includes('calendar')) return json(listEvents(events, url.searchParams, CALENDAR_NOW))
-  const event = /^\/api\/calendar\/(\d+)$/.exec(path)
-  if (method === 'GET' && event && session.modules.includes('calendar')) {
-    const [status, answered] = eventOf(events, Number(event[1]), url.searchParams.get('occurrence') ?? '', CALENDAR_NOW, notes, tasks)
-    return json(answered, status)
+  if (path.startsWith('/api/calendar') && session.modules.includes('calendar')) {
+    if (method === 'GET' && path === '/api/calendar') return json(listEvents(events, url.searchParams, CALENDAR_NOW))
+    const told = (e: { id: number; area: string }) => tell({ module: 'calendar', kind: 'event', id: e.id, area: areas.find((x) => x.slug === e.area)?.id ?? 0 })
+    const [status, answered] =
+      method === 'GET'
+        ? eventOf(events, Number(path.slice('/api/calendar/'.length)), url.searchParams.get('occurrence') ?? '', CALENDAR_NOW, notes, tasks)
+        : answerEvents(events, method, url, body, CALENDAR_NOW, told, notes, tasks)
+    return status === 204 ? new Response(null, { status }) : json(answered, status)
   }
   if (path === '/api/tasks/notify') return answerNotify(method, body)
   if (path.startsWith('/api/tasks')) {
@@ -492,7 +495,8 @@ export function Apply() {
 
 // click=TEXT clicks the first button, link, summary or label whose text, or label, starts with TEXT, in the dialog open
 // last when one is, as a person can reach nothing else then, type=TEXT types TEXT into the field that has the focus,
-// and choose=N chooses an image of N bytes in the file picker of the note being read.
+// pick=LABEL:OPTION picks the option whose text starts with OPTION in the select of the label whose text starts with
+// LABEL, there too, and choose=N chooses an image of N bytes in the file picker of the note being read.
 // Each waits until the page shows what it needs, and given more than once they run in order. end=1 then scrolls the
 // page, what is open beside a list and the calendar's hours to their end, and top=1 the calendar's hours to 00:00.
 function step(kind: string, text: string): boolean {
@@ -514,13 +518,22 @@ function step(kind: string, text: string): boolean {
     return true
   }
   const scope = [...document.querySelectorAll('dialog[open]')].pop() ?? document
+  if (kind === 'pick') {
+    const [label, option] = text.split(':')
+    const select = [...scope.querySelectorAll('label')].find((l) => l.textContent?.startsWith(label))?.control
+    const value = select instanceof HTMLSelectElement ? [...select.options].find((o) => o.text.startsWith(option))?.value : undefined
+    if (value === undefined) return false
+    Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value')!.set!.call(select, value)
+    select!.dispatchEvent(new Event('change', { bubbles: true }))
+    return true
+  }
   const target = [...scope.querySelectorAll<HTMLElement>('button:enabled, a, summary, label')].find((e) => (e.textContent || e.getAttribute('aria-label'))?.startsWith(text))
   target?.click()
   target?.scrollIntoView()
   return !!target
 }
 void (async () => {
-  for (const [kind, text] of [...query].filter(([k]) => ['click', 'type', 'choose'].includes(k))) {
+  for (const [kind, text] of [...query].filter(([k]) => ['click', 'type', 'pick', 'choose'].includes(k))) {
     for (let tries = 0; tries < 20; tries++) {
       await new Promise((r) => setTimeout(r, 100))
       if (step(kind, text)) break

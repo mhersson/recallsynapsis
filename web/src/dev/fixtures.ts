@@ -798,9 +798,12 @@ export function searchDecisions(decisions: Decision[], q: string, area: string |
 // The calendar's today in the harness, as GET /api/calendar gives it: the day of NOW, in its ISO week.
 export const CALENDAR_NOW: CalendarNow = { date: '2026-11-23', weekday: 'Monday', time: '10:00', timezone: 'Europe/Oslo', week: 48 }
 
+// What a day changed on its own has of its own: its texts, and both its times or neither.
+type Own = Partial<Record<'title' | 'where' | 'description' | 'starts' | 'ends', string>>
+
 // An event as the server keeps it: where it is and its description, if any, its series and how it ends, the days changed
-// on their own, by the date each has in it, with the times each now has, the days cancelled, and what changed it last, a
-// token's name or web when none is given.
+// on their own, by the date each has in it, with what each has of its own, the days cancelled, and when and by what it last
+// changed, a token's name or web, by default on CHANGED by web.
 export type Series = {
   id: number
   title: string
@@ -810,11 +813,12 @@ export type Series = {
   repeats?: 'daily' | 'weekly' | 'monthly' | 'yearly'
   until?: string
   times?: number
-  moved?: Record<string, [string, string]>
+  own?: Record<string, Own>
   cancelled?: string[]
   where?: string
   description?: string
   changed_by?: string
+  changed_at?: string
 }
 
 // How each rule steps from one day of a series to the next, in months and days.
@@ -835,30 +839,38 @@ function seriesDays(e: Series, to: string): string[] {
   }
 }
 
+// The day date of the series e as the series has it: its texts, and its times of day on that date, with its length in days.
+function plain(e: Series, date: string) {
+  const length = (at(e.ends.slice(0, 10)).getTime() - at(e.starts.slice(0, 10)).getTime()) / 864e5
+  return { title: e.title, where: e.where ?? '', description: e.description ?? '', starts: date + e.starts.slice(10), ends: add(date, length) + e.ends.slice(10) }
+}
+
 // The occurrences of events with time on a day from from to to, as the server lists them, with no overlaps yet: one that
 // ends at 00:00 has none on the day it ends.
 function spread(events: Series[], from: string, to: string): Occurrence[] {
   const out: Occurrence[] = []
   for (const e of events) {
-    const length = (at(e.ends.slice(0, 10)).getTime() - at(e.starts.slice(0, 10)).getTime()) / 864e5
-    const on = (date: string, [starts, ends] = [date + e.starts.slice(10), add(date, length) + e.ends.slice(10)]): Occurrence => ({
-      id: e.id,
-      ref: `calendar:${e.id}`,
-      title: e.title,
-      area: e.area,
-      where: e.where ?? '',
-      all_day: e.starts.length === 10,
-      starts,
-      starts_day: weekday(starts.slice(0, 10)),
-      ends,
-      ends_day: weekday(ends.slice(0, 10)),
-      occurrence: date,
-      repeats: e.repeats ?? '',
-      differs: false,
-      overlaps: [],
-    })
-    out.push(...seriesDays(e, to).filter((d) => !e.cancelled?.includes(d) && !e.moved?.[d]).map((d) => on(d)))
-    out.push(...Object.entries(e.moved ?? {}).map(([d, times]) => ({ ...on(d, times), differs: true })))
+    // Each day of the series up to to, and each day changed on its own, wherever it now is, but those cancelled.
+    for (const date of new Set([...seriesDays(e, to), ...Object.keys(e.own ?? {})])) {
+      if (e.cancelled?.includes(date)) continue
+      const day = { ...plain(e, date), ...e.own?.[date] }
+      out.push({
+        id: e.id,
+        ref: `calendar:${e.id}`,
+        title: day.title,
+        area: e.area,
+        where: day.where,
+        all_day: day.starts.length === 10,
+        starts: day.starts,
+        starts_day: weekday(day.starts.slice(0, 10)),
+        ends: day.ends,
+        ends_day: weekday(day.ends.slice(0, 10)),
+        occurrence: date,
+        repeats: e.repeats ?? '',
+        differs: !!e.own?.[date],
+        overlaps: [],
+      })
+    }
   }
   return out
     .filter((o) => o.starts <= to + 'T23:59' && (o.ends === from || o.ends > from + 'T00:00'))
@@ -900,12 +912,12 @@ export function eventOf(events: Series[], id: number, occurrence: string, now: C
   const days = seriesDays(e, e.until || e.times ? '9999-12-31' : add(now.date, 400)).filter((d) => !e.cancelled?.includes(d))
   if (occurrence && !days.includes(occurrence)) return [404, { error: `event calendar:${id} has no day "${occurrence}": not found` }]
   const date = occurrence || e.starts.slice(0, 10)
-  const from = (e.moved?.[date]?.[0] ?? date).slice(0, 10)
-  const pool = occurrence || !e.repeats ? events : [{ ...e, moved: undefined, cancelled: undefined }]
+  const from = (e.own?.[date]?.starts ?? date).slice(0, 10)
+  const pool = occurrence || !e.repeats ? events : [{ ...e, own: undefined, cancelled: undefined }]
   const row = listEvents(pool, new URLSearchParams({ from, to: from }), now).occurrences!.find((o) => o.id === id && o.occurrence === date)!
   const full: CalendarEvent = {
     ...row,
-    description: e.description ?? '',
+    description: (occurrence ? e.own?.[occurrence]?.description : undefined) ?? e.description ?? '',
     until: e.until ?? '',
     times: e.times ?? 0,
     series_starts: e.repeats ? e.starts : '',
@@ -913,11 +925,95 @@ export function eventOf(events: Series[], id: number, occurrence: string, now: C
     next: (e.repeats && days.find((d) => d >= now.date)) || '',
     last: (e.until || e.times ? days.at(-1) : '') ?? '',
     changed_by: e.changed_by ?? 'web',
-    changed_at: CHANGED,
+    changed_at: e.changed_at ?? CHANGED,
     linked_from: linking(row.ref, notes, tasks),
     now,
   }
   return [200, full]
+}
+
+// What the server refuses of an event, as its line says it, or ''.
+function refusal(e: Series): string {
+  const n = (s = '') => [...s].length
+  const form = (s: string) => (/^\d{4}-\d{2}-\d{2}$/.test(s) ? 'date' : /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(s) ? 'time' : '')
+  const wrong = (['starts', 'ends'] as const).find((k) => !form(e[k]))
+  if (!e.title || n(e.title) > 200 || /\p{Cc}/u.test(e.title)) return 'a title is one line of 1 to 200 characters'
+  if (n(e.description) > 4000 || /[^\P{Cc}\n\t]/u.test(e.description ?? '')) return 'a description is at most 4000 characters, with no control characters but newlines and tabs'
+  if (n(e.where) > 500 || /\p{Cc}/u.test(e.where ?? '')) return 'where is one line of at most 500 characters'
+  if (wrong) return `${wrong} "${e[wrong]}" is neither a date, YYYY-MM-DD, nor a time, YYYY-MM-DDTHH:MM`
+  if (form(e.starts) !== form(e.ends)) return `starts ${e.starts} and ends ${e.ends} are both dates, of an event that lasts all day, or both times`
+  if (e.ends < e.starts) return `ends ${e.ends} is before starts ${e.starts}`
+  if (e.ends === e.starts && form(e.starts) === 'time') return `an event with a time ends after it starts, and ends ${e.ends} is when it starts`
+  if (!e.repeats && (e.until || e.times)) return 'until and times end an event that repeats, and this one does not'
+  if (e.until && e.until < e.starts.slice(0, 10)) return `until ${e.until} is before the first day, ${e.starts.slice(0, 10)}, which a series always holds`
+  if (e.until && e.times) return 'a series ends on a date, until, or after a number of times, never both'
+  return ''
+}
+
+// e with what a draft or a change b sets, as the server sets it: a text without the space around it, repeats "" taking
+// its end with it, and either end clearing the other.
+function applied(e: Series, b: Record<string, unknown>): Series {
+  const x = { ...e }
+  for (const k of ['title', 'where', 'description'] as const) if (typeof b[k] === 'string') x[k] = b[k].trim()
+  for (const k of ['starts', 'ends', 'area'] as const) if (typeof b[k] === 'string') x[k] = b[k]
+  if ('repeats' in b) Object.assign(x, b.repeats ? { repeats: b.repeats } : { repeats: undefined, until: undefined, times: undefined })
+  if ('until' in b || 'times' in b) Object.assign(x, { until: (b.until as string) || undefined, times: (b.times as number) || undefined })
+  return x
+}
+
+// POST, PATCH and DELETE /api/calendar from events, as the server answers them, as a status and a body, telling of each
+// event made, changed, cancelled on one day or deleted: ?occurrence= names the day a change or a delete is of alone.
+export function answerEvents(events: Series[], method: string, url: URL, b: Record<string, unknown>, now: CalendarNow, told: (e: Series) => void, notes: Note[] = [], tasks: Task[] = []): [number, unknown] {
+  const invalid = (line: string): [number, unknown] => [400, { error: `${line}: invalid` }]
+  const stamp = (e: Series) => told(Object.assign(e, { changed_at: new Date().toISOString(), changed_by: 'web' }))
+  if (method === 'POST') {
+    const e = applied({ id: Math.max(0, ...events.map((x) => x.id)) + 1, title: '', area: 'personal', starts: '', ends: '' }, b)
+    // Made with no end, an event with a time is an hour long and one that lasts all day is that one day.
+    e.ends ||= e.starts.length === 16 ? new Date(Date.parse(e.starts + 'Z') + 36e5).toISOString().slice(0, 16) : e.starts
+    if (refusal(e)) return invalid(refusal(e))
+    events.push(e)
+    stamp(e)
+    return [201, eventOf(events, e.id, '', now, notes, tasks)[1]]
+  }
+  const id = Number(/^\/api\/calendar\/(\d+)$/.exec(url.pathname)?.[1])
+  const day = url.searchParams.get('occurrence') ?? ''
+  const read = eventOf(events, id, day, now, notes, tasks)
+  const e = events.find((x) => x.id === id)
+  if (read[0] !== 200 || !e) return read
+  if (method === 'DELETE') {
+    if (!day) {
+      events.splice(events.indexOf(e), 1)
+      told(e)
+    } else stamp(Object.assign(e, { cancelled: [...(e.cancelled ?? []), day], own: Object.fromEntries(Object.entries(e.own ?? {}).filter(([d]) => d !== day)) }))
+    return [204, null]
+  }
+  if (day) {
+    if (['area', 'repeats', 'until', 'times'].some((k) => k in b)) return invalid("one day has its series' area and rule, so its change gives no area, repeats, until or times")
+    const series = plain(e, day)
+    const o = applied({ ...e, ...series, ...e.own?.[day], repeats: undefined, until: undefined, times: undefined }, b)
+    if (refusal(o)) return invalid(refusal(o))
+    // A day keeps only what differs from its series, and both its times or neither.
+    const own: Own = Object.fromEntries((['title', 'where', 'description'] as const).filter((k) => o[k] !== series[k]).map((k) => [k, o[k]]))
+    if (o.starts !== series.starts || o.ends !== series.ends) Object.assign(own, { starts: o.starts, ends: o.ends })
+    e.own = { ...e.own, [day]: own }
+    if (!Object.keys(own).length) delete e.own[day]
+    stamp(e)
+    return eventOf(events, id, day, now, notes, tasks)
+  }
+  const x = applied(e, b)
+  if (refusal(x)) return invalid(refusal(x))
+  // A day changed on its own loses its own value of what the change gives, and a day no longer of the series goes.
+  const ofSeries = (d: string) => !!x.repeats && seriesDays(x, d).includes(d)
+  const given = (k: string) => k in b || (['starts', 'ends'].includes(k) && ('starts' in b || 'ends' in b))
+  x.own = Object.fromEntries(
+    Object.entries(x.own ?? {})
+      .filter(([d]) => ofSeries(d))
+      .map(([d, o]) => [d, Object.fromEntries(Object.entries(o).filter(([k]) => !given(k)))])
+      .filter(([, o]) => Object.keys(o).length),
+  )
+  x.cancelled = x.cancelled?.filter(ofSeries)
+  stamp(Object.assign(e, x))
+  return eventOf(events, id, '', now, notes, tasks)
 }
 
 // The events of the harness around NOW, as the calendar screens are drawn: two that overlap; a long weekend in hytta,
@@ -941,7 +1037,7 @@ export const EVENTS: Series[] = (
       starts: '2026-09-03T18:00',
       ends: '2026-09-03T19:30',
       repeats: 'weekly',
-      moved: { '2026-11-26': ['2026-11-25T18:00', '2026-11-25T19:30'] },
+      own: { '2026-11-26': { starts: '2026-11-25T18:00', ends: '2026-11-25T19:30' } },
       cancelled: ['2026-12-10'],
     },
     { title: 'Mammas bursdag', starts: '2020-12-12', ends: '2020-12-12', repeats: 'yearly' },

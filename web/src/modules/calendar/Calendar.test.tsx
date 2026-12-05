@@ -158,7 +158,7 @@ test('an event of whole days is a bar across them, cut flat at the week’s end 
 
 test('a day changed on its own is where it now is, and a day cancelled is not there', async () => {
   narrow(false)
-  calendarServer([ev(1, 'training', '2026-11-05T18:00', '2026-11-05T19:00', { repeats: 'weekly', moved: { '2026-12-10': ['2026-12-09T18:00', '2026-12-09T19:00'] }, cancelled: ['2026-12-17'] })])
+  calendarServer([ev(1, 'training', '2026-11-05T18:00', '2026-11-05T19:00', { repeats: 'weekly', own: { '2026-12-10': { starts: '2026-12-09T18:00', ends: '2026-12-09T19:00' } }, cancelled: ['2026-12-17'] })])
   await open('/calendar')
   await waitFor(() => expect(placed('training').map(([d]) => d)).toEqual(['2026-12-03', '2026-12-09', '2026-12-24', '2026-12-31']))
 })

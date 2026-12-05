@@ -20,7 +20,7 @@ const lines = (cls: string) => [...document.querySelectorAll(`.ev-lines .${cls}`
 // December, the day before its own, the training is moved an hour earlier.
 const events = () => [
   ev(1, 'dentist', '2026-12-03T17:30', '2026-12-03T20:00', { area: 'garden', description: 'Bring the **card**.' }),
-  ev(2, 'training', '2026-11-05T18:00', '2026-11-05T19:00', { repeats: 'weekly', moved: { '2026-12-10': ['2026-12-09T17:00', '2026-12-09T18:00'] }, changed_by: 'portal' }),
+  ev(2, 'training', '2026-11-05T18:00', '2026-11-05T19:00', { repeats: 'weekly', own: { '2026-12-10': { starts: '2026-12-09T17:00', ends: '2026-12-09T18:00' } }, changed_by: 'portal' }),
 ]
 
 test.each([

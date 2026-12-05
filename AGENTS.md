@@ -96,7 +96,9 @@ After a change to `web/`, look at the screen before you finish.
   route, for example `path=/settings`. `click=TEXT` clicks the first button,
   link, summary or label whose text, or label, starts with TEXT, in the
   dialog open last when one is, `type=TEXT` types TEXT into the field that
-  has the focus, and `choose=N` chooses an image of N bytes in the file
+  has the focus, `pick=LABEL:OPTION` picks the first option whose text
+  starts with OPTION in the select of the first label whose text starts with
+  LABEL, there too, and `choose=N` chooses an image of N bytes in the file
   picker of the note being read; given more than once, they run
   in the order given, and `end=1` then scrolls the page, what is open
   beside a list and the calendar's hours to their end, and `top=1` the
@@ -127,7 +129,10 @@ After a change to `web/`, look at the screen before you finish.
   all day every 12 December; one from 19:00 on 31 December to 01:00 on 1
   January; seven on 1 December, more than Month fits, one of them with where
   it is and one changed via `portal`; and one in `hytta` every Saturday from
-  10:00 to 14:00 until 27 March 2027, with where it is; with `tasks` on
+  10:00 to 14:00 until 27 March 2027, with where it is; and an event is
+  made, changed, cancelled on one day and deleted as the server does it,
+  which refuses an end before its start, an end at the start of an event
+  with a time and a text over its cap with its line; with `tasks` on
   too, the tasks' plans and deadlines are beside them, among them one done
   on its planned day; `backup=old` makes the last backup three days old and
   `backup=none` leaves none; with `push` among `modules=`, `push=off`, `on`,
@@ -137,8 +142,8 @@ After a change to `web/`, look at the screen before you finish.
   two other browsers on but for `off`; with `tasks` and `push` among `modules=`,
   Settings shows the kinds of notification at their first values, and
   `notify=refused` refuses every change of them. What the page changes holds
-  until it reloads, and a change of an area, a note, a task, a decision, a
-  browser or a kind of notification reaches the event stream, as the
+  until it reloads, and a change of an area, a note, a task, a decision, an
+  event, a browser or a kind of notification reaches the event stream, as the
   server's does.
 - Read the PNG and say what you see. Fix what looks wrong and shoot again.
 - The README's image, `docs/screenshot.png`, is the page of the project
