@@ -415,8 +415,9 @@ func TestAnEventInFullHasOneShape(t *testing.T) {
 	assert.Equal(t, []any{"2026-11-23", "2026-11-23T09:00", "Monday", "2026-11-23T09:15", "Monday", false},
 		[]any{whole["occurrence"], whole["starts"], whole["starts_day"], whole["ends"], whole["ends_day"], whole["differs"]},
 		"a series read whole is as it has it, from its first day")
-	assert.Equal(t, []any{"weekly", "2026-11-23T09:00", "2026-11-23T09:15", "2026-11-30", ""},
-		[]any{whole["repeats"], whole["series_starts"], whole["series_ends"], whole["next"], whole["last"]})
+	assert.Equal(t, []any{"weekly", "2026-11-23T09:00", "2026-11-23T09:15", "2026-11-30", "", []any{}},
+		[]any{whole["repeats"], whole["series_starts"], whole["series_ends"], whole["next"], whole["last"], whole["overlaps"]},
+		"with no overlaps, though the dentist meets its day of 30 November")
 
 	keys := func(o object) []string {
 		return slices.Sorted(func(yield func(string) bool) {
@@ -631,6 +632,71 @@ func TestDeletingASeriesTakesItsDays(t *testing.T) {
 	assert.False(t, f.indexes(t, "qxj"))
 	assert.Equal(t, []string{}, f.found(t, "qxjqxj", ""))
 	f.gone(t, choir, "2026-11-25", web)
+}
+
+func TestOverlapsAreTheTimedOccurrencesThatShareTime(t *testing.T) {
+	t.Parallel()
+
+	f := newFixture(t)
+	ada, grace := f.signIn(t, "ada"), f.signIn(t, "grace")
+
+	dentist := f.add(t, `{"title":"Dentist","area":"garden","starts":"2026-11-26T09:30","ends":"2026-11-26T10:30"}`, ada)
+	standup := f.add(t, `{"title":"Standup","area":"orchard","starts":"2026-11-23T09:45","ends":"2026-11-23T10:00","repeats":"daily"}`, ada)
+	call := f.add(t, `{"title":"Call","starts":"2026-11-26T10:00","ends":"2026-11-26T11:00"}`, ada)
+	lunch := f.add(t, `{"title":"Lunch","area":"garden","starts":"2026-11-26T11:00","ends":"2026-11-26T12:00"}`, ada)
+	harvest := f.add(t, `{"title":"Harvest","area":"garden","starts":"2026-11-26"}`, ada)
+	f.add(t, `{"title":"Meeting","starts":"2026-11-26T09:00","ends":"2026-11-26T12:00"}`, grace)
+
+	meets := func(e object, date string) object {
+		return object{
+			"ref": e["ref"], "occurrence": date, "title": e["title"], "starts": date + e["starts"].(string)[10:],
+			"ends": date + e["ends"].(string)[10:],
+		}
+	}
+
+	byTitle := func(query string) map[string]any {
+		out := map[string]any{}
+		for _, o := range f.occurrences(t, query, f.phone) {
+			out[o["title"].(string)] = o["overlaps"]
+		}
+
+		return out
+	}
+
+	assert.Equal(t, map[string]any{
+		"Harvest": []any{},
+		"Dentist": []any{meets(standup, "2026-11-26"), meets(call, "2026-11-26")},
+		"Standup": []any{meets(dentist, "2026-11-26")},
+		"Call":    []any{meets(dentist, "2026-11-26")},
+		"Lunch":   []any{},
+	}, byTitle("from=2026-11-26&to=2026-11-26"), "one that ends as the next starts meets none, and one all day none")
+
+	assert.Equal(t, map[string]any{
+		"Harvest": []any{},
+		"Dentist": []any{meets(standup, "2026-11-26"), meets(call, "2026-11-26")},
+		"Lunch":   []any{},
+	}, byTitle("from=2026-11-26&to=2026-11-26&area=garden"), "another area's occurrences are met too")
+
+	assert.Equal(t, []any{meets(standup, "2026-11-26"), meets(call, "2026-11-26")}, f.read(t, dentist, f.phone)["overlaps"])
+	assert.Equal(t, []any{meets(dentist, "2026-11-26")}, f.readDay(t, standup, "2026-11-26")["overlaps"])
+	assert.Equal(t, []any{}, f.readDay(t, standup, "2026-11-25")["overlaps"])
+	assert.Equal(t, []any{}, f.read(t, standup, f.phone)["overlaps"], "an overlap is of one day")
+	assert.Equal(t, []any{}, f.read(t, harvest, f.phone)["overlaps"])
+	assert.Equal(t, []any{}, f.read(t, lunch, f.phone)["overlaps"])
+
+	moved := f.changeDay(t, standup, "2026-11-26", `{"starts":"2026-11-26T11:30","ends":"2026-11-26T11:45"}`, ada)
+	assert.Equal(t, []any{meets(lunch, "2026-11-26")}, moved["overlaps"], "a day moved meets what is where it now is")
+	assert.Equal(t, []any{meets(call, "2026-11-26")}, f.read(t, dentist, f.phone)["overlaps"])
+
+	night := f.add(t, `{"title":"Night","starts":"2026-11-27T23:00","ends":"2026-11-28T01:00"}`, ada)
+	late := f.add(t, `{"title":"Late","starts":"2026-11-27T22:00","ends":"2026-11-27T23:30"}`, ada)
+	assert.Equal(t, []any{meets(late, "2026-11-27")}, f.of(t, night, "from=2026-11-28&to=2026-11-28")[0]["overlaps"],
+		"what an occurrence meets before the span is met too")
+
+	code, got := f.do(t, http.MethodGet, "/api/calendar?from=2026-11-26&to=2026-11-26", "", f.grace)
+	require.Equal(t, http.StatusOK, code, got)
+	require.Len(t, objects(got["occurrences"]), 1)
+	assert.Equal(t, []any{}, objects(got["occurrences"])[0]["overlaps"], "another user's occurrences are never met")
 }
 
 func TestNoTokenChangesADayAndNoUserReachesAnothers(t *testing.T) {

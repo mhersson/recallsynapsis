@@ -188,14 +188,14 @@ func (f fields) on(date string, x exception) fields {
 
 // shown gives the occurrence of the series f, of the event id in the area
 // whose slug is area, on its date date as x changes it, as a list and an
-// event in full give it.
+// event in full give it, with no overlaps yet.
 func (f fields) shown(id int64, date string, x exception, area string) row {
 	o := f.on(date, x)
 
 	return row{
 		ID: id, Ref: module.NewRef(name, id), Title: o.title, Area: area, Where: o.where, AllDay: len(o.starts) == len(time.DateOnly),
 		Starts: o.starts, StartsDay: weekday(o.starts), Ends: o.ends, EndsDay: weekday(o.ends), Occurrence: date, Repeats: f.repeats,
-		Differs: x != (exception{}), area: f.area,
+		Differs: x != (exception{}), Overlaps: []overlap{}, area: f.area,
 	}
 }
 
@@ -203,6 +203,29 @@ func (f fields) shown(id int64, date string, x exception, area string) row {
 // from from to to: one that ends at 00:00 has none on the day it ends.
 func touches(starts, ends, from, to string) bool {
 	return starts <= to+"T23:59" && (ends == from || ends > from+"T00:00")
+}
+
+// overlaps gives the occurrences of pool, sorted by their start, whose time
+// meets r's: both have a time, and each starts before the other ends.
+func overlaps(r row, pool []row) []overlap {
+	out := []overlap{}
+	if r.AllDay {
+		return out
+	}
+
+	for _, p := range pool {
+		if p.Starts >= r.Ends {
+			break
+		}
+
+		if p.AllDay || p.Ends <= r.Starts || p.ID == r.ID && p.Occurrence == r.Occurrence {
+			continue
+		}
+
+		out = append(out, overlap{Ref: p.Ref, Occurrence: p.Occurrence, Title: p.Title, Starts: p.Starts, Ends: p.Ends})
+	}
+
+	return out
 }
 
 // spread gives each occurrence of the user's events, in every area, with

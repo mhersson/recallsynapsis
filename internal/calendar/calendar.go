@@ -3,11 +3,12 @@
 // are dates, of an event that lasts all day, or wall-clock times read in the
 // configured time zone. An event may repeat every day, week, month or year,
 // and one day of it may be cancelled or changed on its own. It lists the
-// occurrences that fall on a span of days and tells which day it is. An event
-// keeps no history: the last change wins. A note or a task may link to an
-// event, which lists what links to it and keeps no links of its own. It
-// searches the events through an index of their title, description and
-// where. It owns the tables events, event_exceptions and events_fts.
+// occurrences that fall on a span of days, each with the timed occurrences it
+// overlaps, and tells which day it is. An event keeps no history: the last
+// change wins. A note or a task may link to an event, which lists what links
+// to it and keeps no links of its own. It searches the events through an
+// index of their title, description and where. It owns the tables events,
+// event_exceptions and events_fts.
 package calendar
 
 import (
@@ -139,8 +140,18 @@ type row struct {
 	Occurrence string     `json:"occurrence"` // the date it has in its series, which a day moved keeps
 	Repeats    string     `json:"repeats"`    // how its event repeats, "" when it does not
 	Differs    bool       `json:"differs"`    // whether this day was changed on its own
+	Overlaps   []overlap  `json:"overlaps"`
 
 	area int64
+}
+
+// overlap is another occurrence whose time meets an occurrence's own.
+type overlap struct {
+	Ref        module.Ref `json:"ref"`
+	Occurrence string     `json:"occurrence"`
+	Title      string     `json:"title"`
+	Starts     string     `json:"starts"`
+	Ends       string     `json:"ends"`
 }
 
 // event is an event in full, one day of it or its series read whole, from
@@ -399,8 +410,8 @@ func (s span) check() error {
 }
 
 // list gives each occurrence of the caller's events with a day in s's span,
-// the soonest first, which day it is and whether the caller has any event at
-// all.
+// the soonest first, each with the caller's occurrences in any area that it
+// overlaps, which day it is and whether the caller has any event at all.
 func (cal calendar) list(ctx context.Context, s span) (page, error) {
 	c, _ := module.CallerFrom(ctx)
 
@@ -439,12 +450,32 @@ func (cal calendar) list(ctx context.Context, s span) (page, error) {
 		return page{}, err
 	}
 
+	// An occurrence that runs past the span may overlap one outside it.
+	lo, hi := s.from, s.to
 	out.Occurrences = []row{}
 
 	for _, r := range all {
-		if area == 0 || r.area == area {
-			out.Occurrences = append(out.Occurrences, r)
+		if area != 0 && r.area != area {
+			continue
 		}
+
+		out.Occurrences = append(out.Occurrences, r)
+
+		if !r.AllDay {
+			lo, hi = min(lo, dateOf(r.Starts)), max(hi, dateOf(r.Ends))
+		}
+	}
+
+	pool := all
+
+	if lo < s.from || hi > s.to {
+		if pool, err = cal.spread(ctx, slugs, c.UserID, lo, hi); err != nil {
+			return page{}, err
+		}
+	}
+
+	for i := range out.Occurrences {
+		out.Occurrences[i].Overlaps = overlaps(out.Occurrences[i], pool)
 	}
 
 	return out, nil
@@ -464,8 +495,9 @@ func (cal calendar) get(ctx context.Context, id int64, date string) (event, erro
 }
 
 // read gives the user's event with the id in full: its day date, or, when
-// date is "", the event as its series has it, from its first day. The items
-// that link to it are each as the core resolves them for the caller.
+// date is "", the event as its series has it, from its first day, with no
+// overlaps for a series, since an overlap is of one day. The items that link
+// to it are each as the core resolves them for the caller.
 func (cal calendar) read(ctx context.Context, slugs map[int64]string, userID, id int64, date string) (event, error) {
 	f, xs, err := load(ctx, cal.Store, userID, id)
 	if err != nil {
@@ -479,7 +511,8 @@ func (cal calendar) read(ctx context.Context, slugs map[int64]string, userID, id
 
 	var x exception
 
-	if date == "" {
+	whole := date == ""
+	if whole {
 		date = dateOf(f.starts)
 	} else {
 		if err := f.named(id, date, xs); err != nil {
@@ -501,6 +534,15 @@ func (cal calendar) read(ctx context.Context, slugs map[int64]string, userID, id
 				}
 			}
 		}
+	}
+
+	if !out.AllDay && (!whole || f.repeats == "") {
+		pool, err := cal.spread(ctx, slugs, userID, dateOf(out.Starts), dateOf(out.Ends))
+		if err != nil {
+			return event{}, err
+		}
+
+		out.Overlaps = overlaps(out.row, pool)
 	}
 
 	var created, changed int64

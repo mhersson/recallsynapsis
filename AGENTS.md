@@ -241,29 +241,35 @@ Every package states its one responsibility in its package comment, and
   with a day in a span of at most 366 days, both ends counted, the soonest
   first: the date it has in its series, its `starts` and `ends`, where a
   changed day now is, with the weekday of each, how its event repeats, whether
-  the day differs from its series, and no description. An occurrence that
-  began before the span and still lasts is in it, a cancelled day is not, and
-  one that ends at 00:00 is not on the day it ends. Beside them a list gives
-  `now`, the date, its weekday, the time, the time zone and the ISO week, since
-  a week starts on Monday, and `has_events`, whether the user has any event at
-  all; with no span it gives those alone. An event in full has one shape,
-  whatever is asked: one day of it, or, with no `occurrence`, the event as its
-  series has it from its first day; its rule; for an event that repeats, the
-  series' own `starts` and `ends`, `next`, its first day not before today, and
-  `last`, its last day, `""` while it repeats without end, a cancelled day
-  being no day of it; and the items that link to it. Over REST only the
-  session cookie makes, changes or deletes an event, or changes or cancels one
-  day of it, an event is deleted for good with its days, and every route that
-  reads asks for `read`. An event keeps no links of its own: a link to one
-  shows its title and the kind `event`, with no state, a link to a deleted one
-  leads nowhere, and an event in full gives the items that link to it, each as
-  the core resolves it. It searches the events for every word of a query, in
-  the title, the description and where of the series, not of a day changed on
-  its own, and in any case, as notes does, through an FTS5 index with the
-  trigram tokenizer, which every write keeps level, which keeps no copy of the
-  text, and which deleting an event rewrites; a hit's title is the event's and
-  its snippet is from its description. It owns the tables `events`,
-  `event_exceptions` and `events_fts`.
+  the day differs from its series, what it overlaps, and no description. An
+  occurrence that began before the span and still lasts is in it, a cancelled
+  day is not, and one that ends at 00:00 is not on the day it ends. Beside them
+  a list gives `now`, the date, its weekday, the time, the time zone and the
+  ISO week, since a week starts on Monday, and `has_events`, whether the user
+  has any event at all; with no span it gives those alone. Two occurrences
+  overlap when both have a time and each starts before the other ends, by
+  their wall-clock times, so one that ends as the next starts does not and one
+  that lasts all day overlaps none; an occurrence of a list and an event in
+  full give the user's other occurrences they overlap, in any area, whatever
+  area the list asks for, each with its ref, its `occurrence`, its title and
+  its `starts` and `ends`. An event in full has one shape, whatever is asked:
+  one day of it, or, with no `occurrence`, the event as its series has it from
+  its first day, which overlaps nothing when it repeats; its rule; for an event
+  that repeats, the series' own `starts` and `ends`, `next`, its first day not
+  before today, and `last`, its last day, `""` while it repeats without end, a
+  cancelled day being no day of it; and the items that link to it. Over REST
+  only the session cookie makes, changes or deletes an event, or changes or
+  cancels one day of it, an event is deleted for good with its days, and every
+  route that reads asks for `read`. An event keeps no links of its own: a link
+  to one shows its title and the kind `event`, with no state, a link to a
+  deleted one leads nowhere, and an event in full gives the items that link to
+  it, each as the core resolves it. It searches the events for every word of a
+  query, in the title, the description and where of the series, not of a day
+  changed on its own, and in any case, as notes does, through an FTS5 index
+  with the trigram tokenizer, which every write keeps level, which keeps no
+  copy of the text, and which deleting an event rewrites; a hit's title is the
+  event's and its snippet is from its description. It owns the tables
+  `events`, `event_exceptions` and `events_fts`.
 - `internal/config`: reads the configuration file strictly: an unknown key, a
   wrong type or an unusable value is refused with the key named. It keeps
   each `[modules.NAME]` table as read, and decodes one as strictly for its
