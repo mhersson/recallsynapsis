@@ -102,9 +102,9 @@ After a change to `web/`, look at the screen before you finish.
   beside a list, to their end.
   `login=wrong` refuses a sign-in and `login=wait` makes it wait; `lapsed=1`
   ends the access to the page; `empty=1` starts with the personal area
-  alone, no token, no note and no task; `brief=none` starts every area with
-  no brief; `many=1` adds older notes and done tasks, so a list holds more
-  than it shows; `today=none` leaves out the tasks Today would show;
+  alone, no token, no note, no task and no event; `brief=none` starts every
+  area with no brief; `many=1` adds older notes and done tasks, so a list
+  holds more than it shows; `today=none` leaves out the tasks Today would show;
   `save=moved` refuses the first save of each note's text, of each brief
   and of each decision, as if a client had saved it meanwhile;
   `upload=wait` holds every upload, so it stays under way;
@@ -114,13 +114,21 @@ After a change to `web/`, look at the screen before you finish.
   nine that stand, one of them mended in the web app since and at its
   second revision, and two replaced, which Search finds and a note and a
   done task link to, and no other area has any, and a decision's texts are
-  refused as the server refuses them; `backup=old` makes the
-  last backup three days old and `backup=none` leaves none; with `push`
-  among `modules=`, `push=off`, `on`, `failed`, `home`, `refused` or
-  `none` makes this browser one whose notifications
-  are off, on, or on with the last one failed, an iPhone's Safari tab, one
-  that refuses notifications, or one with no Web Push, with two other
-  browsers on but for `off`; with `tasks` and `push` among `modules=`,
+  refused as the server refuses them; with `calendar` among them, Calendar
+  shows fixed events around that day, listed as the server lists them, by
+  span and by area, and with no span: two that overlap on Tuesday 24
+  November; an all-day one in `hytta` from Friday 4 to Monday 7 December,
+  across a week's end; one every Thursday at 18:00, whose 26 November is
+  moved to the Wednesday before and whose 10 December is cancelled; one all
+  day every 12 December; one from 19:00 on 31 December to 01:00 on 1
+  January; and seven on 1 December, more than Month fits; with `tasks` on
+  too, the tasks' plans and deadlines are beside them, among them one done
+  on its planned day; `backup=old` makes the last backup three days old and
+  `backup=none` leaves none; with `push` among `modules=`, `push=off`, `on`,
+  `failed`, `home`, `refused` or `none` makes this browser one whose
+  notifications are off, on, or on with the last one failed, an iPhone's
+  Safari tab, one that refuses notifications, or one with no Web Push, with
+  two other browsers on but for `off`; with `tasks` and `push` among `modules=`,
   Settings shows the kinds of notification at their first values, and
   `notify=refused` refuses every change of them. What the page changes holds
   until it reloads, and a change of an area, a note, a task, a decision, a
@@ -516,12 +524,50 @@ Every package states its one responsibility in its package comment, and
   with a day in a span of days, each with its title, where a click on it
   leads, the class of its mark, its first and last day, a time on its first
   day or none, whether it is a deadline, whether it is done, and its area's
-  slug. The push module gives no page, only the part
+  slug, which the calendar asks of every module switched on but itself. The
+  second line of a row of More is fixed, or made of the modules switched on.
+  The push module gives no page, only the part
   Notifications, and turns this browser's notifications off as a person
   signs out. The tasks module gives its four kinds of notification, each a
   switch applied as it is flipped, three with an hour that waits for Save,
   and as its dated items the plan and the deadline of each task of the span,
   open and done, each an item of its own that leads to the task.
+  The calendar module gives Calendar, after Tasks in the side bar, with its
+  own icon and no number, and the first row of More, which names the tasks'
+  plans and deadlines only while the tasks module is on, and no tab. Its page,
+  at `/calendar`, has the area select, with "All areas" first, at its head,
+  the server's today and its ISO week under it, and a bar of Back, Forward
+  and Today, the month shown and, at the right, the switch Tasks, which hides
+  and shows the other modules' dated items, is kept for the browser with
+  `web/src/components/stored.ts`, and is not there while no other module
+  gives any. On a phone "More /" leads back above the head and the switch
+  stands over the rest of the bar. The day shown and the area live in the
+  address as `?day=` and `?area=`. As it opens the page asks the list with no
+  span for the server's today, which a day not given shows, then for the
+  weeks of the month shown, from its first Monday to its last Sunday, with
+  the area, and the dated items of that span, kept to the area too, and reads
+  them again when the stream tells of a change of an event, an area or an
+  item it shows of another module. A day lists what covers whole days first,
+  the earlier and the longer first, then what has a time, by time, then the
+  items with none, then the deadlines, an event before an item that ties.
+  Month on desktop is a row a week, Monday first, with the ISO week's number
+  at its left and five lanes a day, four in a month of six weeks, so it
+  stands about as high; a day that needs more shows all but the last and
+  counts the rest there. Today is tinted, with its number in the accent. An
+  event that lasts
+  all day is a bar filled with `--bg-blue`, with a 3 px blue edge where it
+  starts, across its days, flat where a week's end cuts it and going on in
+  the next row; one with a time is a line with the blue edge, its start time
+  and its title, on the day it starts alone. An item is its mark, its time,
+  "due" for a deadline and its title, an outlined bar across a plan of
+  several days, struck once done, and a link to where it is changed. An
+  event is not a link. Month on a phone is a small grid with a quiet dot
+  under each day that holds something, today's number in the accent and the
+  day picked tinted, a tap picking a day, and under it the list of the day
+  picked, today's as it opens, each row with its mark, its title, its
+  project unless it is personal or the one chosen, and when it is; an event
+  with a time is in the list of the day it starts alone. The mark of an
+  event, `m-event`, is a small page with a heavy top, drawn in `--blue`.
   The knowledge module gives no navigation. Its tab of a project's page,
   Decisions, carries the number of the decisions that stand and lists them,
   the newest first, as a table of When, The decision, Why, Source and

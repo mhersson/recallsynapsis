@@ -1,0 +1,291 @@
+/* The mark of an event, a small page with a heavy top, drawn as a line. */
+.mk.m-event {
+  width: 9px;
+  height: 9px;
+  border-radius: 1.5px;
+  background: transparent;
+  border: 1.5px solid var(--blue);
+  border-top-width: 3px;
+}
+
+.cal-area {
+  background: var(--bg0);
+  color: var(--fg);
+  border: 1px solid var(--bg3);
+  border-radius: 6px;
+  padding: 4px 9px;
+  font-size: 12.5px;
+}
+
+/* Back, Forward and Today, the title of what is shown, and the switch at the right. */
+.cal-tools {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  margin-bottom: 12px;
+}
+
+.cal-nav {
+  display: flex;
+  gap: 6px;
+}
+
+.cal-nav .btn {
+  display: inline-flex;
+  align-items: center;
+  min-height: 28px;
+}
+
+.cal-title {
+  flex: 1;
+  margin: 0;
+  font-size: 16px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+
+.cal-switch {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  color: var(--grey2);
+  cursor: pointer;
+}
+
+/* Month on desktop: under the days' names, a grid a week of the week's number and seven days, the day's number on its
+   first row and its entries in lanes under it, placed by their style. */
+.cal-month {
+  border: 1px solid var(--bg2);
+  border-radius: 8px;
+  background: var(--bg0);
+  overflow: hidden;
+}
+
+.cal-names,
+.cal-week {
+  display: grid;
+  grid-template-columns: 30px repeat(7, minmax(0, 1fr));
+}
+
+.cal-names {
+  border-bottom: 1px solid var(--bg2);
+  font-size: 12px;
+  color: var(--grey1);
+}
+
+.cal-names > span {
+  padding: 5px 8px;
+}
+
+.cal-week {
+  grid-template-rows: 24px repeat(5, 21px) 5px;
+}
+
+.cal-month.six .cal-week {
+  grid-template-rows: 24px repeat(4, 21px) 5px;
+}
+
+.cal-week + .cal-week {
+  border-top: 1px solid var(--bg2);
+}
+
+.cal-wk {
+  grid-column: 1;
+  grid-row: 1 / -1;
+  padding: 4px 0 0;
+  text-align: center;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: var(--grey0);
+}
+
+.cal-day {
+  grid-row: 1 / -1;
+  border-left: 1px solid var(--bg2);
+  padding: 3px 8px 0;
+}
+
+.cal-num {
+  font-size: 12px;
+  color: var(--grey2);
+}
+
+.cal-day.out .cal-num {
+  color: var(--grey0);
+  opacity: 0.6;
+}
+
+.cal-day.today {
+  background: color-mix(in oklab, var(--aqua) 9%, var(--bg0));
+}
+
+.cal-day.today .cal-num {
+  color: var(--aqua);
+  font-weight: 600;
+}
+
+/* An entry: one line in its lane, with the small gap of a lane under it. */
+.cal-item {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  height: 19px;
+  margin: 0 4px;
+  padding: 0 6px;
+  min-width: 0;
+  overflow: hidden;
+  border-radius: 4px;
+  color: var(--fg);
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+a.cal-item:hover {
+  background: var(--bg1);
+  text-decoration: none;
+}
+
+.cal-item .mk {
+  margin-top: 0;
+}
+
+.cal-t {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.cal-time {
+  flex: none;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: var(--grey1);
+  letter-spacing: 0;
+}
+
+/* An event with a time: its line with the blue edge. */
+.cal-ev {
+  border-left: 3px solid var(--blue);
+  border-radius: 2px;
+  padding-left: 5px;
+}
+
+/* An event that lasts all day, a filled bar across its days, and a plan of several days, an outlined one. */
+.cal-bar {
+  background: var(--bg-blue);
+  border-left: 3px solid var(--blue);
+  box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--blue) 22%, transparent);
+}
+
+.cal-plan {
+  border: 1px solid var(--bg4);
+}
+
+/* Where the week's end or a full day cuts a bar, it is flat and open. */
+.cal-item.cut-l {
+  margin-left: 0;
+  border-left-width: 0;
+  border-top-left-radius: 0;
+  border-bottom-left-radius: 0;
+}
+
+.cal-item.cut-r {
+  margin-right: 0;
+  border-right-width: 0;
+  border-top-right-radius: 0;
+  border-bottom-right-radius: 0;
+}
+
+.cal-item.done .cal-t {
+  text-decoration: line-through;
+  color: var(--grey1);
+}
+
+.cal-more {
+  align-self: center;
+  padding: 0 10px;
+  font-size: 11.5px;
+  color: var(--grey1);
+  white-space: nowrap;
+}
+
+/* Month on a phone: a small grid, the week's number at the left, and the list of the day picked under it. */
+.cal-mini {
+  display: grid;
+  grid-template-columns: 26px repeat(7, minmax(0, 1fr));
+  row-gap: 2px;
+  text-align: center;
+}
+
+.cal-name {
+  font-size: 11.5px;
+  color: var(--grey1);
+  padding-bottom: 4px;
+}
+
+.cal-mini .cal-wk {
+  grid-column: auto;
+  grid-row: auto;
+  align-self: center;
+  padding: 0;
+}
+
+.cal-mini button {
+  position: relative;
+  height: 40px;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  color: var(--fg);
+  font-size: 14px;
+  padding: 0;
+}
+
+.cal-mini button.out {
+  color: var(--grey0);
+}
+
+.cal-mini button.today {
+  color: var(--aqua);
+  font-weight: 600;
+}
+
+.cal-mini button[aria-pressed='true'] {
+  background: color-mix(in oklab, var(--aqua) 18%, var(--bg0));
+}
+
+.cal-dot {
+  position: absolute;
+  left: 50%;
+  bottom: 6px;
+  width: 4px;
+  height: 4px;
+  margin-left: -2px;
+  border-radius: 50%;
+  background: var(--grey0);
+}
+
+.cal-what {
+  flex: 1;
+  min-width: 0;
+}
+
+.cal-row.done .t1 {
+  text-decoration: line-through;
+  color: var(--grey1);
+  font-weight: 400;
+}
+
+@media (max-width: 720px) {
+  .cal-tools {
+    flex-wrap: wrap;
+    gap: 8px 12px;
+  }
+
+  .cal-switch {
+    order: -1;
+    width: 100%;
+    justify-content: flex-end;
+  }
+}

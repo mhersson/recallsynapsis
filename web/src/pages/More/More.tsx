@@ -24,7 +24,7 @@ export default function More() {
             {r.icon}
             <span>
               <span className="t1">{r.label}</span>
-              <span className="mrow-note">{r.note}</span>
+              <span className="mrow-note">{typeof r.note === 'string' ? r.note : r.note(modules)}</span>
             </span>
           </Link>
         ))}

@@ -1,9 +1,10 @@
 import type { Area, Hit, Linked, Session, Token } from '../api/types.ts'
 import type { Wording } from '../pages/Projects/Brief.tsx'
+import type { Now as CalendarNow, Occurrence, Page as CalendarPage } from '../modules/calendar/api.ts'
 import { fieldsOf, type Decision, type Full, type Wording as Worded } from '../modules/knowledge/api.ts'
 import { stateOf, type Kind, type List, type Note, type Row, type Version } from '../modules/notes/api.ts'
 import type { Entry, Kinds, Now, List as TaskList, Row as TaskRow, Task } from '../modules/tasks/api.ts'
-import { add } from '../components/dates.ts'
+import { add, at } from '../components/dates.ts'
 import { order, sortInto } from '../modules/tasks/views.ts'
 
 // What the API serves, in its shapes; the harness answers from it. Times are counted back from when the page loads.
@@ -576,7 +577,7 @@ export const DONE: Task[] = (
     [{ title: 'Kjøpe frostvæske', list: 'soon', notes: 'Den blå, til minus 25.' }, '2026-11-23', '09:10'],
     [{ title: 'Bestille brøyting til hytta', area: 'hytta' }, '2026-11-22', '19:30'],
     [{ title: 'Rense sluket på badet' }, '2026-11-22', '11:05'],
-    [{ title: 'Skifte lyspærer i gangen' }, '2026-11-21', '15:40'],
+    [{ title: 'Skifte lyspærer i gangen', planned_from: '2026-11-21' }, '2026-11-21', '15:40'],
     [{ title: 'Bære inn utemøblene' }, '2026-11-21', '12:20'],
     [{ title: 'Kjøpe hyllekonsoller', list: 'soon' }, '2026-11-20', '17:05'],
     [{ title: 'Smøre garasjeporten' }, '2026-11-19', '18:40'],
@@ -788,3 +789,101 @@ export function searchDecisions(decisions: Decision[], q: string, area: string |
     .filter((d) => has(d) && (!area || d.area === area))
     .map((d) => ({ ref: d.ref, kind: 'decision', title: d.decision, snippet: d.why, area: d.area, state: d.state, changed_at: d.changed_at }))
 }
+
+// The calendar's today in the harness, as GET /api/calendar gives it: the day of NOW, in its ISO week.
+export const CALENDAR_NOW: CalendarNow = { date: '2026-11-23', weekday: 'Monday', time: '10:00', timezone: 'Europe/Oslo', week: 48 }
+
+// An event as the server keeps it: its series, the days changed on their own, by the date each has in it, with the times
+// each now has, and the days cancelled.
+export type Series = {
+  id: number
+  title: string
+  area: string
+  starts: string
+  ends: string
+  repeats?: 'daily' | 'weekly' | 'monthly' | 'yearly'
+  moved?: Record<string, [string, string]>
+  cancelled?: string[]
+}
+
+// How each rule steps from one day of a series to the next, in months and days.
+const STEPS = { daily: [0, 1], weekly: [0, 7], monthly: [1, 0], yearly: [12, 0] }
+
+// The dates of the series e up to to, leaving out a date that does not exist, as the server does.
+function seriesDays(e: Series, to: string): string[] {
+  const first = e.starts.slice(0, 10)
+  if (!e.repeats) return [first]
+  const [months, days] = STEPS[e.repeats]
+  const d = at(first)
+  const out = []
+  for (let k = 0; ; k++) {
+    const x = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + k * months, d.getUTCDate() + k * days))
+    const date = x.toISOString().slice(0, 10)
+    if (date > to) return out
+    if (days || x.getUTCDate() === d.getUTCDate()) out.push(date)
+  }
+}
+
+// The occurrences of events with time on a day from from to to, as the server lists them, with no overlaps yet: one that
+// ends at 00:00 has none on the day it ends.
+function spread(events: Series[], from: string, to: string): Occurrence[] {
+  const out: Occurrence[] = []
+  for (const e of events) {
+    const length = (at(e.ends.slice(0, 10)).getTime() - at(e.starts.slice(0, 10)).getTime()) / 864e5
+    const on = (date: string, [starts, ends] = [date + e.starts.slice(10), add(date, length) + e.ends.slice(10)]): Occurrence => ({
+      id: e.id,
+      ref: `calendar:${e.id}`,
+      title: e.title,
+      area: e.area,
+      where: '',
+      all_day: e.starts.length === 10,
+      starts,
+      starts_day: weekday(starts.slice(0, 10)),
+      ends,
+      ends_day: weekday(ends.slice(0, 10)),
+      occurrence: date,
+      repeats: e.repeats ?? '',
+      differs: false,
+      overlaps: [],
+    })
+    out.push(...seriesDays(e, to).filter((d) => !e.cancelled?.includes(d) && !e.moved?.[d]).map((d) => on(d)))
+    out.push(...Object.entries(e.moved ?? {}).map(([d, times]) => ({ ...on(d, times), differs: true })))
+  }
+  return out
+    .filter((o) => o.starts <= to + 'T23:59' && (o.ends === from || o.ends > from + 'T00:00'))
+    .sort((a, b) => a.starts.localeCompare(b.starts) || a.ends.localeCompare(b.ends) || a.id - b.id || a.occurrence.localeCompare(b.occurrence))
+}
+
+// GET /api/calendar from events, as the server answers it: with a span, each occurrence with time on a day of it, of the
+// area asked, the soonest first, each with the timed occurrences of any area it overlaps; with no span none; and now and
+// whether there is any event.
+export function listEvents(events: Series[], q: URLSearchParams, now: CalendarNow): CalendarPage {
+  const [from, to] = [q.get('from'), q.get('to')]
+  const page = { now, has_events: events.length > 0 }
+  if (!from || !to) return page
+  const pool = spread(events, add(from, -1), add(to, 1))
+  const overlaps = (o: Occurrence) =>
+    o.all_day ? [] : pool.filter((p) => !p.all_day && p.starts < o.ends && p.ends > o.starts && (p.id !== o.id || p.occurrence !== o.occurrence)).map(({ ref, occurrence, title, starts, ends }) => ({ ref, occurrence, title, starts, ends }))
+  return { ...page, occurrences: spread(events, from, to).filter((o) => !q.get('area') || o.area === q.get('area')).map((o) => ({ ...o, overlaps: overlaps(o) })) }
+}
+
+// The events of the harness around NOW, as the calendar screens are drawn: two that overlap; a long weekend in hytta,
+// across the end of a week; a weekly session with one day moved and one cancelled; a birthday every year; a party past
+// midnight; and a day fuller than Month shows.
+export const EVENTS: Series[] = (
+  [
+    { title: 'Tannlege', starts: '2026-11-24T14:30', ends: '2026-11-24T15:15' },
+    { title: 'Møte i banken', starts: '2026-11-24T15:00', ends: '2026-11-24T16:00' },
+    { title: 'Langhelg på hytta', area: 'hytta', starts: '2026-12-04', ends: '2026-12-07' },
+    { title: 'Trening', starts: '2026-09-03T18:00', ends: '2026-09-03T19:30', repeats: 'weekly', moved: { '2026-11-26': ['2026-11-25T18:00', '2026-11-25T19:30'] }, cancelled: ['2026-12-10'] },
+    { title: 'Mammas bursdag', starts: '2020-12-12', ends: '2020-12-12', repeats: 'yearly' },
+    { title: 'Nyttårsaften hos Ola', starts: '2026-12-31T19:00', ends: '2027-01-01T01:00' },
+    { title: 'Standup', area: 'cavu', starts: '2026-12-01T08:30', ends: '2026-12-01T08:45' },
+    { title: 'Review the calendar', area: 'recallsynapsis', starts: '2026-12-01T09:30', ends: '2026-12-01T10:30' },
+    { title: 'Rotate the portal keys', area: 'portal', starts: '2026-12-01T11:00', ends: '2026-12-01T11:30' },
+    { title: 'Lunsj med Kari', starts: '2026-12-01T12:00', ends: '2026-12-01T13:00' },
+    { title: 'Pair on aim', area: 'aim', starts: '2026-12-01T13:30', ends: '2026-12-01T14:30' },
+    { title: 'Demo for Ola', area: 'recallsynapsis', starts: '2026-12-01T15:00', ends: '2026-12-01T15:30' },
+    { title: 'Elektrikeren kommer', starts: '2026-12-01T16:00', ends: '2026-12-01T17:00' },
+  ] as (Omit<Series, 'id' | 'area'> & { area?: string })[]
+).map((e, i) => ({ id: i + 1, area: 'personal', ...e }))

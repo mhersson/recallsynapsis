@@ -89,9 +89,17 @@ session renames a project or archives one.
   makes, changes and deletes one for good, or changes or cancels one day of it,
   which only a signed-in session does. Search finds an event by a word of its
   title, its description or where, and the web app lists the events' hits
-  after the others'. A note or a task links to an event, which shows its title,
-  and an event read whole lists what links to it. The web app has no page of it
-  yet.
+  after the tasks'. A note or a task links to an event, which shows its title,
+  and an event read whole lists what links to it. In the web app Calendar,
+  after Tasks in the navigation and the first row of More on a phone, shows
+  a month of the events, in every area or one, by the server's today, with
+  the tasks' plans and deadlines beside them, open and done, which a switch
+  hides for the browser. On desktop each week is a row, Monday first, with
+  its ISO number: an event of whole days is a bar across them, one with a
+  time a line on the day it starts, and a day that holds more than fits says
+  how many more. On a phone a small grid marks each day that holds something,
+  and lists the day tapped, or today as it opens. A task there leads to its
+  page in Tasks; an event is shown and not yet opened.
 - Knowledge keeps the decisions that shape each project: what was decided, in
   one line, why, its source, the day it was decided and the decision it
   replaces, with every wording of it. A decision stands until another

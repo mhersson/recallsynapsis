@@ -12,17 +12,17 @@ import type { Area, Token } from '../api/types.ts'
 import type { Wording } from '../pages/Projects/Brief.tsx'
 import { fieldsOf, type Decision, type Fields, type Line } from '../modules/knowledge/api.ts'
 import type { Note, Version } from '../modules/notes/api.ts'
-import { AREAS, DECIDED_TODAY, DECISIONS, DONE, HEALTH, KINDS, NOTES, NOW, OLDER, OLDER_DONE, SECRET, SESSION, TASKS, TOKENS, TRASHED, answerTasks, decisionOf, decisionWording, decisionWordings, full, history, listNotes, listed, note, onToday, refs, searchDecisions, searchNotes, searchTasks, tagsOf, version, wordings } from './fixtures.ts'
+import { AREAS, CALENDAR_NOW, DECIDED_TODAY, DECISIONS, DONE, EVENTS, HEALTH, KINDS, NOTES, NOW, OLDER, OLDER_DONE, SECRET, SESSION, TASKS, TOKENS, TRASHED, answerTasks, decisionOf, decisionWording, decisionWordings, full, history, listEvents, listNotes, listed, note, onToday, refs, searchDecisions, searchNotes, searchTasks, tagsOf, version, wordings } from './fixtures.ts'
 
 const query = new URLSearchParams(window.location.search)
 
 const json = (body: unknown, status = 200, headers: Record<string, string> = {}) =>
   new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json', ...headers } })
 
-// What the page changes is kept until it reloads. empty=1 starts with the personal area alone, no token, no note and no
-// task, brief=none starts every area with no brief, many=1 adds older notes and done tasks, so a list holds more than it
-// shows, today=none leaves out the tasks Today would show, modules=a,b switches those modules on, and backup=old or
-// backup=none ages or drops the last backup.
+// What the page changes is kept until it reloads. empty=1 starts with the personal area alone, no token, no note, no task
+// and no event, brief=none starts every area with no brief, many=1 adds older notes and done tasks, so a list holds more
+// than it shows, today=none leaves out the tasks Today would show, modules=a,b switches those modules on, and
+// backup=old or backup=none ages or drops the last backup.
 const empty = query.get('empty') === '1'
 const areas = (empty ? AREAS.filter((a) => a.kind === 'personal') : AREAS).map((a) =>
   query.get('brief') === 'none' ? { ...a, brief: '', brief_revision: 0, brief_changed_at: null, brief_changed_by: '' } : a,
@@ -32,6 +32,7 @@ const many = query.get('many') === '1'
 const notes = empty ? [] : many ? [...NOTES, ...OLDER] : NOTES
 const today = query.get('today') === 'none' ? onToday(TASKS, NOW) : []
 const tasks = empty ? [] : [...TASKS.filter((t) => !today.includes(t.id)), ...DONE, ...(many ? OLDER_DONE : []), ...TRASHED]
+const events = empty ? [] : EVENTS
 const backups: Record<string, string | null> = { old: new Date(Date.now() - 3 * 24 * 60 * 60_000).toISOString(), none: null }
 const session = {
   ...SESSION,
@@ -150,6 +151,7 @@ function answer(method: string, url: URL, body: Record<string, unknown>, file?: 
   if (path.startsWith('/api/notes')) return answerNotes(method, url, body, file)
   if (path.startsWith('/api/push')) return answerPush(method, url)
   if (path.startsWith('/api/knowledge') && session.modules.includes('knowledge')) return answerKnowledge(method, url, body)
+  if (method === 'GET' && path === '/api/calendar' && session.modules.includes('calendar')) return json(listEvents(events, url.searchParams, CALENDAR_NOW))
   if (path === '/api/tasks/notify') return answerNotify(method, body)
   if (path.startsWith('/api/tasks')) {
     const [status, answered] = answerTasks(

@@ -1,5 +1,6 @@
 import type { ComponentType, ReactNode } from 'react'
 import type { Area, Linked } from '../api/types.ts'
+import { calendar } from './calendar/index.tsx'
 import { knowledge } from './knowledge/index.tsx'
 import { notes } from './notes/index.tsx'
 import { push } from './push/index.tsx'
@@ -64,8 +65,9 @@ export type Module = {
   nav: Entry[]
   // On a phone, before Projects and More.
   tabs: Entry[]
-  // Rows of More, with a second line each. Their pages keep the More tab current.
-  more: (Entry & { note: string })[]
+  // Rows of More, with a second line each, or what makes it of the modules switched on. Their pages keep the More tab
+  // current.
+  more: (Entry & { note: string | ((on: Module[]) => string) })[]
   routes: { path: string; element: ReactNode }[]
   // What it holds in an area, shown on that area's page beside the other modules' on desktop; first when it comes first
   // there, so on a phone it opens.
@@ -87,4 +89,4 @@ export type Module = {
 }
 
 // Every module, one line each, in the order the navigation shows them.
-export const modules: Module[] = [tasks, notes, knowledge, push]
+export const modules: Module[] = [tasks, calendar, notes, knowledge, push]
