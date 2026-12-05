@@ -5,7 +5,7 @@ import { day } from '../../components/dates.ts'
 import { back } from '../../components/useClose.ts'
 import { WEEKDAYS, isoWeek, on, when, type Entry } from './grid.ts'
 
-type Props = { weeks: string[][]; picked: string; today: string; all: Entry[]; areas: Area[]; area: string; onPick: (date: string) => void }
+type Lists = { today: string; all: Entry[]; areas: Area[]; area: string }
 
 // A row of a day's list: its mark, its title, and a quiet line of its project, unless it is personal or the one chosen,
 // and when it is. An item leads to where it is changed.
@@ -37,9 +37,30 @@ function Row({ e, areas, area }: { e: Entry; areas: Area[]; area: string }) {
   )
 }
 
+// A day's list under its heading, or that it holds nothing.
+function Listed({ date, today, all, areas, area }: Lists & { date: string }) {
+  const list = on(all, date)
+  return (
+    <>
+      <h2 className="ghd" data-day={date}>
+        {date === today ? `Today, ${day(date)}` : day(date)}
+      </h2>
+      {list.length ? (
+        <div className="list cal-list">
+          {list.map((e, i) => (
+            <Row key={i} e={e} areas={areas} area={area} />
+          ))}
+        </div>
+      ) : (
+        <div className="empty">Nothing on this day.</div>
+      )}
+    </>
+  )
+}
+
 // Month on a phone: a small grid with a quiet dot under each day that holds something, and the list of the day picked.
-export default function Phone({ weeks, picked, today, all, areas, area, onPick }: Props) {
-  const list = on(all, picked)
+export default function Phone({ weeks, picked, onPick, ...lists }: Lists & { weeks: string[][]; picked: string; onPick: (date: string) => void }) {
+  const { today, all } = lists
   return (
     <>
       <div className="cal-mini">
@@ -69,16 +90,13 @@ export default function Phone({ weeks, picked, today, all, areas, area, onPick }
           </Fragment>
         ))}
       </div>
-      <h2 className="ghd">{picked === today ? `Today, ${day(picked)}` : day(picked)}</h2>
-      {list.length ? (
-        <div className="list cal-list">
-          {list.map((e, i) => (
-            <Row key={i} e={e} areas={areas} area={area} />
-          ))}
-        </div>
-      ) : (
-        <div className="empty">Nothing on this day.</div>
-      )}
+      <Listed date={picked} {...lists} />
     </>
   )
+}
+
+// Week on a phone: each day that holds something under its heading, or that the week holds nothing.
+export function PhoneWeek({ days, ...lists }: Lists & { days: string[] }) {
+  const held = days.filter((d) => on(lists.all, d).length)
+  return held.length ? held.map((d) => <Listed key={d} date={d} {...lists} />) : <div className="empty">Nothing this week.</div>
 }

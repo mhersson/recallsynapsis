@@ -569,7 +569,7 @@ Every package states its one responsibility in its package comment, and
   and its title, on the day it starts alone. An item is its mark, its time,
   "due" for a deadline and its title, an outlined bar across a plan of
   several days, struck once done, and a link to where it is changed. An
-  event is not a link. Week is a time grid of seven days, each
+  event is not a link. Week on desktop is a time grid of seven days, each
   headed as "Mon 30", today's in the accent and its column tinted. Over the
   hours is a row of what has no time, events that last all day, items of one
   day with no time, plans of several days and deadlines, laid out as a week
@@ -594,8 +594,10 @@ Every package states its one responsibility in its package comment, and
   day, and under it the list of the day picked, today's as it opens, each
   row with its mark, its title, its project unless it is personal or the one
   chosen, and when it is; an event with a time is in the list of the day it
-  starts alone. The mark of an event, `m-event`, is a small page with a heavy
-  top, drawn in `--blue`.
+  starts alone. Week on a phone lists each of its days that holds something
+  as a day picked is listed, under its heading, what covers several days
+  under each of them, or says that the week holds nothing. The mark of an
+  event, `m-event`, is a small page with a heavy top, drawn in `--blue`.
   The knowledge module gives no navigation. Its tab of a project's page,
   Decisions, carries the number of the decisions that stand and lists them,
   the newest first, as a table of When, The decision, Why, Source and

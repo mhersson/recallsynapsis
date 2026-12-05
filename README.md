@@ -97,14 +97,15 @@ session renames a project or archives one.
   done, which a switch hides for the browser. On desktop Month makes each
   week a row, Monday first, with its ISO number: an event of whole days is a
   bar across them, one with a time a line on the day it starts, and a day
-  that holds more than fits says how many more and opens in Day. Week and
-  Day lay out the hours of each day, with what has no time above them: an
-  event with a time is a block of its length, side by side with what it
-  overlaps and cut at midnight when it runs past it, a task with a time a
-  line at its time, and the server's now a line across today. On a phone
-  Month is a small grid that marks each day that holds something, and lists
-  the day tapped, or today as it opens. A task leads to its page in Tasks; an
-  event is shown and not yet opened.
+  that holds more than fits says how many more and opens in Day. Week on
+  desktop, and Day, lay out the hours of each day, with what has no time
+  above them: an event with a time is a block of its length, side by side
+  with what it overlaps and cut at midnight when it runs past it, a task with
+  a time a line at its time, and the server's now a line across today. On a
+  phone Month is a small grid that marks each day that holds something, and
+  lists the day tapped, or today as it opens, and Week lists each day of the
+  week that holds something. A task leads to its page in Tasks; an event is
+  shown and not yet opened.
 - Knowledge keeps the decisions that shape each project: what was decided, in
   one line, why, its source, the day it was decided and the decision it
   replaces, with every wording of it. A decision stands until another

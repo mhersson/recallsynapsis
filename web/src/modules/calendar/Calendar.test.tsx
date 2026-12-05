@@ -440,11 +440,43 @@ test('now is a line across today alone, at the server’s time, while the browse
   expect(lines()).toEqual([['2026-12-02', '400px']])
 })
 
-test('on a phone Day is the grid of the hours of one day', async () => {
+test('on a phone the week is a list under a heading for each day that holds something, and Day is the grid', async () => {
   narrow(true)
-  calendarServer([ev(1, 'party', '2026-12-06T19:00', '2026-12-07T01:00')])
-  await open('/calendar?view=day&day=2026-12-07')
+  calendarServer(
+    [
+      ev(1, 'long weekend', '2026-12-04', '2026-12-06', { area: 'garden' }),
+      ev(2, 'dentist', '2026-12-05T14:30', '2026-12-05T15:15'),
+      ev(3, 'party', '2026-12-06T19:00', '2026-12-07T01:00'),
+    ],
+    [task(1, 5, { title: 'chores', planned_from: '2026-12-02', planned_time: '10:00' })],
+  )
+  const { where } = await open('/calendar?view=week')
+  const days = () => [...page().querySelectorAll<HTMLElement>('.ghd')].map((h) => h.dataset.day)
+  const listed = (date: string) =>
+    [...page().querySelectorAll(`.ghd[data-day="${date}"] + .cal-list .row`)].map((r) => [r.querySelector('.t1')!.textContent, [...r.querySelectorAll('.t2 > span')].map((s) => s.textContent)])
+  await waitFor(() => expect(days()).toEqual(['2026-12-02', '2026-12-04', '2026-12-05', '2026-12-06']))
+  expect(page().querySelector('.cal-hgrid')).toBeNull()
+  expect(listed('2026-12-02')).toEqual([['chores', ['10:00']]])
+  expect(listed('2026-12-05')).toEqual([
+    ['long weekend', ['garden', 'Fri-Sun 4-6 Dec']],
+    ['dentist', ['14:30-15:15']],
+  ])
+  expect(listed('2026-12-06').map(([title]) => title)).toEqual(['long weekend', 'party'])
+  const [, [party]] = listed('2026-12-06')[1]
+  expect(party).toContain('Sun 6 Dec 19:00')
+  expect(party).toContain('Mon 7 Dec 01:00')
+
+  // The next week holds the party's last hour alone, which is listed on the day it starts.
+  await userEvent.click(forward())
+  await waitFor(() => expect(where()).toBe('/calendar?view=week&day=2026-12-09'))
+  await waitFor(() => expect(page().querySelector('.empty')).not.toBeNull())
+  expect(days()).toEqual([])
+
+  await userEvent.click(daily())
+  await userEvent.click(back())
+  await userEvent.click(back())
+  await waitFor(() => expect(where()).toBe('/calendar?view=day&day=2026-12-07'))
   await waitFor(() => expect(blocks()).toEqual([['party', '2026-12-07', 0, 1]]))
   expect(page().querySelector('.cal-hgrid')).toHaveClass('one')
-  expect(page().querySelector('.cal-mini')).toBeNull()
+  expect(page().querySelector('.ghd')).toBeNull()
 })

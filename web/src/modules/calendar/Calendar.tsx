@@ -13,7 +13,7 @@ import { MONTHS, entry, isDate, isoWeek, month, range, week, weeks } from './gri
 import Hours from './Hours.tsx'
 import { BackIcon, ForwardIcon } from './icons.tsx'
 import Month from './Month.tsx'
-import Phone from './Phone.tsx'
+import Phone, { PhoneWeek } from './Phone.tsx'
 import './Calendar.css'
 
 // Kept while this browser hides the other modules' dated items.
@@ -53,7 +53,7 @@ export default function Calendar() {
   const step = (n: number) => go({ day: view === 'month' ? month(shown, n) : add(shown, view === 'week' ? 7 * n : n) })
   const all = span.got ? [...span.got.occurrences.map(entry), ...span.got.items] : []
   const lists = { today: now.date, all, areas, area }
-  const hours = view !== 'month'
+  const hours = view === 'day' || (view === 'week' && !narrow)
 
   return (
     <div className={'page cal' + (hours ? ' fill' : '')}>
@@ -114,6 +114,8 @@ export default function Calendar() {
       {alert}
       {hours ? (
         <Hours days={grid[0]} now={now} all={all} />
+      ) : view === 'week' ? (
+        <PhoneWeek days={grid[0]} {...lists} />
       ) : narrow ? (
         <Phone weeks={grid} picked={shown} onPick={(d) => go({ day: d })} {...lists} />
       ) : (
