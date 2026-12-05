@@ -1,0 +1,754 @@
+package calendar_test
+
+import (
+	"bufio"
+	"encoding/json"
+	"fmt"
+	"net/http"
+	"net/http/httptest"
+	"path/filepath"
+	"slices"
+	"strings"
+	"sync"
+	"sync/atomic"
+	"testing"
+	"time"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
+	"github.com/mhersson/recallsynapsis/internal/api"
+	"github.com/mhersson/recallsynapsis/internal/auth"
+	"github.com/mhersson/recallsynapsis/internal/calendar"
+	"github.com/mhersson/recallsynapsis/internal/config"
+	"github.com/mhersson/recallsynapsis/internal/core"
+	"github.com/mhersson/recallsynapsis/internal/module"
+	"github.com/mhersson/recallsynapsis/internal/notes"
+	"github.com/mhersson/recallsynapsis/internal/store"
+)
+
+type object = map[string]any
+
+const password = "correct horse battery"
+
+// passwordHash is password's hash, made once since each costs an argon2 run.
+var passwordHash = sync.OnceValue(func() string {
+	h, err := auth.HashPassword(password)
+	if err != nil {
+		panic(err)
+	}
+
+	return h
+})
+
+// start is the fixture's clock: late on Monday 23 November 2026 in UTC, when
+// Tuesday has begun in the fixture's zone.
+var start = time.Date(2026, 11, 23, 22, 30, 0, 0, time.UTC)
+
+// now is which day it is at start in the fixture's zone.
+var now = object{"date": "2026-11-24", "weekday": "Tuesday", "time": "00:30", "timezone": "Europe/Helsinki", "week": float64(48)}
+
+// fixture serves a database whose user ada has her personal area and the
+// projects Garden and Orchard, and whose user grace has her personal area and
+// a project Garden of her own, with notes switched on beside the calendar.
+// Over REST only a session changes an event, and each sign-in spends an
+// argon2 run, so a test signs in once.
+type fixture struct {
+	h      http.Handler
+	store  *store.Store
+	auth   *auth.Service
+	core   *core.Service
+	hub    *api.Hub
+	clock  atomic.Int64 // the Unix milliseconds of the last reading of the clock
+	zone   *time.Location
+	users  map[string]int64
+	laptop string // ada's write token
+	phone  string // ada's read token
+	grace  string // grace's read token
+	areas  map[string]int64
+	dir    string
+}
+
+func newFixture(t *testing.T) *fixture {
+	t.Helper()
+
+	f := newDatabase(t)
+	f.load(t, object{"enabled": true})
+
+	return f
+}
+
+// newDatabase is the fixture before it serves, with no migration of the calendar applied.
+func newDatabase(t *testing.T) *fixture {
+	t.Helper()
+
+	st, err := store.Open(t.Context(), filepath.Join(t.TempDir(), "recallsynapsis.db"), slices.Concat(auth.Migrations, core.Migrations))
+	require.NoError(t, err)
+
+	t.Cleanup(func() { _ = st.Close() })
+
+	zone, err := time.LoadLocation("Europe/Helsinki")
+	require.NoError(t, err)
+
+	f := &fixture{
+		store: st, core: core.New(st), hub: api.NewHub(t.Context().Done()), zone: zone, users: map[string]int64{},
+		areas: map[string]int64{}, dir: t.TempDir(),
+	}
+	f.auth = auth.New(st, time.Now)
+	f.clock.Store(start.UnixMilli())
+
+	for _, name := range []string{"ada", "grace"} {
+		var id int64
+		require.NoError(t, st.QueryRowContext(t.Context(), `INSERT INTO users (name, created_at) VALUES (?, 0) RETURNING id`, name).Scan(&id))
+		require.NoError(t, f.core.EnsurePersonal(t.Context(), id))
+		require.NoError(t, f.auth.SetPasswordHash(t.Context(), id, passwordHash()))
+
+		f.users[name] = id
+	}
+
+	token := func(user, name, access string) string {
+		_, text, err := f.auth.CreateToken(t.Context(), f.users[user], name, access)
+		require.NoError(t, err)
+
+		return "Bearer " + text
+	}
+
+	f.laptop, f.phone, f.grace = token("ada", "laptop", "write"), token("ada", "phone", "read"), token("grace", "tablet", "read")
+
+	project := func(user, name string) module.Area {
+		a, err := f.core.CreateProject(t.Context(), module.Caller{UserID: f.users[user]}, name, "")
+		require.NoError(t, err)
+
+		return a
+	}
+
+	f.areas["garden"], f.areas["orchard"] = project("ada", "Garden").ID, project("ada", "Orchard").ID
+	project("grace", "Garden")
+
+	personal, err := f.core.Find(t.Context(), f.users["ada"], "personal")
+	require.NoError(t, err)
+
+	f.areas["personal"] = personal.ID
+
+	return f
+}
+
+// load serves the database again, with table as [modules.calendar], or none when nil.
+func (f *fixture) load(t *testing.T, table object) {
+	t.Helper()
+
+	tables := map[string]map[string]any{"notes": {"enabled": true}}
+	if table != nil {
+		tables["calendar"] = table
+	}
+
+	// Each reading of the clock is a millisecond on from the last, so no two writes share a time.
+	now := func() time.Time { return time.UnixMilli(f.clock.Add(1)) }
+
+	ms, err := f.core.LoadModules(t.Context(), []func(module.Deps) module.Module{notes.New, calendar.New}, &config.Config{Modules: tables},
+		module.Deps{Now: now, Zone: f.zone, Dir: f.dir, Changed: f.hub.Changed})
+	require.NoError(t, err)
+
+	f.h = api.New(api.Deps{Auth: f.auth, Core: f.core, Modules: ms, PublicURL: "https://recall.example.org", Hub: f.hub})
+}
+
+// signIn gives the session of the user named name, as do takes it.
+func (f *fixture) signIn(t *testing.T, name string) string {
+	t.Helper()
+
+	req := httptest.NewRequestWithContext(t.Context(), http.MethodPost, "/api/auth/login",
+		strings.NewReader(`{"name":"`+name+`","password":"`+password+`"}`))
+	rec := httptest.NewRecorder()
+	f.h.ServeHTTP(rec, req)
+	require.Equal(t, http.StatusNoContent, rec.Code, rec.Body.String())
+
+	cookies := rec.Result().Cookies()
+	require.Len(t, cookies, 1)
+
+	return "Cookie " + cookies[0].Name + "=" + cookies[0].Value
+}
+
+// do serves one request with auth, the Authorization header of a token or a
+// session as signIn gives it, and decodes its answer, nil for a 204.
+func (f *fixture) do(t *testing.T, method, target, body, auth string) (int, object) {
+	t.Helper()
+
+	req := httptest.NewRequestWithContext(t.Context(), method, target, strings.NewReader(body))
+	if cookie, ok := strings.CutPrefix(auth, "Cookie "); ok {
+		req.Header.Set("Cookie", cookie)
+		req.Header.Set("X-Recallsynapsis-CSRF", "1")
+	} else {
+		req.Header.Set("Authorization", auth)
+	}
+
+	rec := httptest.NewRecorder()
+	f.h.ServeHTTP(rec, req)
+
+	if rec.Code == http.StatusNoContent {
+		assert.Empty(t, rec.Body.String())
+
+		return rec.Code, nil
+	}
+
+	assert.Equal(t, "application/json", rec.Header().Get("Content-Type"))
+
+	var got object
+	require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &got), rec.Body.String())
+
+	return rec.Code, got
+}
+
+// add makes the event of the JSON object body with auth and returns it.
+func (f *fixture) add(t *testing.T, body, auth string) object {
+	t.Helper()
+
+	code, got := f.do(t, http.MethodPost, "/api/calendar", body, auth)
+	require.Equal(t, http.StatusCreated, code, got)
+
+	return got
+}
+
+// change changes event with the fields of the JSON object body with auth and returns it.
+func (f *fixture) change(t *testing.T, event object, body, auth string) object {
+	t.Helper()
+
+	code, got := f.do(t, http.MethodPatch, path(event), body, auth)
+	require.Equal(t, http.StatusOK, code, got)
+
+	return got
+}
+
+// read gives event in full as it now reads with auth.
+func (f *fixture) read(t *testing.T, event object, auth string) object {
+	t.Helper()
+
+	code, got := f.do(t, http.MethodGet, path(event), "", auth)
+	require.Equal(t, http.StatusOK, code, got)
+
+	return got
+}
+
+// occurrences are those of the list that query asks for with auth.
+func (f *fixture) occurrences(t *testing.T, query, auth string) []object {
+	t.Helper()
+
+	code, got := f.do(t, http.MethodGet, "/api/calendar?"+query, "", auth)
+	require.Equal(t, http.StatusOK, code, got)
+
+	return objects(got["occurrences"])
+}
+
+// listed are the titles of the occurrences of ada's list that query asks for, in their order.
+func (f *fixture) listed(t *testing.T, query string) []string {
+	t.Helper()
+
+	out := []string{}
+	for _, o := range f.occurrences(t, query, f.phone) {
+		out = append(out, o["title"].(string))
+	}
+
+	return out
+}
+
+func objects(v any) []object {
+	out := []object{}
+	for _, o := range v.([]any) {
+		out = append(out, o.(object))
+	}
+
+	return out
+}
+
+func path(event object) string {
+	return fmt.Sprintf("/api/calendar/%v", event["id"])
+}
+
+// refused wants a refusal with status, in the one error shape, and gives its line.
+func refused(t *testing.T, status, code int, got object) string {
+	t.Helper()
+
+	assert.Equal(t, status, code, got)
+	assert.Len(t, got, 1)
+
+	line, _ := got["error"].(string)
+	assert.NotEmpty(t, line)
+	assert.NotContains(t, line, "\n")
+
+	return line
+}
+
+// events counts the events kept, of every user.
+func (f *fixture) events(t *testing.T) int {
+	t.Helper()
+
+	var n int
+	require.NoError(t, f.store.QueryRowContext(t.Context(), `SELECT count(*) FROM events`).Scan(&n))
+
+	return n
+}
+
+func TestAnEventIsMadeReadChangedAndDeleted(t *testing.T) {
+	t.Parallel()
+
+	f := newFixture(t)
+	web := f.signIn(t, "ada")
+
+	dentist := f.add(t, `{"title":" Dentist ","description":"Bring the card.\n\nAsk about the crown.","where":"Storgata 1","area":"Garden",
+		"starts":"2026-11-26T09:30"}`, web)
+	assert.Equal(t, object{
+		"id": dentist["id"], "ref": fmt.Sprintf("calendar:%v", dentist["id"]), "title": "Dentist", "area": "garden", "where": "Storgata 1",
+		"all_day": false, "starts": "2026-11-26T09:30", "starts_day": "Thursday", "ends": "2026-11-26T10:30", "ends_day": "Thursday",
+		"description": "Bring the card.\n\nAsk about the crown.", "uid": dentist["uid"], "changed_by": "web",
+		"created_at": dentist["created_at"], "changed_at": dentist["created_at"], "now": now,
+	}, dentist, "an event with a time and no end is an hour long")
+	assert.NotEmpty(t, dentist["uid"])
+
+	at, err := time.Parse(time.RFC3339, dentist["created_at"].(string))
+	require.NoError(t, err)
+	assert.Equal(t, time.UTC, at.Location())
+
+	harvest := f.add(t, `{"title":"Harvest","starts":"2026-11-28"}`, web)
+	assert.Equal(t, object{
+		"id": harvest["id"], "ref": harvest["ref"], "title": "Harvest", "area": "personal", "where": "", "all_day": true,
+		"starts": "2026-11-28", "starts_day": "Saturday", "ends": "2026-11-28", "ends_day": "Saturday", "description": "",
+		"uid": harvest["uid"], "changed_by": "web", "created_at": harvest["created_at"], "changed_at": harvest["created_at"], "now": now,
+	}, harvest, "an event that names no area is in the personal area, and one that lasts all day with no end lasts that one day")
+	assert.NotEqual(t, dentist["uid"], harvest["uid"], "each event has its own identifier")
+	assert.Equal(t, dentist, f.read(t, dentist, f.phone))
+
+	renamed := f.change(t, dentist, `{"title":"Dentist, the crown"}`, web)
+	assert.Equal(t, "Dentist, the crown", renamed["title"])
+	assert.NotEqual(t, dentist["changed_at"], renamed["changed_at"])
+
+	for key, kept := range dentist {
+		if !slices.Contains([]string{"title", "changed_at"}, key) {
+			assert.Equal(t, kept, renamed[key], "a change changes only the fields it gives, %s", key)
+		}
+	}
+
+	later := f.change(t, renamed, `{"starts":"2026-11-26T10:00"}`, web)
+	assert.Equal(t, []any{"2026-11-26T10:00", "2026-11-26T10:30"}, []any{later["starts"], later["ends"]},
+		"a change of the start alone keeps the end")
+
+	weekend := f.change(t, harvest, `{"ends":"2026-11-29","area":"orchard","where":"The old orchard"}`, web)
+	assert.Equal(t, []any{"2026-11-28", "2026-11-29", "Sunday", "orchard", "The old orchard"},
+		[]any{weekend["starts"], weekend["ends"], weekend["ends_day"], weekend["area"], weekend["where"]})
+
+	timed := f.change(t, weekend, `{"starts":"2026-11-28T08:00","ends":"2026-11-29T16:00"}`, web)
+	assert.Equal(t, false, timed["all_day"], "the form of the start and the end says which the event is")
+
+	for _, e := range []object{later, timed} {
+		assert.Equal(t, f.read(t, e, f.phone)["uid"], e["uid"])
+	}
+
+	assert.Equal(t, []any{dentist["uid"], dentist["created_at"], harvest["uid"], harvest["created_at"]},
+		[]any{later["uid"], later["created_at"], timed["uid"], timed["created_at"]}, "no change moves the identifier")
+
+	code, got := f.do(t, http.MethodDelete, path(later), "", web)
+	require.Equal(t, http.StatusNoContent, code, got)
+
+	code, got = f.do(t, http.MethodGet, path(later), "", f.phone)
+	refused(t, http.StatusNotFound, code, got)
+
+	for _, target := range []string{path(later), "/api/calendar/x"} {
+		code, got = f.do(t, http.MethodDelete, target, "", web)
+		refused(t, http.StatusNotFound, code, got)
+	}
+
+	assert.Equal(t, timed, f.read(t, timed, f.phone), "and the other is as it was")
+
+	last := f.add(t, `{"title":"Market","starts":"2026-11-30"}`, web)
+	code, got = f.do(t, http.MethodDelete, path(last), "", web)
+	require.Equal(t, http.StatusNoContent, code, got)
+	assert.NotEqual(t, last["id"], f.add(t, `{"title":"Market","starts":"2026-11-30"}`, web)["id"],
+		"the newest event's id, deleted, is never given again")
+}
+
+func TestWhatNoEventMayHoldIsRefused(t *testing.T) {
+	t.Parallel()
+
+	f := newFixture(t)
+	web := f.signIn(t, "ada")
+
+	for _, body := range []string{
+		`{"title":"` + strings.Repeat("å", 201) + `","starts":"2026-11-26"}`,
+		`{"title":"","starts":"2026-11-26"}`,
+		`{"title":"  ","starts":"2026-11-26"}`,
+		`{"starts":"2026-11-26"}`,
+		`{"title":"Dentist\nand the crown","starts":"2026-11-26"}`,
+		`{"title":"Dentist","description":"` + strings.Repeat("å", 4001) + `","starts":"2026-11-26"}`,
+		`{"title":"Dentist","description":"Bring\u0000the card","starts":"2026-11-26"}`,
+		`{"title":"Dentist","description":"Bring\rthe card","starts":"2026-11-26"}`,
+		`{"title":"Dentist","where":"` + strings.Repeat("å", 501) + `","starts":"2026-11-26"}`,
+		`{"title":"Dentist","where":"Storgata 1,\nOslo","starts":"2026-11-26"}`,
+		`{"title":"Dentist"}`,
+		`{"title":"Dentist","starts":""}`,
+		`{"title":"Dentist","starts":"2026-11-26","ends":"2026-11-25"}`,
+		`{"title":"Dentist","starts":"2026-11-26T10:00","ends":"2026-11-26T09:59"}`,
+		`{"title":"Dentist","starts":"2026-11-26T10:00","ends":"2026-11-26T10:00"}`,
+		`{"title":"Dentist","starts":"2026-11-26","ends":"2026-11-26T10:00"}`,
+		`{"title":"Dentist","starts":"2026-11-26T10:00","ends":"2026-11-27"}`,
+		`{"title":"Dentist","starts":"2026-02-30"}`,
+		`{"title":"Dentist","starts":"2026-11-26","ends":"2026-11-31"}`,
+		`{"title":"Dentist","starts":"2026-11-26T24:00"}`,
+		`{"title":"Dentist","starts":"2026-11-26T9:30"}`,
+		`{"title":"Dentist","starts":"2026-11-26 09:30"}`,
+		`{"title":"Dentist","starts":"2026-11-26T09:30:00"}`,
+		`{"title":"Dentist","starts":"2026-11-26T09:30Z"}`,
+		`{"title":"Dentist","starts":"26 November"}`,
+		`{"title":"Dentist","starts":"2026-11-26","colour":"red"}`,
+		`{"title":"Dentist","starts":"2026-11-26","uid":"mine"}`,
+		`{"title":"Dentist","starts":"2026-11-26","said":"keep it"}`,
+		`{"title":"Dentist","starts":"2026-11-26"} {}`,
+	} {
+		code, got := f.do(t, http.MethodPost, "/api/calendar", body, web)
+		refused(t, http.StatusBadRequest, code, got)
+	}
+
+	code, got := f.do(t, http.MethodPost, "/api/calendar", `{"title":"Dentist","starts":"2026-11-26","area":"nowhere"}`, web)
+	refused(t, http.StatusNotFound, code, got)
+	assert.Zero(t, f.events(t), "nothing is saved")
+
+	full := f.add(t, fmt.Sprintf(`{"title":"%s","description":"%s","where":"%s","starts":"2026-11-26"}`,
+		strings.Repeat("å", 200), strings.Repeat("å", 3996)+`\n\t\nå`, strings.Repeat("å", 500)), web)
+	assert.Equal(t, []any{strings.Repeat("å", 200), strings.Repeat("å", 3996) + "\n\t\nå", strings.Repeat("å", 500)},
+		[]any{full["title"], full["description"], full["where"]}, "each text at its cap is kept")
+
+	dentist := f.add(t, `{"title":"Dentist","starts":"2026-11-26T09:30"}`, web)
+
+	for _, body := range []string{
+		`{}`,
+		`{"title":""}`,
+		`{"title":"` + strings.Repeat("å", 201) + `"}`,
+		`{"description":"` + strings.Repeat("å", 4001) + `"}`,
+		`{"where":"Storgata\t1"}`,
+		`{"starts":"2026-11-26T10:30"}`,
+		`{"starts":"2026-11-26T11:00"}`,
+		`{"ends":"2026-11-26T09:30"}`,
+		`{"ends":"2026-11-26T09:00"}`,
+		`{"ends":""}`,
+		`{"starts":"2026-11-26"}`,
+		`{"starts":"2026-11-26","ends":"2026-11-26T10:30"}`,
+		`{"ends":"2026-02-30T10:00"}`,
+		`{"colour":"red"}`,
+		`{"uid":"mine"}`,
+	} {
+		code, got := f.do(t, http.MethodPatch, path(dentist), body, web)
+		refused(t, http.StatusBadRequest, code, got)
+	}
+
+	for _, r := range []struct{ target, body string }{
+		{path(dentist), `{"area":"nowhere"}`},
+		{"/api/calendar/9999", `{"title":"Dentist"}`},
+		{"/api/calendar/x", `{"title":"Dentist"}`},
+	} {
+		code, got := f.do(t, http.MethodPatch, r.target, r.body, web)
+		refused(t, http.StatusNotFound, code, got)
+	}
+
+	assert.Equal(t, dentist, f.read(t, dentist, f.phone), "nothing is saved")
+}
+
+func TestAnEventIsKeptAsItsTimesAreWritten(t *testing.T) {
+	t.Parallel()
+
+	f := newFixture(t)
+	web := f.signIn(t, "ada")
+
+	party := f.add(t, `{"title":"New Year","starts":"2026-12-31T22:00","ends":"2027-01-01T02:00"}`, web)
+	assert.Equal(t, []any{"2026-12-31T22:00", "Thursday", "2027-01-01T02:00", "Friday", false},
+		[]any{party["starts"], party["starts_day"], party["ends"], party["ends_day"], party["all_day"]}, "an event with a time ends after midnight")
+
+	train := f.add(t, `{"title":"Night train","starts":"2026-12-31T23:30"}`, web)
+	assert.Equal(t, "2027-01-01T00:30", train["ends"], "and its hour runs into the next day")
+
+	// In Helsinki the clocks go from 03:00 to 04:00 that night, so the time is no instant there.
+	spring := f.add(t, `{"title":"Spring","starts":"2027-03-28T03:30"}`, web)
+	assert.Equal(t, []any{"2027-03-28T03:30", "2027-03-28T04:30"}, []any{spring["starts"], spring["ends"]}, "no zone shifts a time")
+
+	for _, day := range []string{"2026-12-31", "2027-01-01"} {
+		occurrences := f.occurrences(t, "from="+day+"&to="+day, f.phone)
+		require.Len(t, occurrences, 2, day)
+
+		for i, e := range []object{party, train} {
+			assert.Equal(t, []any{e["title"], e["starts"], e["ends"], "2026-12-31"},
+				[]any{occurrences[i]["title"], occurrences[i]["starts"], occurrences[i]["ends"], occurrences[i]["occurrence"]},
+				"an occurrence is the event as written on each day it falls on, and dated by the day it starts")
+		}
+	}
+
+	f.load(t, object{"enabled": true})
+	assert.Equal(t, party["starts"], f.read(t, party, f.phone)["starts"])
+}
+
+func TestAListGivesTheEventsWithADayInItsSpan(t *testing.T) {
+	t.Parallel()
+
+	f := newFixture(t)
+	web := f.signIn(t, "ada")
+
+	for _, body := range []string{
+		`{"title":"Harvest week","area":"garden","starts":"2026-11-20","ends":"2026-11-25"}`,
+		`{"title":"Before","starts":"2026-11-22"}`,
+		`{"title":"Night shift","starts":"2026-11-22T22:00","ends":"2026-11-23T00:00"}`,
+		`{"title":"Early","starts":"2026-11-23T00:00"}`,
+		`{"title":"Late film","starts":"2026-11-30T23:00","ends":"2026-12-01T00:00"}`,
+		`{"title":"Market","area":"orchard","starts":"2026-11-30"}`,
+		`{"title":"After","starts":"2026-12-01T00:00"}`,
+	} {
+		f.add(t, body, web)
+	}
+
+	dentist := f.add(t, `{"title":"Dentist","description":"Bring the card.","where":"Storgata 1","area":"garden","starts":"2026-11-26T09:30"}`, web)
+
+	for _, tt := range []struct {
+		query string
+		want  []string
+	}{
+		{"from=2026-11-23&to=2026-11-30", []string{"Harvest week", "Early", "Dentist", "Market", "Late film"}},
+		{"from=2026-11-22&to=2026-11-22", []string{"Harvest week", "Before", "Night shift"}},
+		{"from=2026-11-23&to=2026-11-23", []string{"Harvest week", "Early"}},
+		{"from=2026-11-25&to=2026-11-25", []string{"Harvest week"}},
+		{"from=2026-12-01&to=2026-12-31", []string{"After"}},
+		{"from=2026-11-01&to=2026-11-19", []string{}},
+		{"from=2026-11-23&to=2026-11-30&area=garden", []string{"Harvest week", "Dentist"}},
+		{"from=2026-11-23&to=2026-11-30&area=Orchard", []string{"Market"}},
+		{"from=2026-11-23&to=2026-11-30&area=personal", []string{"Early", "Late film"}},
+	} {
+		assert.Equal(t, tt.want, f.listed(t, tt.query), tt.query)
+	}
+
+	occurrences := f.occurrences(t, "from=2026-11-25&to=2026-11-26&area=garden", f.phone)
+	require.Len(t, occurrences, 2)
+	assert.Equal(t, object{
+		"id": dentist["id"], "ref": dentist["ref"], "title": "Dentist", "area": "garden", "where": "Storgata 1", "all_day": false,
+		"occurrence": "2026-11-26", "starts": "2026-11-26T09:30", "starts_day": "Thursday", "ends": "2026-11-26T10:30", "ends_day": "Thursday",
+	}, occurrences[1], "an occurrence gives no description")
+	assert.Equal(t, []any{"2026-11-20", true, "Friday", "Wednesday"},
+		[]any{occurrences[0]["occurrence"], occurrences[0]["all_day"], occurrences[0]["starts_day"], occurrences[0]["ends_day"]},
+		"an event that began before the span is dated by the day it starts")
+
+	for _, query := range []string{
+		"from=2026-11-23", "to=2026-11-30", "from=2026-11-23&to=", "from=2026-11-30&to=2026-11-23", "from=2026-01-01&to=2027-01-02",
+		"from=2026-02-30&to=2026-03-01", "from=2026-11-23T00:00&to=2026-11-30", "from=23.11.2026&to=30.11.2026",
+	} {
+		code, got := f.do(t, http.MethodGet, "/api/calendar?"+query, "", f.phone)
+		refused(t, http.StatusBadRequest, code, got)
+	}
+
+	for _, query := range []string{"from=2026-11-23&to=2026-11-30&area=nowhere", "area=nowhere"} {
+		code, got := f.do(t, http.MethodGet, "/api/calendar?"+query, "", f.phone)
+		refused(t, http.StatusNotFound, code, got)
+	}
+
+	assert.Equal(t, []string{"Harvest week", "Before", "Night shift", "Early", "Dentist", "Market", "Late film", "After"},
+		f.listed(t, "from=2026-01-01&to=2027-01-01"), "a span of 366 days, both ends counted")
+	assert.Equal(t, []string{}, f.listed(t, "from=2028-01-01&to=2028-12-31"), "a whole leap year")
+}
+
+func TestAListWithNoSpanTellsTheDayAndWhetherThereAreEvents(t *testing.T) {
+	t.Parallel()
+
+	f := newFixture(t)
+
+	code, got := f.do(t, http.MethodGet, "/api/calendar", "", f.phone)
+	require.Equal(t, http.StatusOK, code, got)
+	assert.Equal(t, object{"now": now, "has_events": false}, got)
+
+	code, got = f.do(t, http.MethodGet, "/api/calendar?from=2026-11-23&to=2026-11-29", "", f.phone)
+	require.Equal(t, http.StatusOK, code, got)
+	assert.Equal(t, object{"occurrences": []any{}, "now": now, "has_events": false}, got)
+
+	web := f.signIn(t, "ada")
+	f.add(t, `{"title":"Harvest","area":"orchard","starts":"2031-09-01"}`, web)
+
+	for _, query := range []string{"", "?area=garden", "?from=2026-11-23&to=2026-11-29&area=garden"} {
+		code, got := f.do(t, http.MethodGet, "/api/calendar"+query, "", f.phone)
+		require.Equal(t, http.StatusOK, code, got)
+		assert.Equal(t, true, got["has_events"], "an event in any area and on any day: %s", query)
+
+		delete(got, "occurrences")
+		assert.Equal(t, object{"now": now, "has_events": true}, got)
+	}
+}
+
+func TestNowIsTodayInTheConfiguredZone(t *testing.T) {
+	t.Parallel()
+
+	f := newFixture(t)
+
+	code, got := f.do(t, http.MethodGet, "/api/calendar", "", f.phone)
+	require.Equal(t, http.StatusOK, code, got)
+	assert.Equal(t, now, got["now"], "Tuesday in Helsinki while it is still Monday in UTC")
+
+	f.clock.Store(time.Date(2026, 12, 31, 22, 30, 0, 0, time.UTC).UnixMilli())
+
+	code, got = f.do(t, http.MethodGet, "/api/calendar?from=2027-01-01&to=2027-01-07", "", f.phone)
+	require.Equal(t, http.StatusOK, code, got)
+	assert.Equal(t, object{"date": "2027-01-01", "weekday": "Friday", "time": "00:30", "timezone": "Europe/Helsinki", "week": float64(53)},
+		got["now"], "the first day of 2027 is in the 53rd ISO week, of 2026")
+}
+
+func TestATokenReadsEventsAndChangesNoneOverREST(t *testing.T) {
+	t.Parallel()
+
+	f := newFixture(t)
+	web := f.signIn(t, "ada")
+	dentist := f.add(t, `{"title":"Dentist","starts":"2026-11-26T09:30"}`, web)
+
+	for _, token := range []string{f.laptop, f.phone} {
+		for _, r := range []struct{ method, target, body string }{
+			{http.MethodPost, "/api/calendar", `{"title":"Market","starts":"2026-11-30"}`},
+			{http.MethodPatch, path(dentist), `{"title":"Dentist, the crown"}`},
+			{http.MethodDelete, path(dentist), ""},
+		} {
+			code, got := f.do(t, r.method, r.target, r.body, token)
+			refused(t, http.StatusForbidden, code, got)
+		}
+	}
+
+	assert.Equal(t, 1, f.events(t))
+	assert.Equal(t, dentist, f.read(t, dentist, f.laptop))
+	assert.Equal(t, []string{"Dentist"}, f.listed(t, "from=2026-11-26&to=2026-11-26"))
+}
+
+func TestAnEventOfOneUserIsFoundByNoRouteOfAnother(t *testing.T) {
+	t.Parallel()
+
+	f := newFixture(t)
+	ada, grace := f.signIn(t, "ada"), f.signIn(t, "grace")
+
+	dentist := f.add(t, `{"title":"Dentist","area":"garden","starts":"2026-11-26T09:30"}`, ada)
+
+	code, got := f.do(t, http.MethodGet, "/api/calendar?from=2026-11-26&to=2026-11-26", "", f.grace)
+	require.Equal(t, http.StatusOK, code, got)
+	assert.Equal(t, []any{}, got["occurrences"])
+	assert.Equal(t, false, got["has_events"], "grace has no event")
+	assert.Empty(t, f.occurrences(t, "from=2026-11-26&to=2026-11-26&area=garden", f.grace), "and her own Garden holds none of ada's")
+
+	for _, target := range []string{path(dentist), "/api/calendar?area=orchard"} {
+		code, got := f.do(t, http.MethodGet, target, "", f.grace)
+		refused(t, http.StatusNotFound, code, got)
+	}
+
+	code, got = f.do(t, http.MethodPatch, path(dentist), `{"title":"Mine now"}`, grace)
+	refused(t, http.StatusNotFound, code, got)
+
+	code, got = f.do(t, http.MethodDelete, path(dentist), "", grace)
+	refused(t, http.StatusNotFound, code, got)
+
+	assert.Equal(t, 1, f.events(t))
+	assert.Equal(t, dentist, f.read(t, dentist, f.phone))
+}
+
+func TestAModuleSwitchedOffKeepsItsEvents(t *testing.T) {
+	t.Parallel()
+
+	f := newFixture(t)
+	web := f.signIn(t, "ada")
+
+	dentist := f.add(t, `{"title":"Dentist","area":"garden","starts":"2026-11-26T09:30"}`, web)
+	want := f.read(t, dentist, f.phone)
+
+	for _, table := range []object{{"enabled": false}, nil} {
+		f.load(t, table)
+
+		for _, r := range []struct{ method, target, body string }{
+			{http.MethodGet, "/api/calendar", ""},
+			{http.MethodGet, "/api/calendar?from=2026-11-26&to=2026-11-26", ""},
+			{http.MethodPost, "/api/calendar", `{"title":"Market","starts":"2026-11-30"}`},
+			{http.MethodGet, path(dentist), ""},
+			{http.MethodPatch, path(dentist), `{"title":"Lost"}`},
+			{http.MethodDelete, path(dentist), ""},
+		} {
+			code, got := f.do(t, r.method, r.target, r.body, web)
+			refused(t, http.StatusNotFound, code, got)
+		}
+
+		assert.Equal(t, 1, f.events(t))
+	}
+
+	f.load(t, object{"enabled": true})
+	assert.Equal(t, want, f.read(t, dentist, f.phone), "switched on again, the event reads as before")
+	assert.Equal(t, []string{"Dentist"}, f.listed(t, "from=2026-11-26&to=2026-11-26"))
+}
+
+func TestEachWriteReachesAnOpenStream(t *testing.T) {
+	t.Parallel()
+
+	f := newFixture(t)
+	web := f.signIn(t, "ada")
+
+	srv := httptest.NewServer(f.h)
+	t.Cleanup(srv.Close)
+
+	req, err := http.NewRequestWithContext(t.Context(), http.MethodGet, srv.URL+"/api/events", nil)
+	require.NoError(t, err)
+	req.Header.Set("Authorization", f.phone)
+
+	resp, err := http.DefaultClient.Do(req)
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = resp.Body.Close() })
+	require.Equal(t, http.StatusOK, resp.StatusCode)
+
+	// Each line but blank and comment lines, until the stream ends.
+	lines := make(chan string)
+
+	go func() {
+		defer close(lines)
+
+		sc := bufio.NewScanner(resp.Body)
+		for sc.Scan() {
+			if sc.Text() == "" || strings.HasPrefix(sc.Text(), ":") {
+				continue
+			}
+
+			select {
+			case lines <- sc.Text():
+			case <-t.Context().Done():
+				return
+			}
+		}
+	}()
+
+	next := func() string {
+		t.Helper()
+
+		select {
+		case line, ok := <-lines:
+			require.True(t, ok, "the stream ended")
+
+			return line
+		case <-time.After(10 * time.Second):
+			require.FailNow(t, "the stream sent nothing")
+		}
+
+		return ""
+	}
+
+	require.Equal(t, "retry: 1000", next(), "the stream is open")
+
+	expect := func(event object, area string) {
+		t.Helper()
+		assert.JSONEq(t, fmt.Sprintf(`{"module":"calendar","kind":"event","id":%v,"area":%d}`, event["id"], f.areas[area]),
+			strings.TrimPrefix(next(), "data: "))
+	}
+
+	dentist := f.add(t, `{"title":"Dentist","area":"garden","starts":"2026-11-26T09:30"}`, web)
+	expect(dentist, "garden")
+
+	code, got := f.do(t, http.MethodPost, "/api/calendar", `{"title":"Lost","starts":"2026-11-26T09:30","ends":"2026-11-26T09:30"}`, web)
+	refused(t, http.StatusBadRequest, code, got)
+
+	f.change(t, dentist, `{"title":"Dentist","ends":"2026-11-26T10:30"}`, web)
+	expect(f.change(t, dentist, `{"title":"Dentist, the crown"}`, web), "garden") // and not the refused one, nor the change of nothing
+	expect(f.change(t, dentist, `{"area":"orchard"}`, web), "orchard")
+
+	code, got = f.do(t, http.MethodDelete, path(dentist), "", web)
+	require.Equal(t, http.StatusNoContent, code, got)
+	expect(dentist, "orchard")
+
+	code, got = f.do(t, http.MethodDelete, path(dentist), "", web)
+	refused(t, http.StatusNotFound, code, got)
+	expect(f.add(t, `{"title":"Market","starts":"2026-11-30"}`, web), "personal") // and not the delete of none
+}

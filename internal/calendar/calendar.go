@@ -1,0 +1,581 @@
+// Package calendar keeps each user's events: each in one of the user's
+// areas, with its title, description and where, and a start and an end that
+// are dates, of an event that lasts all day, or wall-clock times read in the
+// configured time zone. It lists the events that fall on a span of days and
+// tells which day it is. An event keeps no history: the last change wins. It
+// owns the table events.
+package calendar
+
+import (
+	"context"
+	"crypto/rand"
+	"database/sql"
+	"errors"
+	"fmt"
+	"strings"
+	"time"
+	"unicode"
+	"unicode/utf8"
+
+	"github.com/mhersson/recallsynapsis/internal/module"
+	"github.com/mhersson/recallsynapsis/internal/store"
+)
+
+// migrations make the module's schema. An event's id is AUTOINCREMENT, so one
+// that is deleted never gives its id to another, and a link to it never leads
+// to another event. Its start and end are text, both dates or both times, so
+// they compare as text. Its zone and uid are kept for an exchange with other
+// calendars.
+var migrations = []store.Migration{{Version: 1, SQL: `
+CREATE TABLE events (
+	id          INTEGER PRIMARY KEY AUTOINCREMENT,
+	user_id     INTEGER NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+	area_id     INTEGER NOT NULL REFERENCES areas (id) ON DELETE CASCADE,
+	uid         TEXT NOT NULL UNIQUE,
+	title       TEXT NOT NULL,
+	description TEXT NOT NULL,
+	location    TEXT NOT NULL,
+	starts      TEXT NOT NULL,
+	ends        TEXT NOT NULL,
+	zone        TEXT NOT NULL,
+	created_at  INTEGER NOT NULL,
+	changed_at  INTEGER NOT NULL,
+	changed_by  TEXT NOT NULL
+);
+
+CREATE INDEX events_starts ON events (user_id, starts);
+`}}
+
+const (
+	name = "calendar"
+
+	maxTitle       = 200
+	maxDescription = 4000
+	maxWhere       = 500
+	maxSpan        = 366 // days, both ends counted, so a list spans a leap year
+
+	minute = "2006-01-02T15:04" // the form of an event with a time
+)
+
+type calendar struct {
+	module.Deps
+}
+
+// New builds the calendar module.
+func New(d module.Deps) module.Module {
+	cal := calendar{d}
+
+	return module.Module{
+		Name:       name,
+		Migrations: migrations,
+		Routes: []module.Route{
+			{Pattern: "GET /api/calendar", Access: module.Read, Serve: cal.serveList},
+			{Pattern: "POST /api/calendar", Access: module.Owner, Serve: cal.serveCreate},
+			{Pattern: "GET /api/calendar/{id}", Access: module.Read, Serve: cal.serveGet},
+			{Pattern: "PATCH /api/calendar/{id}", Access: module.Owner, Serve: cal.serveChange},
+			{Pattern: "DELETE /api/calendar/{id}", Access: module.Owner, Serve: cal.serveDelete},
+		},
+	}
+}
+
+// clock is which day it is, and the time, in the configured zone.
+type clock struct {
+	Date     string `json:"date"`
+	Weekday  string `json:"weekday"`
+	Time     string `json:"time"`
+	Timezone string `json:"timezone"`
+	Week     int    `json:"week"` // the ISO week of the date, which starts on Monday
+}
+
+// row is what an occurrence and an event in full both give. starts and ends
+// are dates, YYYY-MM-DD, of an event that lasts all day, both counted, else
+// wall-clock times, YYYY-MM-DDTHH:MM; each day is the English name of the
+// weekday of the date beside it.
+type row struct {
+	ID        int64      `json:"id"`
+	Ref       module.Ref `json:"ref"`
+	Title     string     `json:"title"`
+	Area      string     `json:"area"` // its slug
+	Where     string     `json:"where"`
+	AllDay    bool       `json:"all_day"`
+	Starts    string     `json:"starts"`
+	StartsDay string     `json:"starts_day"`
+	Ends      string     `json:"ends"`
+	EndsDay   string     `json:"ends_day"`
+}
+
+// occurrence is an event on one date of its series, as a list gives it.
+type occurrence struct {
+	row
+	Occurrence string `json:"occurrence"` // the date it has in its series: the day it starts
+}
+
+// event is an event in full, and which day it is.
+type event struct {
+	row
+	Description string    `json:"description"`
+	UID         string    `json:"uid"` // made with the event and never changed
+	ChangedBy   string    `json:"changed_by"`
+	CreatedAt   time.Time `json:"created_at"`
+	ChangedAt   time.Time `json:"changed_at"`
+	Now         clock     `json:"now"`
+}
+
+// page is what a list gives: the occurrences of its span, none when it asks
+// for no span, which day it is, and whether the caller has any event at all.
+type page struct {
+	Occurrences []occurrence `json:"occurrences,omitzero"`
+	Now         clock        `json:"now"`
+	HasEvents   bool         `json:"has_events"`
+}
+
+// span is what a list asks for: the dates from and to, or neither, and an
+// area by its slug or its name, or "" for every area.
+type span struct {
+	from, to, area string
+}
+
+// draft is a new event, in the personal area unless it names another, as a
+// slug or a name. A field a tool may leave out is omitempty, which its schema
+// reads as optional.
+type draft struct {
+	Title       string `json:"title"`
+	Description string `json:"description,omitempty"`
+	Where       string `json:"where,omitempty"`
+	Area        string `json:"area,omitempty"`
+	Starts      string `json:"starts"`
+	Ends        string `json:"ends,omitempty"` // left out, an hour after a time or the day of a date
+}
+
+// change is what a change sets; a nil field stays as it is.
+type change struct {
+	Title       *string `json:"title,omitempty"`
+	Description *string `json:"description,omitempty"`
+	Where       *string `json:"where,omitempty"`
+	Area        *string `json:"area,omitempty"`
+	Starts      *string `json:"starts,omitempty"`
+	Ends        *string `json:"ends,omitempty"`
+}
+
+// fields are what an event holds but its identity.
+type fields struct {
+	title, description, where string
+	area                      int64
+	starts, ends              string
+	zone                      string // the one its times were written in
+}
+
+// apply sets on f what ch gives, with area the id of the area it names, and
+// zone as the one the times are written in when it gives one.
+func (f *fields) apply(ch change, area int64, zone string) {
+	set := func(field, to *string) {
+		if to != nil {
+			*field = strings.TrimSpace(*to)
+		}
+	}
+
+	set(&f.title, ch.Title)
+	set(&f.description, ch.Description)
+	set(&f.where, ch.Where)
+
+	if ch.Area != nil {
+		f.area = area
+	}
+
+	if ch.Starts != nil {
+		f.starts = *ch.Starts
+	}
+
+	if ch.Ends != nil {
+		f.ends = *ch.Ends
+	}
+
+	if ch.Starts != nil || ch.Ends != nil {
+		f.zone = zone
+	}
+}
+
+// check refuses fields no event may hold.
+func (f fields) check() error {
+	switch {
+	case f.title == "" || utf8.RuneCountInString(f.title) > maxTitle || strings.ContainsFunc(f.title, unicode.IsControl):
+		return fmt.Errorf("a title is one line of 1 to %d characters: %w", maxTitle, store.ErrInvalid)
+	case utf8.RuneCountInString(f.description) > maxDescription || strings.ContainsFunc(f.description, func(r rune) bool {
+		return unicode.IsControl(r) && r != '\n' && r != '\t'
+	}):
+		return fmt.Errorf("a description is at most %d characters, with no control characters but newlines and tabs: %w", maxDescription,
+			store.ErrInvalid)
+	case utf8.RuneCountInString(f.where) > maxWhere || strings.ContainsFunc(f.where, unicode.IsControl):
+		return fmt.Errorf("where is one line of at most %d characters: %w", maxWhere, store.ErrInvalid)
+	}
+
+	starts, ends := form(f.starts), form(f.ends)
+
+	switch {
+	case starts == "":
+		return fmt.Errorf("starts %q is neither a date, YYYY-MM-DD, nor a time, YYYY-MM-DDTHH:MM: %w", f.starts, store.ErrInvalid)
+	case ends == "":
+		return fmt.Errorf("ends %q is neither a date, YYYY-MM-DD, nor a time, YYYY-MM-DDTHH:MM: %w", f.ends, store.ErrInvalid)
+	case starts != ends:
+		return fmt.Errorf("starts %s and ends %s are both dates, of an event that lasts all day, or both times: %w", f.starts, f.ends,
+			store.ErrInvalid)
+	case f.ends < f.starts:
+		return fmt.Errorf("ends %s is before starts %s: %w", f.ends, f.starts, store.ErrInvalid)
+	case starts == minute && f.ends == f.starts:
+		return fmt.Errorf("an event with a time ends after it starts, and ends %s is when it starts: %w", f.ends, store.ErrInvalid)
+	}
+
+	return nil
+}
+
+// form is the layout s is written in, time.DateOnly or minute, written as
+// that layout writes it, or "" when it is neither, so 30 February and a time
+// of 9:30 are refused.
+func form(s string) string {
+	for _, layout := range []string{time.DateOnly, minute} {
+		if v, err := time.Parse(layout, s); err == nil && v.Format(layout) == s {
+			return layout
+		}
+	}
+
+	return ""
+}
+
+// weekday is the English name of the weekday of the date s starts with.
+func weekday(s string) string {
+	d, _ := time.Parse(time.DateOnly, s[:len(time.DateOnly)])
+
+	return d.Weekday().String()
+}
+
+// today is which day it is in the configured zone.
+func (cal calendar) today() clock {
+	at := cal.Now().In(cal.Zone)
+	_, week := at.ISOWeek()
+
+	return clock{
+		Date: at.Format(time.DateOnly), Weekday: at.Weekday().String(), Time: at.Format("15:04"), Timezone: cal.Zone.String(), Week: week,
+	}
+}
+
+// columns are a row's, in the order scanRow reads them.
+const columns = `id, area_id, title, location, starts, ends`
+
+// scanRow reads a row of columns, and extra after it, naming its area by its
+// slug in slugs.
+func scanRow(sc interface{ Scan(dest ...any) error }, slugs map[int64]string, extra ...any) (row, error) {
+	var (
+		r    row
+		area int64
+	)
+
+	if err := sc.Scan(append([]any{&r.ID, &area, &r.Title, &r.Where, &r.Starts, &r.Ends}, extra...)...); err != nil {
+		return row{}, err
+	}
+
+	// Each event is in an area of its user, so one outside them is another user's.
+	slug, ok := slugs[area]
+	if !ok {
+		return row{}, fmt.Errorf("event %d is in no area of the caller", r.ID)
+	}
+
+	r.Ref, r.Area, r.AllDay = module.NewRef(name, r.ID), slug, len(r.Starts) == len(time.DateOnly)
+	r.StartsDay, r.EndsDay = weekday(r.Starts), weekday(r.Ends)
+
+	return r, nil
+}
+
+// places gives the slug of each area of the user by its id, and the id of
+// their personal area.
+func (cal calendar) places(ctx context.Context, userID int64) (map[int64]string, int64, error) {
+	areas, err := cal.Areas(ctx, userID)
+	if err != nil {
+		return nil, 0, err
+	}
+
+	var (
+		slugs    = make(map[int64]string, len(areas))
+		personal int64
+	)
+
+	for _, a := range areas {
+		slugs[a.ID] = a.Slug
+		if a.Kind == "personal" {
+			personal = a.ID
+		}
+	}
+
+	return slugs, personal, nil
+}
+
+// check refuses a span that is not two dates, to not before from and at most
+// maxSpan days in all; neither date is no span.
+func (s span) check() error {
+	if s.from == "" && s.to == "" {
+		return nil
+	}
+
+	for _, v := range []struct{ key, value string }{{"from", s.from}, {"to", s.to}} {
+		if form(v.value) != time.DateOnly {
+			return fmt.Errorf("%s %q is not a date, YYYY-MM-DD, and a span gives from and to or neither: %w", v.key, v.value, store.ErrInvalid)
+		}
+	}
+
+	switch first, _ := time.Parse(time.DateOnly, s.from); {
+	case s.to < s.from:
+		return fmt.Errorf("to %s is before from %s: %w", s.to, s.from, store.ErrInvalid)
+	case s.to > first.AddDate(0, 0, maxSpan-1).Format(time.DateOnly):
+		return fmt.Errorf("a span is at most %d days, both ends counted: %w", maxSpan, store.ErrInvalid)
+	}
+
+	return nil
+}
+
+// list gives an occurrence of each of the caller's events with a day in s's
+// span, the soonest first, which day it is and whether the caller has any
+// event at all. An event that began before the span and still lasts is in
+// it, and one that ends at 00:00 is not on the day it ends.
+func (cal calendar) list(ctx context.Context, s span) (page, error) {
+	c, _ := module.CallerFrom(ctx)
+
+	if err := s.check(); err != nil {
+		return page{}, err
+	}
+
+	var area int64
+
+	if s.area != "" {
+		a, err := cal.FindArea(ctx, c.UserID, s.area)
+		if err != nil {
+			return page{}, err
+		}
+
+		area = a.ID
+	}
+
+	out := page{Now: cal.today()}
+
+	if err := cal.Store.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM events WHERE user_id = ?)`, c.UserID).Scan(&out.HasEvents); err != nil {
+		return page{}, fmt.Errorf("calendar: list: %w", err)
+	}
+
+	if s.from == "" {
+		return out, nil
+	}
+
+	slugs, _, err := cal.places(ctx, c.UserID)
+	if err != nil {
+		return page{}, err
+	}
+
+	// Every start on to or before it is at most to||'T23:59'. An end that is a
+	// date is on its own day, and one that is a time is on from only after
+	// from's midnight.
+	rows, err := cal.Store.QueryContext(ctx, `SELECT `+columns+` FROM events WHERE user_id = ?1 AND ?2 IN (0, area_id)
+		AND starts <= ?4 || 'T23:59' AND (ends = ?3 OR ends > ?3 || 'T00:00') ORDER BY starts, ends, id`, c.UserID, area, s.from, s.to)
+	if err != nil {
+		return page{}, fmt.Errorf("calendar: list: %w", err)
+	}
+	defer rows.Close()
+
+	out.Occurrences = []occurrence{}
+
+	for rows.Next() {
+		r, err := scanRow(rows, slugs)
+		if err != nil {
+			return page{}, fmt.Errorf("calendar: list: %w", err)
+		}
+
+		out.Occurrences = append(out.Occurrences, occurrence{row: r, Occurrence: r.Starts[:len(time.DateOnly)]})
+	}
+
+	if err := rows.Err(); err != nil {
+		return page{}, fmt.Errorf("calendar: list: %w", err)
+	}
+
+	return out, nil
+}
+
+// get gives the caller's event with the id in full.
+func (cal calendar) get(ctx context.Context, id int64) (event, error) {
+	c, _ := module.CallerFrom(ctx)
+
+	slugs, _, err := cal.places(ctx, c.UserID)
+	if err != nil {
+		return event{}, err
+	}
+
+	return cal.read(ctx, slugs, c.UserID, id)
+}
+
+// read gives the user's event with the id in full.
+func (cal calendar) read(ctx context.Context, slugs map[int64]string, userID, id int64) (event, error) {
+	var (
+		out              event
+		created, changed int64
+		err              error
+	)
+
+	out.row, err = scanRow(cal.Store.QueryRowContext(ctx, `SELECT `+columns+`, description, uid, changed_by, created_at, changed_at FROM events
+		WHERE user_id = ? AND id = ?`, userID, id), slugs, &out.Description, &out.UID, &out.ChangedBy, &created, &changed)
+	if errors.Is(err, sql.ErrNoRows) {
+		return event{}, fmt.Errorf("event %s: %w", module.NewRef(name, id), store.ErrNotFound)
+	}
+
+	if err != nil {
+		return event{}, fmt.Errorf("calendar: read: %w", err)
+	}
+
+	out.CreatedAt, out.ChangedAt, out.Now = time.UnixMilli(created).UTC(), time.UnixMilli(changed).UTC(), cal.today()
+
+	return out, nil
+}
+
+// create makes d an event of the caller's and gives it in full. Every event
+// is made here, so an event with a time and no end is an hour long, ending
+// on the next day when it starts in the last hour of one, and one that lasts
+// all day with no end lasts that one day.
+func (cal calendar) create(ctx context.Context, d draft) (event, error) {
+	c, _ := module.CallerFrom(ctx)
+
+	slugs, personal, err := cal.places(ctx, c.UserID)
+	if err != nil {
+		return event{}, err
+	}
+
+	f := fields{area: personal}
+
+	if d.Area != "" {
+		a, err := cal.FindArea(ctx, c.UserID, d.Area)
+		if err != nil {
+			return event{}, err
+		}
+
+		f.area = a.ID
+	}
+
+	f.apply(change{Title: &d.Title, Description: &d.Description, Where: &d.Where, Starts: &d.Starts, Ends: &d.Ends}, 0, cal.Zone.String())
+
+	if f.ends == "" {
+		f.ends = f.starts
+
+		// A start that is no time is a date, or is refused by check.
+		if at, err := time.Parse(minute, f.starts); err == nil {
+			f.ends = at.Add(time.Hour).Format(minute)
+		}
+	}
+
+	if err := f.check(); err != nil {
+		return event{}, err
+	}
+
+	var id int64
+
+	now := cal.Now().UnixMilli()
+
+	err = cal.Store.QueryRowContext(ctx, `INSERT INTO events (user_id, area_id, uid, title, description, location, starts, ends, zone,
+		created_at, changed_at, changed_by) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id`,
+		c.UserID, f.area, rand.Text(), f.title, f.description, f.where, f.starts, f.ends, f.zone, now, now, c.Source).Scan(&id)
+	if err != nil {
+		return event{}, fmt.Errorf("calendar: create: %w", err)
+	}
+
+	cal.Changed(ctx, module.Change{Module: name, Kind: "event", ID: id, Area: f.area})
+
+	return cal.read(ctx, slugs, c.UserID, id)
+}
+
+// change sets what ch gives on the caller's event with the id and gives it in
+// full. A change that leaves the event as it is writes nothing and tells no
+// page.
+func (cal calendar) change(ctx context.Context, id int64, ch change) (event, error) {
+	c, _ := module.CallerFrom(ctx)
+
+	if ch == (change{}) {
+		return event{}, fmt.Errorf("a change gives at least one field to change: %w", store.ErrInvalid)
+	}
+
+	slugs, _, err := cal.places(ctx, c.UserID)
+	if err != nil {
+		return event{}, err
+	}
+
+	var area int64
+
+	if ch.Area != nil {
+		a, err := cal.FindArea(ctx, c.UserID, *ch.Area)
+		if err != nil {
+			return event{}, err
+		}
+
+		area = a.ID
+	}
+
+	var (
+		f       fields
+		changed bool
+	)
+
+	err = cal.Store.Tx(ctx, func(tx *sql.Tx) error {
+		err := tx.QueryRowContext(ctx, `SELECT title, description, location, area_id, starts, ends, zone FROM events WHERE user_id = ? AND id = ?`,
+			c.UserID, id).Scan(&f.title, &f.description, &f.where, &f.area, &f.starts, &f.ends, &f.zone)
+		if errors.Is(err, sql.ErrNoRows) {
+			return fmt.Errorf("event %s: %w", module.NewRef(name, id), store.ErrNotFound)
+		}
+
+		if err != nil {
+			return fmt.Errorf("calendar: change: %w", err)
+		}
+
+		was := f
+		f.apply(ch, area, cal.Zone.String())
+
+		if err := f.check(); err != nil {
+			return err
+		}
+
+		if f == was {
+			return nil
+		}
+
+		_, err = tx.ExecContext(ctx, `UPDATE events SET title = ?, description = ?, location = ?, area_id = ?, starts = ?, ends = ?, zone = ?,
+			changed_at = ?, changed_by = ? WHERE user_id = ? AND id = ?`,
+			f.title, f.description, f.where, f.area, f.starts, f.ends, f.zone, cal.Now().UnixMilli(), c.Source, c.UserID, id)
+		if err != nil {
+			return fmt.Errorf("calendar: change: %w", err)
+		}
+
+		changed = true
+
+		return nil
+	})
+	if err != nil {
+		return event{}, err
+	}
+
+	if changed {
+		cal.Changed(ctx, module.Change{Module: name, Kind: "event", ID: id, Area: f.area})
+	}
+
+	return cal.read(ctx, slugs, c.UserID, id)
+}
+
+// remove deletes the caller's event with the id for good.
+func (cal calendar) remove(ctx context.Context, id int64) error {
+	c, _ := module.CallerFrom(ctx)
+
+	var area int64
+
+	err := cal.Store.QueryRowContext(ctx, `DELETE FROM events WHERE user_id = ? AND id = ? RETURNING area_id`, c.UserID, id).Scan(&area)
+	if errors.Is(err, sql.ErrNoRows) {
+		return fmt.Errorf("event %s: %w", module.NewRef(name, id), store.ErrNotFound)
+	}
+
+	if err != nil {
+		return fmt.Errorf("calendar: delete: %w", err)
+	}
+
+	cal.Changed(ctx, module.Change{Module: name, Kind: "event", ID: id, Area: area})
+
+	return nil
+}

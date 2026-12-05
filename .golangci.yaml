@@ -33,6 +33,7 @@ linters:
           - "**/internal/testkit/**"
           - "**/internal/notes/**"
           - "**/internal/tasks/**"
+          - "**/internal/calendar/**"
           - "**/internal/knowledge/**"
           - "**/internal/push/**"
           - "!$test"
@@ -52,6 +53,8 @@ linters:
           - pkg: github.com/mhersson/recallsynapsis/internal/notes
             desc: nothing but api and cmd imports a module
           - pkg: github.com/mhersson/recallsynapsis/internal/tasks
+            desc: nothing but api and cmd imports a module
+          - pkg: github.com/mhersson/recallsynapsis/internal/calendar
             desc: nothing but api and cmd imports a module
           - pkg: github.com/mhersson/recallsynapsis/internal/knowledge
             desc: nothing but api and cmd imports a module

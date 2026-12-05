@@ -21,7 +21,7 @@ session renames a project or archives one.
 - The owner signs in with a name and a password. AI clients and scripts use API
   tokens made in Settings, each with read or write access.
 - What it keeps comes from feature modules, each switched on in the
-  configuration. This build has four. Notes keeps notes and ideas in the areas,
+  configuration. This build has five. Notes keeps notes and ideas in the areas,
   with their tags, links, attached files and history, an inbox of captures that
   wait to be filed, an archive and a trash. In the web app, Capture saves a
   thought and the Inbox files it, archives it or trashes it; Notes lists the
@@ -76,6 +76,13 @@ session renames a project or archives one.
   archived, beside its notes and ideas, and leads to what was done in it. Search
   lists the tasks' hits before the notes', and a task found there or linked from
   a note shows its ring and leads to its page.
+- Calendar keeps events in the areas, each with its title, a description,
+  where, and a start and an end: the days of an event that lasts all day, or
+  times of day in the configured time zone, kept as written, for an event that
+  may run past midnight. Its REST API, at `/api/calendar`, lists the events of
+  a span of up to 366 days, in every area or one, the soonest first, with which
+  day it is and its week, reads one, and makes, changes and deletes one for
+  good, which only a signed-in session does. The web app has no page of it yet.
 - Knowledge keeps the decisions that shape each project: what was decided, in
   one line, why, its source, the day it was decided and the decision it
   replaces, with every wording of it. A decision stands until another

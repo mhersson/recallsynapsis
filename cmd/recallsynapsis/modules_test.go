@@ -75,6 +75,7 @@ func TestEveryVerbAppliesTheMigrationsOfAModuleThatIsOff(t *testing.T) {
 			assert.True(t, hasTable(t, dir, "fake_items"))
 			assert.True(t, hasTable(t, dir, "notes"), "the binary's own modules are built too")
 			assert.True(t, hasTable(t, dir, "tasks"))
+			assert.True(t, hasTable(t, dir, "events"))
 			assert.True(t, hasTable(t, dir, "decisions"))
 			assert.True(t, hasTable(t, dir, "decision_revisions"))
 			assert.True(t, hasTable(t, dir, "push_subscriptions"))
@@ -156,7 +157,7 @@ func TestEveryToolOfTheBinaryAsClaudeCodeReadsIt(t *testing.T) {
 
 	for _, on := range []bool{true, false} {
 		config := writeConfig(t, t.TempDir(), validConfig+fakeOn+"[modules.notes]\nenabled = true\n[modules.tasks]\nenabled = true\n"+
-			"[modules.push]\nenabled = true\n[modules.knowledge]\nenabled = "+strconv.FormatBool(on)+"\n")
+			"[modules.push]\nenabled = true\n[modules.calendar]\nenabled = true\n[modules.knowledge]\nenabled = "+strconv.FormatBool(on)+"\n")
 
 		d, err := openData(t.Context(), filepath.Join(t.TempDir(), "data"), config, nil)
 		require.NoError(t, err)

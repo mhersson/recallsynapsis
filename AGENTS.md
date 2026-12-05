@@ -142,9 +142,10 @@ Every package states its one responsibility in its package comment, and
   `run(args, stdin, stdout, stderr)`, which the tests call in process; each
   verb registers itself from an `init` in its own file. `datadir.go` holds
   `modules`, the list of the binary's feature modules, which is notes, tasks,
-  knowledge and push, with the fake after it in the tests, and every verb that
-  opens the database builds them all, so every module's migrations run whether
-  it is on or not, and gives them the configuration's `public_url`.
+  calendar, knowledge and push, with the fake after it in the tests, and every
+  verb that opens the database builds them all, so every module's migrations
+  run whether it is on or not, and gives them the configuration's
+  `public_url`.
   `serve` gives the modules the hub of the event streams, whose streams end
   as a signal begins the shutdown, runs the jobs of the modules switched on
   and the nightly backup, and stops them before the store closes.
@@ -194,6 +195,33 @@ Every package states its one responsibility in its package comment, and
   lacks, and no more snapshots than it keeps. Of what it finds there it
   removes only regular files with exactly a snapshot's name. It tells when
   the newest snapshot was made, and owns no table.
+- `internal/calendar`: the calendar module. It keeps each user's events, each
+  in one of the user's areas, named by the area's slug, in the personal area
+  when it names none: a title, one line of at most 200 characters; a
+  description, Markdown of at most 4,000, or none; where, one line of at most
+  500, or none; a start and an end, `starts` and `ends`; the name of the
+  configured `timezone` its times were written in, which nothing sets or
+  shows; and an identifier, random and unique, made with the event and changed
+  by nothing after. The caps are fixed, are no keys and hold for every writer.
+  The start and the end of an event that lasts all day are dates,
+  `YYYY-MM-DD`, both counted, and those of one with a time are wall-clock
+  times, `YYYY-MM-DDTHH:MM`, read in the configured `timezone`; both have one
+  form, which says which the event is, and are kept as text, so no zone ever
+  shifts them. Made with no end, an event with a time is an hour long and one
+  that lasts all day is that one day. An end before its start is refused, and
+  so is an end at the start of an event with a time, which may end on a later
+  day. A change gives only its fields, keeps the end when it gives none, and
+  the last one wins: an event keeps no history. A list gives each event with a
+  day in a span of at most 366 days, both ends counted, the soonest first, as
+  an occurrence: the date it has in its series, the day it starts, its
+  `starts` and `ends` with the weekday of each, and no description. An event
+  that began before the span and still lasts is in it, and one that ends at
+  00:00 is not on the day it ends. Beside them a list gives `now`, the date,
+  its weekday, the time, the time zone and the ISO week, since a week starts
+  on Monday, and `has_events`, whether the user has any event at all; with no
+  span it gives those alone. Over REST only the session cookie makes, changes
+  or deletes an event, which is deleted for good, and every route that reads
+  asks for `read`. It owns the table `events`.
 - `internal/config`: reads the configuration file strictly: an unknown key, a
   wrong type or an unusable value is refused with the key named. It keeps
   each `[modules.NAME]` table as read, and decodes one as strictly for its
