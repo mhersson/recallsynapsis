@@ -114,7 +114,10 @@ func (f fields) days(lo string) iter.Seq[string] {
 			k = between(first, lo) / step[2]
 		}
 
-		for n := k; ; k++ {
+		// k counts the steps, a date that does not exist among them, and n the days alone.
+		n := k
+
+		for ; ; k++ {
 			at := time.Date(y+k*step[0], m+time.Month(k*step[1]), d+k*step[2], 0, 0, 0, 0, time.UTC)
 			if at.Year() > 9999 {
 				return
