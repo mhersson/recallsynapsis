@@ -78,6 +78,8 @@ func TestEveryVerbAppliesTheMigrationsOfAModuleThatIsOff(t *testing.T) {
 			assert.True(t, hasTable(t, dir, "events"))
 			assert.True(t, hasTable(t, dir, "events_fts"))
 			assert.True(t, hasTable(t, dir, "event_exceptions"))
+			assert.True(t, hasTable(t, dir, "event_notify"))
+			assert.True(t, hasTable(t, dir, "event_notified"))
 			assert.True(t, hasTable(t, dir, "decisions"))
 			assert.True(t, hasTable(t, dir, "decision_revisions"))
 			assert.True(t, hasTable(t, dir, "push_subscriptions"))

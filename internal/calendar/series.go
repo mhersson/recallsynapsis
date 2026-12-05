@@ -269,11 +269,6 @@ func (cal calendar) spread(ctx context.Context, slugs map[int64]string, userID i
 	}
 
 	out := []row{}
-	keep := func(r row) {
-		if touches(r.Starts, r.Ends, from, to) {
-			out = append(out, r)
-		}
-	}
 
 	for _, s := range all {
 		area, err := slug(slugs, s.id, s.area)
@@ -281,29 +276,50 @@ func (cal calendar) spread(ctx context.Context, slugs map[int64]string, userID i
 			return nil, err
 		}
 
-		for date := range s.days(plus(from, -s.length())) {
-			if date > to {
-				break
-			}
+		out = append(out, s.within(s.id, xs[s.id], area, from, to)...)
+	}
 
-			if _, ok := xs[s.id][date]; !ok {
-				keep(s.shown(s.id, date, exception{}, area))
-			}
-		}
+	slices.SortFunc(out, soonest)
 
-		for date, x := range xs[s.id] {
-			if !x.cancelled {
-				keep(s.shown(s.id, date, x, area))
-			}
+	return out, nil
+}
+
+// within gives the occurrences of the series f of the event id, in the area
+// whose slug is area, with time on a day from from to to, in no order; xs
+// are its cancelled and changed days.
+func (f fields) within(id int64, xs map[string]exception, area, from, to string) []row {
+	var out []row
+
+	keep := func(r row) {
+		if touches(r.Starts, r.Ends, from, to) {
+			out = append(out, r)
 		}
 	}
 
-	slices.SortFunc(out, func(a, b row) int {
-		return cmp.Or(strings.Compare(a.Starts, b.Starts), strings.Compare(a.Ends, b.Ends), cmp.Compare(a.ID, b.ID),
-			strings.Compare(a.Occurrence, b.Occurrence))
-	})
+	for date := range f.days(plus(from, -f.length())) {
+		if date > to {
+			break
+		}
 
-	return out, nil
+		if _, ok := xs[date]; !ok {
+			keep(f.shown(id, date, exception{}, area))
+		}
+	}
+
+	for date, x := range xs {
+		if !x.cancelled {
+			keep(f.shown(id, date, x, area))
+		}
+	}
+
+	return out
+}
+
+// soonest orders occurrences by their start, then their end. A date sorts
+// before a time on it, so what lasts all day comes before what has a time.
+func soonest(a, b row) int {
+	return cmp.Or(strings.Compare(a.Starts, b.Starts), strings.Compare(a.Ends, b.Ends), cmp.Compare(a.ID, b.ID),
+		strings.Compare(a.Occurrence, b.Occurrence))
 }
 
 // exceptions gives the cancelled and changed days of the user's events, or

@@ -96,6 +96,40 @@ func (cal calendar) serveDelete(w http.ResponseWriter, r *http.Request) error {
 	return nil
 }
 
+// serveKinds answers the caller's kinds of notification.
+func (cal calendar) serveKinds(w http.ResponseWriter, r *http.Request) error {
+	k, err := cal.readKinds(r.Context())
+	if err != nil {
+		return err
+	}
+
+	module.Reply(w, http.StatusOK, k)
+
+	return nil
+}
+
+// serveChangeKinds sets the kinds of notification the body gives, keeps the
+// others, and answers them all.
+func (cal calendar) serveChangeKinds(w http.ResponseWriter, r *http.Request) error {
+	k, err := cal.readKinds(r.Context())
+	if err != nil {
+		return err
+	}
+
+	// Decoded over the kinds kept, a body changes only the fields it gives.
+	if err := module.Decode(w, r, &k); err != nil {
+		return err
+	}
+
+	if err := cal.keepKinds(r.Context(), k); err != nil {
+		return err
+	}
+
+	module.Reply(w, http.StatusOK, k)
+
+	return nil
+}
+
 // target reads the id in the path, and ?occurrence=, the date of the one day
 // a route acts on, or "" for the whole event. An id that is not a number names
 // no event, and an occurrence given empty names no day, so a request meant

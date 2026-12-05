@@ -302,8 +302,27 @@ Every package states its one responsibility in its package comment, and
   `until` is refused, and saves nothing, unless its `today` is the date in the
   configured `timezone`, with a line that gives that date, its weekday, the
   time zone and the ISO week; REST takes no `today`. No tool deletes an event
-  or cancels a day of one. It owns the tables `events`, `event_exceptions` and
-  `events_fts`.
+  or cancels a day of one. Its job, every 30 seconds, keeps the moment it has
+  notified up to and hands `Deps.Notify`, for the user each event is of, what
+  came due after that moment and not after now: of each occurrence with a
+  time, a cancelled day left out and a changed day at its changed times, a
+  reminder at its start, an instant in the configured `timezone`, less the
+  user's minutes, unless it has ended by now, with its title over its times,
+  where it is and its area's name, but the personal area's, opening the
+  event, on that day when it repeats; and at the morning hour on today's date
+  in the configured `timezone`, how many events today holds and their titles,
+  those that last all day first, then those with a time that start today, by
+  time, each after its start time, opening that day in Day, and nothing on a
+  day with nothing. So a reminder does not keep to today's date: an event at
+  00:05 is reminded before midnight. A run after the server was down sends a
+  reminder late while its event lasts, and no morning of a day before, the
+  very first sends nothing, and one the stop cuts short keeps no moment. A
+  user's two kinds, `before`, on, with `before_minutes` at 15, one of 0, 5,
+  10, 15, 30 and 60, and `morning`, on, with `morning_at` at 07:00, until the
+  user changes one, are read and changed at `/api/calendar/notify` with the
+  session cookie alone, each change told to the user's open streams. It owns
+  the tables `events`, `event_exceptions`, `events_fts`, `event_notify` and
+  `event_notified`.
 - `internal/config`: reads the configuration file strictly: an unknown key, a
   wrong type or an unusable value is refused with the key named. It keeps
   each `[modules.NAME]` table as read, and decodes one as strictly for its

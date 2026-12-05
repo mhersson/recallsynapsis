@@ -51,7 +51,7 @@ verb starts, so a change takes effect at the next start.
 | --- | --- | --- |
 | `listen` | `127.0.0.1:7119` | the host and port served on, in plain HTTP |
 | `public_url` | none, required | the address people reach Recall Synapsis at: `http` or `https`, with a host and no path, query or user, such as `https://recall.example.org` |
-| `timezone` | `UTC` | the time zone the nightly backup's time, a snapshot's day and an event's times are read in, in which tasks and the calendar tell which day it is, and at whose midnight a notification stops waiting at a push service, such as `Europe/Oslo` |
+| `timezone` | `UTC` | the time zone the nightly backup's time, a snapshot's day, an event's times and the hours of the notifications are read in, in which tasks and the calendar tell which day it is, and at whose midnight a notification stops waiting at a push service, such as `Europe/Oslo` |
 | `owner` | none, required | the name the owner signs in with |
 | `backup.dir` | none | the directory backups go to; with none there are no nightly backups |
 | `backup.at` | `03:00` | the time of day of the nightly backup, as `HH:MM` on a 24-hour clock |
@@ -96,7 +96,9 @@ lasts all day or times of day read in `timezone`. It has no key but `enabled`.
 Its caps are fixed and are no keys: a title is one line of at most 200
 characters, a description at most 4,000 and where one line of at most 500, and
 a text over its cap is refused wherever it comes from. Its week starts on
-Monday, whatever `week_start` of tasks says.
+Monday, whatever `week_start` of tasks says. Its notifications are no keys
+either: each user sets them in Settings
+([running.md](running.md#notifications)).
 
 | Key | Default | Meaning |
 | --- | --- | --- |

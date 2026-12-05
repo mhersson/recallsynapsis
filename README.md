@@ -156,10 +156,12 @@ session renames a project or archives one.
   session cookie alone. Tasks sends four kinds, of the open tasks: a reminder
   at a task's start time, and what the day holds at a morning hour, both on at
   first; and, once switched on, the tasks due tomorrow and those planned for
-  today with no start time today, each at its own hour. Each kind is switched,
-  and its hour set, in Settings under Notifications too, with the session
-  cookie alone: a switch applies the moment it is flipped, and an hour waits
-  for Save.
+  today with no start time today, each at its own hour. Calendar sends two,
+  both on at first: a reminder before an event with a time starts, 15 minutes
+  before unless set to another wait of up to an hour, and the day's events at
+  a morning hour. Each kind is switched, and its hour or wait set, in Settings
+  under Notifications too, with the session cookie alone: a switch applies the
+  moment it is flipped, and an hour or a wait waits for Save.
 - Its search, in the web app, at `GET /api/search` and as the MCP tool
   `search`, asks every module switched on. Notes finds the notes, archived or
   not, that hold every word given, in their title, body or tags, Tasks the

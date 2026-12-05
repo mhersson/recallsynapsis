@@ -7,8 +7,10 @@
 // overlaps, and tells which day it is. An event keeps no history: the last
 // change wins. A note or a task may link to an event, which lists what links
 // to it and keeps no links of its own. It searches the events through an
-// index of their title, description and where. It owns the tables events,
-// event_exceptions and events_fts.
+// index of their title, description and where. It notifies each user, as they
+// chose, before an event with a time starts and in the morning of the day's
+// events. It owns the tables events, event_exceptions, events_fts,
+// event_notify and event_notified.
 package calendar
 
 import (
@@ -33,7 +35,9 @@ import (
 // calendars. The index keeps no copy of the text, which a hit reads from the
 // event. A day of a series cancelled or changed on its own is a row of
 // event_exceptions, by the date it has in its series, whose NULL fields have
-// the series' values.
+// the series' values. A user has a row of event_notify once they change a
+// kind of notification, and event_notified is one row: the moment notified
+// up to.
 var migrations = []store.Migration{{Version: 1, SQL: `
 CREATE TABLE events (
 	id          INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -76,6 +80,19 @@ CREATE TABLE event_exceptions (
 	ends        TEXT,
 	PRIMARY KEY (event_id, occurrence)
 ) WITHOUT ROWID;
+`}, {Version: 5, SQL: `
+CREATE TABLE event_notify (
+	user_id        INTEGER PRIMARY KEY REFERENCES users (id) ON DELETE CASCADE,
+	before         INTEGER NOT NULL,
+	before_minutes INTEGER NOT NULL,
+	morning        INTEGER NOT NULL,
+	morning_at     TEXT NOT NULL
+);
+
+CREATE TABLE event_notified (
+	id INTEGER PRIMARY KEY CHECK (id = 1),
+	at INTEGER NOT NULL
+);
 `}}
 
 const (
@@ -109,7 +126,10 @@ func New(d module.Deps) module.Module {
 			{Pattern: "GET /api/calendar/{id}", Access: module.Read, Serve: cal.serveGet},
 			{Pattern: "PATCH /api/calendar/{id}", Access: module.Owner, Serve: cal.serveChange},
 			{Pattern: "DELETE /api/calendar/{id}", Access: module.Owner, Serve: cal.serveDelete},
+			{Pattern: "GET /api/calendar/notify", Access: module.Owner, Serve: cal.serveKinds},
+			{Pattern: "PATCH /api/calendar/notify", Access: module.Owner, Serve: cal.serveChangeKinds},
 		},
+		Jobs: []module.Job{{Name: "notify", Every: 30 * time.Second, Run: cal.notify}},
 	}
 }
 

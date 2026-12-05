@@ -346,12 +346,29 @@ the user at once, with the session cookie alone: `GET /api/tasks/notify` reads
 the four and their hours, and `PATCH /api/tasks/notify` changes those it is
 given.
 
+The calendar sends two kinds of notification, each to the user whose events
+it names:
+
+- before an event with a time starts, its title over its times, where it is
+  and its area, but the personal one, read in `timezone`; an event that lasts
+  all day and a cancelled day of one that repeats send none, and a day of it
+  changed on its own is reminded at its own time;
+- at a morning hour, the day's events: how many, and their titles, those
+  that last all day first, then those with a time that start today, by time.
+
+At first both are on, the reminder 15 minutes before an event starts and the
+morning at 07:00. The wait is 0, 5, 10, 15, 30 or 60 minutes. Each kind is
+switched on or off, and its wait or its hour set, in Settings under
+Notifications, with the session cookie alone: `GET /api/calendar/notify`
+reads the two, and `PATCH /api/calendar/notify` changes those it is given.
+
 The server looks every 30 seconds and keeps the moment it has notified up to,
 so each notification is sent once. One whose time passed while the server was
-down is sent late as it starts again, if it is still the same day in
-`timezone`, and else never. One whose time passed while push was off is not
-sent when push is switched on. A server stopped while it sends may send that
-notification again as it starts, and the second replaces the first.
+down is sent late as it starts again: the reminder of an event while the
+event lasts, and any other if it is still the same day in `timezone`; else
+never. One whose time passed while push was off is not sent when push is
+switched on. A server stopped while it sends may send that notification
+again as it starts, and the second replaces the first.
 
 The server must be able to reach, on port 443, the push service of each
 browser in use, which the browser names as it turns notifications on:
@@ -362,7 +379,8 @@ makers run them today.
 A message is encrypted for the browser alone. Its push service sees when it is
 sent, its size, the server's address and `public_url`, and its tag, which
 names what it is about so that a newer one replaces it; never its words. It
-waits there until the day ends in `timezone`.
+waits there until the day ends in `timezone`, so the reminder of an event
+just after midnight, sent before it, waits only until midnight.
 
 A browser whose push service says it no longer knows it is forgotten. Any
 other failure is logged and kept on the browser, with the push service's host

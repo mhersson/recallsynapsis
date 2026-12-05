@@ -2,6 +2,7 @@ package calendar_test
 
 import (
 	"bufio"
+	"context"
 	"encoding/json"
 	"fmt"
 	"net/http"
@@ -50,7 +51,8 @@ var now = object{"date": "2026-11-24", "weekday": "Tuesday", "time": "00:30", "t
 
 // fixture serves a database whose user ada has her personal area and the
 // projects Garden and Orchard, and whose user grace has her personal area and
-// a project Garden of her own, with notes switched on beside the calendar.
+// a project Garden of her own, with notes switched on beside the calendar,
+// and bell, a module that keeps what it is asked to deliver.
 // Over REST only a session changes an event, and each sign-in spends an
 // argon2 run, so a test signs in once.
 type fixture struct {
@@ -61,6 +63,9 @@ type fixture struct {
 	hub    *api.Hub
 	clock  atomic.Int64 // the Unix milliseconds of the last reading of the clock
 	zone   *time.Location
+	notify func(context.Context) error // the job of the calendar, nil while it is off
+	rang   []rang                      // what bell was asked to deliver
+	cut    context.CancelFunc          // when set, bell calls it as it delivers
 	users  map[string]int64
 	laptop string // ada's write token
 	phone  string // ada's read token
@@ -137,7 +142,7 @@ func newDatabase(t *testing.T) *fixture {
 func (f *fixture) load(t *testing.T, table object) {
 	t.Helper()
 
-	tables := map[string]map[string]any{"notes": {"enabled": true}}
+	tables := map[string]map[string]any{"notes": {"enabled": true}, "bell": {"enabled": true}}
 	if table != nil {
 		tables["calendar"] = table
 	}
@@ -145,11 +150,28 @@ func (f *fixture) load(t *testing.T, table object) {
 	// Each reading of the clock is a millisecond on from the last, so no two writes share a time.
 	now := func() time.Time { return time.UnixMilli(f.clock.Add(1)) }
 
-	ms, err := f.core.LoadModules(t.Context(), []func(module.Deps) module.Module{notes.New, calendar.New}, &config.Config{Modules: tables},
+	bell := func(module.Deps) module.Module {
+		return module.Module{Name: "bell", Deliver: func(_ context.Context, userID int64, m module.Message) {
+			f.rang = append(f.rang, rang{userID, m})
+
+			if f.cut != nil {
+				f.cut()
+			}
+		}}
+	}
+
+	ms, err := f.core.LoadModules(t.Context(), []func(module.Deps) module.Module{notes.New, calendar.New, bell}, &config.Config{Modules: tables},
 		module.Deps{Now: now, Zone: f.zone, Dir: f.dir, Changed: f.hub.Changed})
 	require.NoError(t, err)
 
 	f.h = api.New(api.Deps{Auth: f.auth, Core: f.core, Modules: ms, PublicURL: "https://recall.example.org", Hub: f.hub})
+	f.notify = nil
+
+	for _, m := range ms.On() {
+		if m.Name == "calendar" {
+			f.notify = m.Jobs[0].Run
+		}
+	}
 }
 
 // signIn gives the session of the user named name, as do takes it.
@@ -857,4 +879,12 @@ func TestEachWriteReachesAnOpenStream(t *testing.T) {
 	use(t, f.client(t, f.grace), "create_event", object{"title": "Hers", "starts": "2026-12-05", "today": today})
 	use(t, laptop, "update_event", object{"ref": choir["ref"], "occurrence": "2026-12-16", "title": "Carols"})
 	expect(choir, "garden") // and not grace's
+
+	code, got = f.do(t, http.MethodPatch, "/api/calendar/notify", `{"before_minutes":45}`, web)
+	refused(t, http.StatusBadRequest, code, got)
+
+	code, got = f.do(t, http.MethodPatch, "/api/calendar/notify", `{"morning":false}`, web)
+	require.Equal(t, http.StatusOK, code, got)
+	assert.JSONEq(t, `{"module":"calendar","kind":"notify","id":0,"area":0}`, strings.TrimPrefix(next(), "data: "),
+		"a change of the kinds, and not the refused one")
 }
