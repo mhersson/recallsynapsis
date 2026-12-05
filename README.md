@@ -79,7 +79,9 @@ session renames a project or archives one.
 - Calendar keeps events in the areas, each with its title, a description,
   where, and a start and an end: the days of an event that lasts all day, or
   times of day in the configured time zone, kept as written, for an event that
-  may run past midnight. Its REST API, at `/api/calendar`, lists the events of
+  may run past midnight. An event repeats every day, week, month or year,
+  without end, until a date or a number of times, at the same time of day
+  whatever the clocks do. Its REST API, at `/api/calendar`, lists the events of
   a span of up to 366 days, in every area or one, the soonest first, with which
   day it is and its week, reads one, and makes, changes and deletes one for
   good, which only a signed-in session does. Search finds an event by a word of

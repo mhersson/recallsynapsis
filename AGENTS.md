@@ -199,37 +199,52 @@ Every package states its one responsibility in its package comment, and
   in one of the user's areas, named by the area's slug, in the personal area
   when it names none: a title, one line of at most 200 characters; a
   description, Markdown of at most 4,000, or none; where, one line of at most
-  500, or none; a start and an end, `starts` and `ends`; the name of the
-  configured `timezone` its times were written in, which nothing sets or
-  shows; and an identifier, random and unique, made with the event and changed
-  by nothing after. The caps are fixed, are no keys and hold for every writer.
-  The start and the end of an event that lasts all day are dates,
+  500, or none; a start and an end, `starts` and `ends`; how it repeats; the
+  name of the configured `timezone` its times were written in, which nothing
+  sets or shows; and an identifier, random and unique, made with the event and
+  changed by nothing after. The caps are fixed, are no keys and hold for every
+  writer. The start and the end of an event that lasts all day are dates,
   `YYYY-MM-DD`, both counted, and those of one with a time are wall-clock
   times, `YYYY-MM-DDTHH:MM`, read in the configured `timezone`; both have one
   form, which says which the event is, and are kept as text, so no zone ever
   shifts them. Made with no end, an event with a time is an hour long and one
   that lasts all day is that one day. An end before its start is refused, and
   so is an end at the start of an event with a time, which may end on a later
-  day. A change gives only its fields, keeps the end when it gives none, and
-  the last one wins: an event keeps no history. A list gives each event with a
-  day in a span of at most 366 days, both ends counted, the soonest first, as
-  an occurrence: the date it has in its series, the day it starts, its
-  `starts` and `ends` with the weekday of each, and no description. An event
-  that began before the span and still lasts is in it, and one that ends at
-  00:00 is not on the day it ends. Beside them a list gives `now`, the date,
-  its weekday, the time, the time zone and the ISO week, since a week starts
-  on Monday, and `has_events`, whether the user has any event at all; with no
-  span it gives those alone. Over REST only the session cookie makes, changes
-  or deletes an event, which is deleted for good, and every route that reads
-  asks for `read`. An event keeps no links of its own: a link to one shows its
-  title and the kind `event`, with no state, a link to a deleted one leads
-  nowhere, and an event in full gives the items that link to it, each as the
-  core resolves it. It searches the events for every word of a query, in the
-  title, the description and where and in any case, as notes does, through an
-  FTS5 index with the trigram tokenizer, which every write keeps level, which
-  keeps no copy of the text, and which deleting an event rewrites; a hit's
-  title is the event's and its snippet is from its description. It owns the
-  tables `events` and `events_fts`.
+  day. An event repeats not at all, or, as `repeats`, `daily`, `weekly` on its
+  start's weekday, `monthly` on its start's day of the month, or `yearly` on
+  its start's day and month: without end, until a date, `until`, which is
+  counted and is never before the first day, or a number of times, `times`, at
+  least 1, never both. A date that does not exist, such as the 31st of a month
+  of 30 days or 29 February of a common year, is left out and not counted, as
+  iCalendar has it. Each occurrence has the series' wall-clock times and its
+  length in days on its own date, stepped by the calendar, so it keeps its time
+  across a change of the clocks, and nothing keeps an instant. A change gives
+  only its fields, keeps the end when it gives none, and the last one wins: an
+  event keeps no history. In a change `repeats` as `""` repeats no more and
+  takes the end with it, `until` as `""` or `times` as 0 repeats without end,
+  and either end given clears the other, so only two values given together are
+  refused. A list gives each occurrence with a day in a span of at most 366
+  days, both ends counted, the soonest first: the date it has in its series,
+  its `starts` and `ends` with the weekday of each, how its event repeats, and
+  no description. An occurrence that began before the span and still lasts is
+  in it, and one that ends at 00:00 is not on the day it ends. Beside them a
+  list gives `now`, the date, its weekday, the time, the time zone and the ISO
+  week, since a week starts on Monday, and `has_events`, whether the user has
+  any event at all; with no span it gives those alone. An event in full is the
+  event as its series has it from its first day, with its rule; for an event
+  that repeats, the series' own `starts` and `ends`, `next`, its first day not
+  before today, and `last`, its last day, `""` while it repeats without end;
+  and the items that link to it. Over REST only the session cookie makes,
+  changes or deletes an event, which is deleted for good, and every route that
+  reads asks for `read`. An event keeps no links of its own: a link to one
+  shows its title and the kind `event`, with no state, a link to a deleted one
+  leads nowhere, and an event in full gives the items that link to it, each as
+  the core resolves it. It searches the events for every word of a query, in
+  the title, the description and where and in any case, as notes does, through
+  an FTS5 index with the trigram tokenizer, which every write keeps level,
+  which keeps no copy of the text, and which deleting an event rewrites; a
+  hit's title is the event's and its snippet is from its description. It owns
+  the tables `events` and `events_fts`.
 - `internal/config`: reads the configuration file strictly: an unknown key, a
   wrong type or an unusable value is refused with the key named. It keeps
   each `[modules.NAME]` table as read, and decodes one as strictly for its

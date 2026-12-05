@@ -335,6 +335,8 @@ func TestAnEventIsMadeReadChangedAndDeleted(t *testing.T) {
 		"all_day": false, "starts": "2026-11-26T09:30", "starts_day": "Thursday", "ends": "2026-11-26T10:30", "ends_day": "Thursday",
 		"description": "Bring the card.\n\nAsk about the crown.", "uid": dentist["uid"], "changed_by": "web",
 		"created_at": dentist["created_at"], "changed_at": dentist["created_at"], "linked_from": []any{}, "now": now,
+		"occurrence": "2026-11-26", "repeats": "", "until": "", "times": float64(0),
+		"series_starts": "", "series_ends": "", "next": "", "last": "",
 	}, dentist, "an event with a time and no end is an hour long")
 	assert.NotEmpty(t, dentist["uid"])
 
@@ -347,7 +349,8 @@ func TestAnEventIsMadeReadChangedAndDeleted(t *testing.T) {
 		"id": harvest["id"], "ref": harvest["ref"], "title": "Harvest", "area": "personal", "where": "", "all_day": true,
 		"starts": "2026-11-28", "starts_day": "Saturday", "ends": "2026-11-28", "ends_day": "Saturday", "description": "",
 		"uid": harvest["uid"], "changed_by": "web", "created_at": harvest["created_at"], "changed_at": harvest["created_at"],
-		"linked_from": []any{}, "now": now,
+		"linked_from": []any{}, "now": now, "occurrence": "2026-11-28", "repeats": "", "until": "",
+		"times": float64(0), "series_starts": "", "series_ends": "", "next": "", "last": "",
 	}, harvest, "an event that names no area is in the personal area, and one that lasts all day with no end lasts that one day")
 	assert.NotEqual(t, dentist["uid"], harvest["uid"], "each event has its own identifier")
 	assert.Equal(t, dentist, f.read(t, dentist, f.phone))
@@ -559,6 +562,7 @@ func TestAListGivesTheEventsWithADayInItsSpan(t *testing.T) {
 	assert.Equal(t, object{
 		"id": dentist["id"], "ref": dentist["ref"], "title": "Dentist", "area": "garden", "where": "Storgata 1", "all_day": false,
 		"occurrence": "2026-11-26", "starts": "2026-11-26T09:30", "starts_day": "Thursday", "ends": "2026-11-26T10:30", "ends_day": "Thursday",
+		"repeats": "",
 	}, occurrences[1], "an occurrence gives no description")
 	assert.Equal(t, []any{"2026-11-20", true, "Friday", "Wednesday"},
 		[]any{occurrences[0]["occurrence"], occurrences[0]["all_day"], occurrences[0]["starts_day"], occurrences[0]["ends_day"]},

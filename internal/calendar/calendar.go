@@ -1,11 +1,12 @@
 // Package calendar keeps each user's events: each in one of the user's
 // areas, with its title, description and where, and a start and an end that
 // are dates, of an event that lasts all day, or wall-clock times read in the
-// configured time zone. It lists the events that fall on a span of days and
-// tells which day it is. An event keeps no history: the last change wins. A
-// note or a task may link to an event, which lists what links to it and keeps
-// no links of its own. It searches the events through an index of their
-// title, description and where. It owns the tables events and events_fts.
+// configured time zone. An event may repeat every day, week, month or year.
+// It lists the occurrences that fall on a span of days and tells which day it
+// is. An event keeps no history: the last change wins. A note or a task may
+// link to an event, which lists what links to it and keeps no links of its
+// own. It searches the events through an index of their title, description
+// and where. It owns the tables events and events_fts.
 package calendar
 
 import (
@@ -55,6 +56,10 @@ INSERT INTO events_fts (rowid, title, description, location) SELECT id, title, d
 CREATE TRIGGER events_fts_delete AFTER DELETE ON events BEGIN
 	DELETE FROM events_fts WHERE rowid = old.id;
 END;
+`}, {Version: 3, SQL: `
+ALTER TABLE events ADD COLUMN repeats TEXT NOT NULL DEFAULT '';
+ALTER TABLE events ADD COLUMN until TEXT NOT NULL DEFAULT '';
+ALTER TABLE events ADD COLUMN times INTEGER NOT NULL DEFAULT 0;
 `}}
 
 const (
@@ -100,48 +105,53 @@ type clock struct {
 	Week     int    `json:"week"` // the ISO week of the date, which starts on Monday
 }
 
-// row is what an occurrence and an event in full both give. starts and ends
-// are dates, YYYY-MM-DD, of an event that lasts all day, both counted, else
-// wall-clock times, YYYY-MM-DDTHH:MM; each day is the English name of the
-// weekday of the date beside it.
+// row is what an occurrence of a list and an event in full both give: an
+// event on one date of its series. starts and ends are dates, YYYY-MM-DD, of
+// an event that lasts all day, both counted, else wall-clock times,
+// YYYY-MM-DDTHH:MM; each day is the English name of the weekday of the date
+// beside it.
 type row struct {
-	ID        int64      `json:"id"`
-	Ref       module.Ref `json:"ref"`
-	Title     string     `json:"title"`
-	Area      string     `json:"area"` // its slug
-	Where     string     `json:"where"`
-	AllDay    bool       `json:"all_day"`
-	Starts    string     `json:"starts"`
-	StartsDay string     `json:"starts_day"`
-	Ends      string     `json:"ends"`
-	EndsDay   string     `json:"ends_day"`
+	ID         int64      `json:"id"`
+	Ref        module.Ref `json:"ref"`
+	Title      string     `json:"title"`
+	Area       string     `json:"area"` // its slug
+	Where      string     `json:"where"`
+	AllDay     bool       `json:"all_day"`
+	Starts     string     `json:"starts"`
+	StartsDay  string     `json:"starts_day"`
+	Ends       string     `json:"ends"`
+	EndsDay    string     `json:"ends_day"`
+	Occurrence string     `json:"occurrence"` // the date it has in its series
+	Repeats    string     `json:"repeats"`    // how its event repeats, "" when it does not
+
+	area int64
 }
 
-// occurrence is an event on one date of its series, as a list gives it.
-type occurrence struct {
-	row
-	Occurrence string `json:"occurrence"` // the date it has in its series: the day it starts
-}
-
-// event is an event in full, with the items that link to it, and which day
-// it is.
+// event is an event in full, as its series has it from its first day, with
+// its rule, the items that link to it, and which day it is.
 type event struct {
 	row
-	Description string        `json:"description"`
-	UID         string        `json:"uid"` // made with the event and never changed
-	ChangedBy   string        `json:"changed_by"`
-	CreatedAt   time.Time     `json:"created_at"`
-	ChangedAt   time.Time     `json:"changed_at"`
-	LinkedFrom  []module.Item `json:"linked_from"`
-	Now         clock         `json:"now"`
+	Description  string        `json:"description"`
+	Until        string        `json:"until"`         // the last date a series may fall on, or ""
+	Times        int           `json:"times"`         // how many days a series falls on, or 0
+	SeriesStarts string        `json:"series_starts"` // of an event that repeats, the series' own, else ""
+	SeriesEnds   string        `json:"series_ends"`   // likewise
+	Next         string        `json:"next"`          // of an event that repeats, its first day not before today, else ""
+	Last         string        `json:"last"`          // of a series that ends, its last day, else ""
+	UID          string        `json:"uid"`           // made with the event and never changed
+	ChangedBy    string        `json:"changed_by"`
+	CreatedAt    time.Time     `json:"created_at"`
+	ChangedAt    time.Time     `json:"changed_at"`
+	LinkedFrom   []module.Item `json:"linked_from"`
+	Now          clock         `json:"now"`
 }
 
 // page is what a list gives: the occurrences of its span, none when it asks
 // for no span, which day it is, and whether the caller has any event at all.
 type page struct {
-	Occurrences []occurrence `json:"occurrences,omitzero"`
-	Now         clock        `json:"now"`
-	HasEvents   bool         `json:"has_events"`
+	Occurrences []row `json:"occurrences,omitzero"`
+	Now         clock `json:"now"`
+	HasEvents   bool  `json:"has_events"`
 }
 
 // span is what a list asks for: the dates from and to, or neither, and an
@@ -159,7 +169,10 @@ type draft struct {
 	Where       string `json:"where,omitempty"`
 	Area        string `json:"area,omitempty"`
 	Starts      string `json:"starts"`
-	Ends        string `json:"ends,omitempty"` // left out, an hour after a time or the day of a date
+	Ends        string `json:"ends,omitempty"`    // left out, an hour after a time or the day of a date
+	Repeats     string `json:"repeats,omitempty"` // daily, weekly, monthly or yearly; left out, it does not repeat
+	Until       string `json:"until,omitempty"`   // the last date it may fall on
+	Times       int    `json:"times,omitempty"`   // how many days it falls on
 }
 
 // change is what a change sets; a nil field stays as it is.
@@ -170,6 +183,9 @@ type change struct {
 	Area        *string `json:"area,omitempty"`
 	Starts      *string `json:"starts,omitempty"`
 	Ends        *string `json:"ends,omitempty"`
+	Repeats     *string `json:"repeats,omitempty"` // "" repeats no more, and ends with it
+	Until       *string `json:"until,omitempty"`   // "" repeats without end; either end given clears the other
+	Times       *int    `json:"times,omitempty"`   // 0 repeats without end
 }
 
 // fields are what an event holds but its identity.
@@ -178,6 +194,15 @@ type fields struct {
 	area                      int64
 	starts, ends              string
 	zone                      string // the one its times were written in
+	repeats, until            string
+	times                     int
+}
+
+// fieldColumns are an event's fields, in the order targets gives them.
+const fieldColumns = `title, description, location, area_id, starts, ends, zone, repeats, until, times`
+
+func (f *fields) targets() []any {
+	return []any{&f.title, &f.description, &f.where, &f.area, &f.starts, &f.ends, &f.zone, &f.repeats, &f.until, &f.times}
 }
 
 // apply sets on f what ch gives, with area the id of the area it names, and
@@ -207,6 +232,25 @@ func (f *fields) apply(ch change, area int64, zone string) {
 
 	if ch.Starts != nil || ch.Ends != nil {
 		f.zone = zone
+	}
+
+	if ch.Repeats != nil {
+		f.repeats = *ch.Repeats
+		if f.repeats == "" {
+			f.until, f.times = "", 0
+		}
+	}
+
+	if ch.Until != nil || ch.Times != nil {
+		f.until, f.times = "", 0
+
+		if ch.Until != nil {
+			f.until = *ch.Until
+		}
+
+		if ch.Times != nil {
+			f.times = *ch.Times
+		}
 	}
 }
 
@@ -240,7 +284,7 @@ func (f fields) check() error {
 		return fmt.Errorf("an event with a time ends after it starts, and ends %s is when it starts: %w", f.ends, store.ErrInvalid)
 	}
 
-	return nil
+	return f.checkRule()
 }
 
 // form is the layout s is written in, time.DateOnly or minute, written as
@@ -258,9 +302,7 @@ func form(s string) string {
 
 // weekday is the English name of the weekday of the date s starts with.
 func weekday(s string) string {
-	d, _ := time.Parse(time.DateOnly, s[:len(time.DateOnly)])
-
-	return d.Weekday().String()
+	return midnight(s).Weekday().String()
 }
 
 // today is which day it is in the configured zone.
@@ -273,9 +315,6 @@ func (cal calendar) today() clock {
 	}
 }
 
-// columns are a row's, in the order scanRow reads them.
-const columns = `id, area_id, title, location, starts, ends`
-
 const (
 	// index writes the event ?1 into the search index as it now stands.
 	index = `REPLACE INTO events_fts (rowid, title, description, location) SELECT id, title, description, location FROM events WHERE id = ?1`
@@ -283,30 +322,6 @@ const (
 	// rows in it, whose text a backup would copy until a merge drops them.
 	purge = `INSERT INTO events_fts (events_fts) VALUES ('optimize')`
 )
-
-// scanRow reads a row of columns, and extra after it, naming its area by its
-// slug in slugs.
-func scanRow(sc interface{ Scan(dest ...any) error }, slugs map[int64]string, extra ...any) (row, error) {
-	var (
-		r    row
-		area int64
-	)
-
-	if err := sc.Scan(append([]any{&r.ID, &area, &r.Title, &r.Where, &r.Starts, &r.Ends}, extra...)...); err != nil {
-		return row{}, err
-	}
-
-	// Each event is in an area of its user, so one outside them is another user's.
-	slug, ok := slugs[area]
-	if !ok {
-		return row{}, fmt.Errorf("event %d is in no area of the caller", r.ID)
-	}
-
-	r.Ref, r.Area, r.AllDay = module.NewRef(name, r.ID), slug, len(r.Starts) == len(time.DateOnly)
-	r.StartsDay, r.EndsDay = weekday(r.Starts), weekday(r.Ends)
-
-	return r, nil
-}
 
 // places gives the slug of each area of the user by its id, and the id of
 // their personal area.
@@ -331,6 +346,17 @@ func (cal calendar) places(ctx context.Context, userID int64) (map[int64]string,
 	return slugs, personal, nil
 }
 
+// slug is the slug of the area of the event id in slugs, the user's areas.
+// Each event is in an area of its user, so one outside them is another user's.
+func slug(slugs map[int64]string, id, area int64) (string, error) {
+	s, ok := slugs[area]
+	if !ok {
+		return "", fmt.Errorf("calendar: event %d is in no area of the caller", id)
+	}
+
+	return s, nil
+}
+
 // check refuses a span that is not two dates, to not before from and at most
 // maxSpan days in all; neither date is no span.
 func (s span) check() error {
@@ -344,20 +370,19 @@ func (s span) check() error {
 		}
 	}
 
-	switch first, _ := time.Parse(time.DateOnly, s.from); {
+	switch {
 	case s.to < s.from:
 		return fmt.Errorf("to %s is before from %s: %w", s.to, s.from, store.ErrInvalid)
-	case s.to > first.AddDate(0, 0, maxSpan-1).Format(time.DateOnly):
+	case s.to > plus(s.from, maxSpan-1):
 		return fmt.Errorf("a span is at most %d days, both ends counted: %w", maxSpan, store.ErrInvalid)
 	}
 
 	return nil
 }
 
-// list gives an occurrence of each of the caller's events with a day in s's
-// span, the soonest first, which day it is and whether the caller has any
-// event at all. An event that began before the span and still lasts is in
-// it, and one that ends at 00:00 is not on the day it ends.
+// list gives each occurrence of the caller's events with a day in s's span,
+// the soonest first, which day it is and whether the caller has any event at
+// all.
 func (cal calendar) list(ctx context.Context, s span) (page, error) {
 	c, _ := module.CallerFrom(ctx)
 
@@ -391,29 +416,17 @@ func (cal calendar) list(ctx context.Context, s span) (page, error) {
 		return page{}, err
 	}
 
-	// Every start on to or before it is at most to||'T23:59'. An end that is a
-	// date is on its own day, and one that is a time is on from only after
-	// from's midnight.
-	rows, err := cal.Store.QueryContext(ctx, `SELECT `+columns+` FROM events WHERE user_id = ?1 AND ?2 IN (0, area_id)
-		AND starts <= ?4 || 'T23:59' AND (ends = ?3 OR ends > ?3 || 'T00:00') ORDER BY starts, ends, id`, c.UserID, area, s.from, s.to)
+	all, err := cal.spread(ctx, slugs, c.UserID, s.from, s.to)
 	if err != nil {
-		return page{}, fmt.Errorf("calendar: list: %w", err)
+		return page{}, err
 	}
-	defer rows.Close()
 
-	out.Occurrences = []occurrence{}
+	out.Occurrences = []row{}
 
-	for rows.Next() {
-		r, err := scanRow(rows, slugs)
-		if err != nil {
-			return page{}, fmt.Errorf("calendar: list: %w", err)
+	for _, r := range all {
+		if area == 0 || r.area == area {
+			out.Occurrences = append(out.Occurrences, r)
 		}
-
-		out.Occurrences = append(out.Occurrences, occurrence{row: r, Occurrence: r.Starts[:len(time.DateOnly)]})
-	}
-
-	if err := rows.Err(); err != nil {
-		return page{}, fmt.Errorf("calendar: list: %w", err)
 	}
 
 	return out, nil
@@ -431,17 +444,37 @@ func (cal calendar) get(ctx context.Context, id int64) (event, error) {
 	return cal.read(ctx, slugs, c.UserID, id)
 }
 
-// read gives the user's event with the id in full, the items that link to it
-// each as the core resolves it for the caller.
+// read gives the user's event with the id in full, as its series has it from
+// its first day. The items that link to it are each as the core resolves them
+// for the caller.
 func (cal calendar) read(ctx context.Context, slugs map[int64]string, userID, id int64) (event, error) {
-	var (
-		out              event
-		created, changed int64
-		err              error
-	)
+	f, err := load(ctx, cal.Store, userID, id)
+	if err != nil {
+		return event{}, err
+	}
 
-	out.row, err = scanRow(cal.Store.QueryRowContext(ctx, `SELECT `+columns+`, description, uid, changed_by, created_at, changed_at FROM events
-		WHERE user_id = ? AND id = ?`, userID, id), slugs, &out.Description, &out.UID, &out.ChangedBy, &created, &changed)
+	area, err := slug(slugs, id, f.area)
+	if err != nil {
+		return event{}, err
+	}
+
+	date := dateOf(f.starts)
+	out := event{row: f.shown(id, date, area), Description: f.description, Until: f.until, Times: f.times, Now: cal.today()}
+
+	if f.repeats != "" {
+		out.SeriesStarts, out.SeriesEnds, out.Next = f.starts, f.ends, f.from(out.Now.Date)
+
+		if f.until != "" || f.times != 0 {
+			for d := range f.days(out.Next) {
+				out.Last = d
+			}
+		}
+	}
+
+	var created, changed int64
+
+	err = cal.Store.QueryRowContext(ctx, `SELECT uid, changed_by, created_at, changed_at FROM events WHERE id = ?`, id).
+		Scan(&out.UID, &out.ChangedBy, &created, &changed)
 	if errors.Is(err, sql.ErrNoRows) {
 		return event{}, fmt.Errorf("event %s: %w", module.NewRef(name, id), store.ErrNotFound)
 	}
@@ -459,7 +492,7 @@ func (cal calendar) read(ctx context.Context, slugs map[int64]string, userID, id
 		return event{}, err
 	}
 
-	out.CreatedAt, out.ChangedAt, out.Now = time.UnixMilli(created).UTC(), time.UnixMilli(changed).UTC(), cal.today()
+	out.CreatedAt, out.ChangedAt = time.UnixMilli(created).UTC(), time.UnixMilli(changed).UTC()
 
 	return out, nil
 }
@@ -506,7 +539,10 @@ func (cal calendar) create(ctx context.Context, d draft) (event, error) {
 		f.area = a.ID
 	}
 
-	f.apply(change{Title: &d.Title, Description: &d.Description, Where: &d.Where, Starts: &d.Starts, Ends: &d.Ends}, 0, cal.Zone.String())
+	f.apply(change{
+		Title: &d.Title, Description: &d.Description, Where: &d.Where, Starts: &d.Starts, Ends: &d.Ends, Repeats: &d.Repeats, Until: &d.Until,
+		Times: &d.Times,
+	}, 0, cal.Zone.String())
 
 	if f.ends == "" {
 		f.ends = f.starts
@@ -526,9 +562,10 @@ func (cal calendar) create(ctx context.Context, d draft) (event, error) {
 	err = cal.Store.Tx(ctx, func(tx *sql.Tx) error {
 		now := cal.Now().UnixMilli()
 
-		err := tx.QueryRowContext(ctx, `INSERT INTO events (user_id, area_id, uid, title, description, location, starts, ends, zone,
-			created_at, changed_at, changed_by) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id`,
-			c.UserID, f.area, rand.Text(), f.title, f.description, f.where, f.starts, f.ends, f.zone, now, now, c.Source).Scan(&id)
+		err := tx.QueryRowContext(ctx, `INSERT INTO events (user_id, area_id, uid, title, description, location, starts, ends, zone, repeats,
+			until, times, created_at, changed_at, changed_by) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id`,
+			c.UserID, f.area, rand.Text(), f.title, f.description, f.where, f.starts, f.ends, f.zone, f.repeats, f.until, f.times, now, now,
+			c.Source).Scan(&id)
 		if err != nil {
 			return fmt.Errorf("calendar: create: %w", err)
 		}
@@ -580,14 +617,10 @@ func (cal calendar) change(ctx context.Context, id int64, ch change) (event, err
 	)
 
 	err = cal.Store.Tx(ctx, func(tx *sql.Tx) error {
-		err := tx.QueryRowContext(ctx, `SELECT title, description, location, area_id, starts, ends, zone FROM events WHERE user_id = ? AND id = ?`,
-			c.UserID, id).Scan(&f.title, &f.description, &f.where, &f.area, &f.starts, &f.ends, &f.zone)
-		if errors.Is(err, sql.ErrNoRows) {
-			return fmt.Errorf("event %s: %w", module.NewRef(name, id), store.ErrNotFound)
-		}
+		var err error
 
-		if err != nil {
-			return fmt.Errorf("calendar: change: %w", err)
+		if f, err = load(ctx, tx, c.UserID, id); err != nil {
+			return err
 		}
 
 		was := f
@@ -602,8 +635,8 @@ func (cal calendar) change(ctx context.Context, id int64, ch change) (event, err
 		}
 
 		_, err = tx.ExecContext(ctx, `UPDATE events SET title = ?, description = ?, location = ?, area_id = ?, starts = ?, ends = ?, zone = ?,
-			changed_at = ?, changed_by = ? WHERE user_id = ? AND id = ?`,
-			f.title, f.description, f.where, f.area, f.starts, f.ends, f.zone, cal.Now().UnixMilli(), c.Source, c.UserID, id)
+			repeats = ?, until = ?, times = ?, changed_at = ?, changed_by = ? WHERE id = ?`,
+			f.title, f.description, f.where, f.area, f.starts, f.ends, f.zone, f.repeats, f.until, f.times, cal.Now().UnixMilli(), c.Source, id)
 		if err != nil {
 			return fmt.Errorf("calendar: change: %w", err)
 		}
