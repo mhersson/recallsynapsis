@@ -211,7 +211,7 @@ test('on a phone a day picked lists what it holds, in its order, and a day with 
   expect(picked()).toHaveAttribute('data-day', '2026-12-05')
   expect(listed().map(([title]) => title)).toEqual(['long weekend', 'chores', 'dentist', 'pay'])
   expect(listed().slice(0, 3).map(([, line]) => line)).toEqual([['garden', 'Fri-Sun 4-6 Dec'], ['10:00'], ['14:30-15:15']])
-  expect(within(page().querySelector('.cal-list')!).getAllByRole('link').map((a) => a.getAttribute('href'))).toEqual(['/tasks/1', '/tasks/2'])
+  expect(within(page().querySelector('.cal-list')!).getAllByRole('link').map((a) => a.getAttribute('href'))).toEqual(['/calendar/1?day=2026-12-05', '/tasks/1', '/calendar/2?day=2026-12-05', '/tasks/2'])
   expect(page().querySelectorAll('.cal-list button')).toHaveLength(0)
 
   await pick('2026-12-31')
@@ -351,7 +351,7 @@ test('events that overlap share their day side by side, two or three, with their
   expect(parts('alone')[0]).toHaveClass('two')
   expect(parts('short')[0]).not.toHaveClass('two')
   expect(parts('alone')[0]).toHaveStyle({ top: '680px', height: '40px' })
-  expect(page().querySelectorAll('.cal-hours a')).toHaveLength(0)
+  expect(parts('a')[0]).toHaveAttribute('href', '/calendar/1?view=week')
 })
 
 test('an event with a time is on each day it touches, cut flat at midnight, and one that ends at 00:00 is not on that day', async () => {
@@ -407,9 +407,8 @@ test('what has no time is in the row over the hours, a plan of several days acro
   ])
   expect(page().querySelector('.cal-top .cal-item[data-day="2026-12-05"]')).toHaveClass('cut-r')
   expect(blocks()).toEqual([['meeting', '2026-12-02', 0, 1]])
-  const [call] = page().querySelectorAll<HTMLAnchorElement>('.cal-hours a')
-  expect(page().querySelectorAll('.cal-hours a')).toHaveLength(1)
-  expect(call).toHaveClass('cal-at')
+  const [call] = page().querySelectorAll<HTMLAnchorElement>('.cal-hours .cal-at')
+  expect(page().querySelectorAll('.cal-hours .cal-at')).toHaveLength(1)
   expect(call.querySelector('.cal-t')!.textContent).toBe('call')
   expect(call.dataset.day).toBe('2026-12-03')
   expect(call).toHaveStyle({ top: '560px' })

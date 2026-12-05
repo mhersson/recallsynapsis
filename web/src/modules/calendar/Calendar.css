@@ -196,6 +196,14 @@ a.cal-item:hover {
   border: 1px solid var(--bg4);
 }
 
+/* A bar or a block that leads to its event keeps its fill under the pointer, and is outlined. */
+a.cal-bar:hover,
+a.cal-block:hover {
+  background: var(--bg-blue);
+  box-shadow: inset 0 0 0 1px var(--blue);
+  text-decoration: none;
+}
+
 /* Where the week's end or a full day cuts a bar, it is flat and open. */
 .cal-item.cut-l {
   margin-left: 0;
@@ -453,15 +461,48 @@ a.cal-at:hover {
   background: var(--grey0);
 }
 
-.cal-what {
-  flex: 1;
-  min-width: 0;
-}
-
 .cal-row.done .t1 {
   text-decoration: line-through;
   color: var(--grey1);
   font-weight: 400;
+}
+
+/* An event read: under its title its quiet line, then its lines, the first in the colour of the text and the rest quiet. */
+.ev-meta {
+  align-items: center;
+  margin-top: 2px;
+}
+
+.ev-meta .mk {
+  margin-top: 0;
+}
+
+.ev-lines {
+  margin-top: 12px;
+  font-size: 13.5px;
+  color: var(--grey2);
+}
+
+.ev-lines p {
+  margin: 0 0 2px;
+}
+
+.ev-lines p:first-child {
+  color: var(--fg);
+}
+
+.ev-read .md {
+  margin-top: 14px;
+}
+
+/* In the dialog its title is the dialog's heading, close over its quiet line, and Linked from keeps a section's head. */
+.dialog.ev > h2 {
+  margin-bottom: 2px;
+}
+
+.ev-read .sect-head h2 {
+  font-size: 13px;
+  margin: 0;
 }
 
 /* On a phone the views and the switch are the bar's first row, and Back, Forward, Today and the title its second. */

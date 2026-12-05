@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Link, useSearchParams } from 'react-router'
+import { Link, useParams, useSearchParams } from 'react-router'
 import { useAreas } from '../../api/areas.ts'
 import { useGet } from '../../api/client.ts'
 import { add, day } from '../../components/dates.ts'
@@ -9,6 +9,7 @@ import Switch from '../../components/Switch.tsx'
 import { useNarrow } from '../../components/useNarrow.ts'
 import { useModules } from '../../session.ts'
 import { useSpan, type Page } from './api.ts'
+import Event from './Event.tsx'
 import { MONTHS, entry, isDate, isoWeek, month, range, week, weeks } from './grid.ts'
 import Hours from './Hours.tsx'
 import { BackIcon, ForwardIcon } from './icons.tsx'
@@ -22,10 +23,26 @@ const HIDDEN = 'calendar_hide_dated'
 // The views, by their name in the address, where Month has none.
 const VIEWS = { month: 'Month', week: 'Week', day: 'Day' }
 
-// The calendar: a month, a week or a day of the events, with the other modules' dated items beside them unless this
-// browser hides them. The view, the day shown and the area chosen live in the address, so a reload keeps them; with no day
-// it shows the server's today, which it asks for first.
+// The calendar, and over it on desktop the event its address names, which is a page of its own on a phone.
 export default function Calendar() {
+  const narrow = useNarrow()
+  const id = Number(useParams().id) || undefined
+  const event = id && <Event key={id} id={id} />
+  return narrow && event ? (
+    event
+  ) : (
+    <>
+      <Shown />
+      {event}
+    </>
+  )
+}
+
+// A month, a week or a day of the events, with the other modules' dated items beside them unless this browser hides
+// them. The view, the day shown and the area chosen live in the address, so a reload keeps them; with no day it shows the
+// server's today, which it asks for first. An event leads to its own address, with the day it has in its series when it
+// repeats, and the calendar's query, so the calendar stays as it was behind it.
+function Shown() {
   const narrow = useNarrow()
   const [params, setParams] = useSearchParams()
   const areas = useAreas()
@@ -49,9 +66,9 @@ export default function Calendar() {
 
   const query = (next: Record<string, string>) => Object.entries({ view: view === 'month' ? '' : view, day: asked, area, ...next }).filter(([, v]) => v)
   const go = (next: Record<string, string>) => setParams(query(next), { replace: true })
-  const to = (next: Record<string, string>) => `/calendar?${new URLSearchParams(query(next))}`
+  const to = (next: Record<string, string>, path = '/calendar') => `${path}?${new URLSearchParams(query(next))}`
   const step = (n: number) => go({ day: view === 'month' ? month(shown, n) : add(shown, view === 'week' ? 7 * n : n) })
-  const all = span.got ? [...span.got.occurrences.map(entry), ...span.got.items] : []
+  const all = span.got ? [...span.got.occurrences.map((o) => entry(o, to({ occurrence: o.repeats && o.occurrence }, `/calendar/${o.id}`))), ...span.got.items] : []
   const lists = { today: now.date, all, areas, area }
   const hours = view === 'day' || (view === 'week' && !narrow)
 

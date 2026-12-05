@@ -5,33 +5,27 @@ import { WEEKDAYS, isBar, isoWeek, lay, type Entry, type Placed } from './grid.t
 
 type Props = { weeks: string[][]; shown: string; today: string; all: Entry[]; toDay: (date: string) => string }
 
-// An entry placed in a row of days: an event's line or bar, or an item, which leads to where it is changed. A bar is flat
-// where the row's end or a full day cuts it.
+// An entry placed in a row of days: an event's line or bar, which leads to the event, or an item, which leads to where it
+// is changed. A bar is flat where the row's end or a full day cuts it.
 export function Item({ p, week }: { p: Placed; week: string[] }) {
   const e = p.entry
   const starts = e.first === week[p.col]
   const cut = (!starts ? ' cut-l' : '') + (e.last !== week[p.col + p.span - 1] ? ' cut-r' : '')
   const look = e.event ? (isBar(e) ? 'cal-bar' : 'cal-ev') : isBar(e) ? 'cal-plan' : 'cal-task'
-  const attrs = {
-    className: `cal-item ${look}${cut}${e.done ? ' done' : ''}`,
-    style: { gridColumn: `${p.col + 2} / span ${p.span}`, gridRow: p.lane + 2 },
-    title: e.title,
-    'data-day': week[p.col],
-    'data-days': p.span,
-  }
-  const inner = (
-    <>
+  return (
+    <Link
+      className={`cal-item ${look}${cut}${e.done ? ' done' : ''}`}
+      style={{ gridColumn: `${p.col + 2} / span ${p.span}`, gridRow: p.lane + 2 }}
+      title={e.title}
+      data-day={week[p.col]}
+      data-days={p.span}
+      to={e.to}
+      state={back}
+    >
       {!e.event && <i className={`mk ${e.mark}`} />}
       {e.time && starts && <span className="cal-time">{e.time}</span>}
       {e.deadline && <span className="cal-time">due</span>}
       <span className="cal-t">{e.title}</span>
-    </>
-  )
-  return e.event ? (
-    <div {...attrs}>{inner}</div>
-  ) : (
-    <Link {...attrs} to={e.to} state={back}>
-      {inner}
     </Link>
   )
 }

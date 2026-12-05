@@ -67,11 +67,11 @@ function Block({ p, date, wide }: { p: Part; date: string; wide: boolean }) {
   const two = !wide && p.end - p.top >= 45
   const times = p.before ? `continues to ${ed === date ? et : `${day(ed)} ${et}`}` : wide || (two && p.cols === 1) ? `${o.starts.slice(11)}-${et}` : o.starts.slice(11)
   return (
-    <div className={'cal-block' + (two ? ' two' : '') + (p.before ? ' cut-t' : '') + (p.after ? ' cut-b' : '')} style={{ ...style, height: px(p.end - p.top) }} {...attrs}>
+    <Link className={'cal-block' + (two ? ' two' : '') + (p.before ? ' cut-t' : '') + (p.after ? ' cut-b' : '')} style={{ ...style, height: px(p.end - p.top) }} {...attrs} to={p.e.to} state={back}>
       <span className="cal-t">{o.title}</span>
       <span className="cal-time">{times}</span>
       {wide && o.where && <span className="cal-where">{o.where}</span>}
-    </div>
+    </Link>
   )
 }
 

@@ -117,13 +117,17 @@ After a change to `web/`, look at the screen before you finish.
   done task link to, and no other area has any, and a decision's texts are
   refused as the server refuses them; with `calendar` among them, Calendar
   shows fixed events around that day, listed as the server lists them, by
-  span and by area, and with no span: two that overlap on Tuesday 24
-  November; an all-day one in `hytta` from Friday 4 to Monday 7 December,
-  across a week's end; one every Thursday at 18:00, whose 26 November is
-  moved to the Wednesday before and whose 10 December is cancelled; one all
-  day every 12 December; one from 19:00 on 31 December to 01:00 on 1
-  January; and seven on 1 December, more than Month fits, one of them with
-  where it is; with `tasks` on
+  span and by area, and with no span, and each read in full, or one day of
+  a series, as the server reads them, each last changed on Sunday 22
+  November at 20:40 in Oslo: two that overlap on Tuesday 24 November; an
+  all-day one in `hytta` from Friday 4 to Monday 7 December, across a
+  week's end, with a description, which a note and a done task link to; one
+  every Thursday at 18:00, with where it is, whose 26 November is moved to
+  the Wednesday before and whose 10 December is cancelled; one all day every
+  12 December; one from 19:00 on 31 December to 01:00 on 1 January; seven
+  on 1 December, more than Month fits, one of them with where it is and one
+  changed via `portal`; and one in `hytta` every Saturday from 10:00 to
+  14:00 until 27 March 2027, with where it is; with `tasks` on
   too, the tasks' plans and deadlines are beside them, among them one done
   on its planned day; `backup=old` makes the last backup three days old and
   `backup=none` leaves none; with `push` among `modules=`, `push=off`, `on`,
@@ -569,7 +573,7 @@ Every package states its one responsibility in its package comment, and
   and its title, on the day it starts alone. An item is its mark, its time,
   "due" for a deadline and its title, an outlined bar across a plan of
   several days, struck once done, and a link to where it is changed. An
-  event is not a link. Week on desktop is a time grid of seven days, each
+  event leads to the event. Week on desktop is a time grid of seven days, each
   headed as "Mon 30", today's in the accent and its column tinted. Over the
   hours is a row of what has no time, events that last all day, items of one
   day with no time, plans of several days and deadlines, laid out as a week
@@ -598,6 +602,30 @@ Every package states its one responsibility in its package comment, and
   as a day picked is listed, under its heading, what covers several days
   under each of them, or says that the week holds nothing. The mark of an
   event, `m-event`, is a small page with a heavy top, drawn in `--blue`.
+  A click on an event in any view opens it, read, at `/calendar/ID`, with
+  the calendar's `?view=`, `?day=` and `?area=`, and `?occurrence=`, the
+  date it has in its series, only when it repeats, since the server refuses
+  a day of an event that does not: on desktop in the shell's dialog over
+  the calendar, which stays as it was behind it, with Close at its end, and
+  on a phone as a page, with "Calendar /" above its title. Close goes back
+  to where it was opened from, so to the calendar as it was, and opens the
+  calendar when it was opened by its address alone; the way back on a phone
+  opens the calendar with the view, the day and the area the address keeps.
+  An event that repeats, reached
+  with no day, is read again on the day the server's `next` names, or
+  `last` once none is left. Under its title is a quiet line of its mark,
+  "event", its project unless it is personal, when it changed on the
+  server's clock and what changed it, as a task's page says them; then when
+  it is, with the weekday, as "Thu 3 Dec, 17:30 to 20:00", "Fri-Sun 4-6
+  Dec, all day" or "Thu 31 Dec, 19:00 to Fri 1 Jan, 01:00", in the colour
+  of the text, and quiet under it "At" and where it is, its rule in words,
+  as "Every week on Tuesday, until 30 June 2027" or "Every month on the
+  15th, 10 times", of a day changed on its own that it differs from the
+  others, with the series' times, and a line for each occurrence it
+  overlaps, with its title and its times, and no colour or mark; then its
+  description as Markdown, and Linked from, as a decision's page has it,
+  while anything links to it. It has no Links of its own and no history, and
+  is read again on every change the stream tells of.
   The knowledge module gives no navigation. Its tab of a project's page,
   Decisions, carries the number of the decisions that stand and lists them,
   the newest first, as a table of When, The decision, Why, Source and

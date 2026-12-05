@@ -12,7 +12,7 @@ import type { Area, Token } from '../api/types.ts'
 import type { Wording } from '../pages/Projects/Brief.tsx'
 import { fieldsOf, type Decision, type Fields, type Line } from '../modules/knowledge/api.ts'
 import type { Note, Version } from '../modules/notes/api.ts'
-import { AREAS, CALENDAR_NOW, DECIDED_TODAY, DECISIONS, DONE, EVENTS, HEALTH, KINDS, NOTES, NOW, OLDER, OLDER_DONE, SECRET, SESSION, TASKS, TOKENS, TRASHED, answerTasks, decisionOf, decisionWording, decisionWordings, full, history, listEvents, listNotes, listed, note, onToday, refs, searchDecisions, searchNotes, searchTasks, tagsOf, version, wordings } from './fixtures.ts'
+import { AREAS, CALENDAR_NOW, DECIDED_TODAY, DECISIONS, DONE, EVENTS, HEALTH, KINDS, NOTES, NOW, OLDER, OLDER_DONE, SECRET, SESSION, TASKS, TOKENS, TRASHED, answerTasks, decisionOf, decisionWording, decisionWordings, eventOf, full, history, listEvents, listNotes, listed, note, onToday, refs, searchDecisions, searchNotes, searchTasks, tagsOf, version, wordings } from './fixtures.ts'
 
 const query = new URLSearchParams(window.location.search)
 
@@ -32,15 +32,15 @@ const many = query.get('many') === '1'
 const notes = empty ? [] : many ? [...NOTES, ...OLDER] : NOTES
 const today = query.get('today') === 'none' ? onToday(TASKS, NOW) : []
 const tasks = empty ? [] : [...TASKS.filter((t) => !today.includes(t.id)), ...DONE, ...(many ? OLDER_DONE : []), ...TRASHED]
-const events = empty ? [] : EVENTS
 const backups: Record<string, string | null> = { old: new Date(Date.now() - 3 * 24 * 60 * 60_000).toISOString(), none: null }
 const session = {
   ...SESSION,
   modules: query.get('modules')?.split(',') ?? SESSION.modules,
   last_backup: (query.get('backup') ?? '') in backups ? backups[query.get('backup')!] : SESSION.last_backup,
 }
-// A link to a decision leads nowhere while knowledge is off, as the server resolves it.
+// A link to a decision or an event leads nowhere while its module is off, as the server resolves it.
 const decisions = session.modules.includes('knowledge') && !empty ? DECISIONS : []
+const events = session.modules.includes('calendar') && !empty ? EVENTS : []
 
 // push=off, on, failed, home, refused or none makes this browser one with Web Push that is off, on, or on with its last
 // notification failed, an iPhone's Safari tab, one that refuses notifications, or one with no Web Push. Two other
@@ -152,6 +152,11 @@ function answer(method: string, url: URL, body: Record<string, unknown>, file?: 
   if (path.startsWith('/api/push')) return answerPush(method, url)
   if (path.startsWith('/api/knowledge') && session.modules.includes('knowledge')) return answerKnowledge(method, url, body)
   if (method === 'GET' && path === '/api/calendar' && session.modules.includes('calendar')) return json(listEvents(events, url.searchParams, CALENDAR_NOW))
+  const event = /^\/api\/calendar\/(\d+)$/.exec(path)
+  if (method === 'GET' && event && session.modules.includes('calendar')) {
+    const [status, answered] = eventOf(events, Number(event[1]), url.searchParams.get('occurrence') ?? '', CALENDAR_NOW, notes, tasks)
+    return json(answered, status)
+  }
   if (path === '/api/tasks/notify') return answerNotify(method, body)
   if (path.startsWith('/api/tasks')) {
     const [status, answered] = answerTasks(
@@ -163,6 +168,7 @@ function answer(method: string, url: URL, body: Record<string, unknown>, file?: 
       (t) => tell(t ? { module: 'tasks', kind: 'task', id: t.id, area: areas.find((a) => a.slug === t.area)?.id ?? 0 } : { module: 'tasks', kind: 'trash', id: 0, area: 0 }),
       notes,
       decisions,
+      events,
     )
     return status === 204 ? new Response(null, { status }) : json(answered, status)
   }
@@ -350,7 +356,7 @@ const historyOf = (n: Note) => versions.get(n.id) ?? versions.set(n.id, history(
 function answerNotes(method: string, url: URL, body: Record<string, unknown>, file?: Blob): Response | Promise<Response> {
   const told = (n: Note) => {
     tell({ module: 'notes', kind: 'note', id: n.id, area: areas.find((a) => a.slug === n.area)?.id ?? 0 })
-    return full(notes, n, tasks, decisions)
+    return full(notes, n, tasks, decisions, events)
   }
   const changed = (n: Note) => {
     Object.assign(n, { revision: n.revision + 1, source: 'web', changed_at: new Date().toISOString() })
@@ -411,7 +417,7 @@ function answerNotes(method: string, url: URL, body: Record<string, unknown>, fi
     if (n.trashed_at) return json({ error: 'the note is in the trash, and is restored before it is changed: conflict' }, 409)
     return json(told(Object.assign(n, { archived_at: part === 'archive' ? (n.archived_at ?? new Date().toISOString()) : null })))
   }
-  if (method === 'GET') return json(full(notes, n, tasks, decisions))
+  if (method === 'GET') return json(full(notes, n, tasks, decisions, events))
   if (method === 'DELETE') {
     if (!n.trashed_at) return json({ error: `note ${n.id} is not in the trash, and only a note in the trash is deleted: conflict` }, 409)
     notes.splice(notes.indexOf(n), 1)

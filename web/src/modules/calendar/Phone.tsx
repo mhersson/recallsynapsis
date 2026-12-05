@@ -8,31 +8,22 @@ import { WEEKDAYS, isoWeek, on, when, type Entry } from './grid.ts'
 type Lists = { today: string; all: Entry[]; areas: Area[]; area: string }
 
 // A row of a day's list: its mark, its title, and a quiet line of its project, unless it is personal or the one chosen,
-// and when it is. An item leads to where it is changed.
+// and when it is. An event leads to the event, and an item to where it is changed.
 function Row({ e, areas, area }: { e: Entry; areas: Area[]; area: string }) {
   const bits = [!area && areas.find((a) => a.slug === e.area && a.kind === 'project')?.name, when(e)].filter(Boolean)
-  const text = (
-    <>
-      <span className="t1">{e.title}</span>
-      {bits.length > 0 && (
-        <span className="t2">
-          {bits.map((b, i) => (
-            <span key={i}>{b}</span>
-          ))}
-        </span>
-      )}
-    </>
-  )
   return (
     <div className={'row cal-row' + (e.done ? ' done' : '')}>
       <i className={`mk ${e.mark}`} />
-      {e.event ? (
-        <span className="cal-what">{text}</span>
-      ) : (
-        <Link to={e.to} state={back}>
-          {text}
-        </Link>
-      )}
+      <Link to={e.to} state={back}>
+        <span className="t1">{e.title}</span>
+        {bits.length > 0 && (
+          <span className="t2">
+            {bits.map((b, i) => (
+              <span key={i}>{b}</span>
+            ))}
+          </span>
+        )}
+      </Link>
     </div>
   )
 }

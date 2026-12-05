@@ -1,0 +1,189 @@
+import { screen, waitFor, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { note, refs, task } from '../../dev/fixtures.ts'
+import { from } from '../../components/history.ts'
+import { open } from '../../test-app.tsx'
+import { narrow, type Call } from '../../test-server.ts'
+import { calendarServer, ev, wednesday } from './test-calendar.ts'
+
+afterEach(() => vi.unstubAllGlobals())
+
+const page = () => screen.getByRole('main')
+const dialog = () => screen.queryByRole('dialog')
+// The reads of one event, and the reads of the calendar's spans.
+const reads = (calls: Call[]) => calls.filter((c) => /^\/api\/calendar\/\d/.test(c.path)).map((c) => c.path)
+const spans = (calls: Call[]) => calls.filter((c) => c.path.startsWith('/api/calendar?from='))
+const title = () => (dialog() ?? page()).querySelector('h1, h2')!.textContent
+const lines = (cls: string) => [...document.querySelectorAll(`.ev-lines .${cls}`)].map((l) => l.textContent)
+
+// Thursday 3 December holds a dentist at 17:30, the day a weekly training from 5 November is on, and on Wednesday 9
+// December, the day before its own, the training is moved an hour earlier.
+const events = () => [
+  ev(1, 'dentist', '2026-12-03T17:30', '2026-12-03T20:00', { area: 'garden', description: 'Bring the **card**.' }),
+  ev(2, 'training', '2026-11-05T18:00', '2026-11-05T19:00', { repeats: 'weekly', moved: { '2026-12-10': ['2026-12-09T17:00', '2026-12-09T18:00'] }, changed_by: 'portal' }),
+]
+
+test.each([
+  ['Month', '/calendar?day=2026-12-03', '.cal-item'],
+  ['Week', '/calendar?view=week&day=2026-12-03', '.cal-block'],
+  ['Day', '/calendar?view=day&day=2026-12-03', '.cal-block'],
+])('on desktop an event opens from %s in a dialog over the calendar, which Close leads back to as it was', async (_, at, look) => {
+  narrow(false)
+  const calls = calendarServer(events())
+  const { where } = await open(at)
+  const shown = (t: string) => [...page().querySelectorAll<HTMLAnchorElement>(look)].find((e) => e.querySelector('.cal-t')!.textContent === t)
+  await waitFor(() => expect(shown('dentist')).toBeDefined())
+  const asked = spans(calls).length
+  // A day of a series names its day, and an event that does not repeat none.
+  expect(shown('training')).toHaveAttribute('href', `${at.replace('/calendar?', '/calendar/2?')}&occurrence=2026-12-03`)
+  await userEvent.click(shown('dentist')!)
+  await waitFor(() => expect(where()).toBe(at.replace('/calendar?', '/calendar/1?')))
+  await waitFor(() => expect(dialog()).not.toBeNull())
+  expect(reads(calls)).toEqual(['/api/calendar/1'])
+  await waitFor(() => expect(title()).toBe('dentist'))
+  // The calendar stays behind it as it was, and is not asked again.
+  expect(shown('dentist')).toBeDefined()
+  expect(spans(calls)).toHaveLength(asked)
+
+  await userEvent.click(within(dialog()!).getAllByRole('button').at(-1)!)
+  await waitFor(() => expect(where()).toBe(at))
+  expect(dialog()).toBeNull()
+  expect(spans(calls)).toHaveLength(asked)
+})
+
+test.each([
+  ['Month', '/calendar?day=2026-12-03'],
+  ['Week', '/calendar?view=week&day=2026-12-03'],
+])('on a phone an event opens from %s as a page, whose way back leads to the calendar as it was', async (_, at) => {
+  narrow(true)
+  const calls = calendarServer(events())
+  const { where } = await open(at)
+  const row = () => within(page()).getAllByRole('link').find((a) => a.querySelector('.t1')?.textContent === 'dentist')
+  await waitFor(() => expect(row()).toBeDefined())
+  await userEvent.click(row()!)
+  await waitFor(() => expect(where()).toBe(at.replace('/calendar?', '/calendar/1?')))
+  await waitFor(() => expect(page().querySelector('h1')).toHaveTextContent('dentist'))
+  expect(dialog()).toBeNull()
+  expect(page().querySelector('.cal-tools')).toBeNull()
+  expect(reads(calls)).toEqual(['/api/calendar/1'])
+  const crumb = page().querySelector<HTMLAnchorElement>('.crumb a')!
+  expect(crumb).toHaveAttribute('href', at)
+  await userEvent.click(crumb)
+  await waitFor(() => expect(where()).toBe(at))
+  await waitFor(() => expect(row()).toBeDefined())
+})
+
+test('an event opened by its address alone opens over today’s month on desktop, which Close leaves it for, and as a page on a phone', async () => {
+  narrow(false)
+  let calls = calendarServer(events())
+  const desktop = await open('/calendar/1')
+  await waitFor(() => expect(title()).toBe('dentist'))
+  await waitFor(() => expect(spans(calls).map((c) => c.path)).toEqual(['/api/calendar?from=2026-11-30&to=2027-01-03']))
+  await userEvent.click(within(dialog()!).getAllByRole('button').at(-1)!)
+  await waitFor(() => expect(desktop.where()).toBe('/calendar'))
+  expect(dialog()).toBeNull()
+  desktop.unmount()
+
+  narrow(true)
+  calls = calendarServer(events())
+  await open('/calendar/1')
+  await waitFor(() => expect(page().querySelector('h1')).toHaveTextContent('dentist'))
+  expect(page().querySelector('.crumb a')).toHaveAttribute('href', '/calendar')
+  expect(spans(calls)).toEqual([])
+})
+
+test('one day of a series is read with its occurrence, and a day changed on its own says how it differs', async () => {
+  narrow(false)
+  const calls = calendarServer(events())
+  const view = await open('/calendar/2?occurrence=2026-12-03')
+  await waitFor(() => expect(title()).toBe('training'))
+  expect(lines('ev-rule')).toHaveLength(1)
+  expect(lines('ev-differs')).toEqual([])
+  view.unmount()
+
+  await open('/calendar/2?occurrence=2026-12-10')
+  await waitFor(() => expect(lines('ev-differs')).toHaveLength(1))
+  // The series' own times, which the day no longer has.
+  expect(lines('ev-differs')[0]).toContain('18:00')
+  expect(lines('ev-differs')[0]).toContain('19:00')
+  expect(document.querySelector('.ev-lines p')!.textContent).toContain('17:00')
+  expect(reads(calls)).toEqual(['/api/calendar/2?occurrence=2026-12-03', '/api/calendar/2?occurrence=2026-12-10'])
+})
+
+test('an event that repeats, reached with no day, is read on the day next names, and on its last once none is left', async () => {
+  narrow(false)
+  let calls = calendarServer(events())
+  let view = await open('/calendar/2')
+  await waitFor(() => expect(reads(calls)).toEqual(['/api/calendar/2', '/api/calendar/2?occurrence=2026-12-03']))
+  await waitFor(() => expect(title()).toBe('training'))
+  view.unmount()
+
+  calls = calendarServer([ev(2, 'course', '2026-10-01T18:00', '2026-10-01T19:00', { repeats: 'weekly', times: 4 })])
+  view = await open('/calendar/2')
+  await waitFor(() => expect(reads(calls)).toEqual(['/api/calendar/2', '/api/calendar/2?occurrence=2026-10-22']))
+  await waitFor(() => expect(title()).toBe('course'))
+  view.unmount()
+
+  // An event that does not repeat is read once, with no day.
+  calls = calendarServer(events())
+  await open('/calendar/1')
+  await waitFor(() => expect(title()).toBe('dentist'))
+  expect(reads(calls)).toEqual(['/api/calendar/1'])
+})
+
+test('the quiet line names the project, the change on the server’s clock and a token as a task’s page names one', async () => {
+  narrow(false)
+  calendarServer(events(), [], { now: { ...wednesday, timezone: 'Europe/Oslo' } })
+  const meta = () => [...document.querySelectorAll('.ev-meta > span')].map((s) => s.textContent)
+  const view = await open('/calendar/2?occurrence=2026-12-03')
+  await waitFor(() => expect(title()).toBe('training'))
+  // Changed at 19:40 UTC, which is 20:40 in Oslo; a personal event names no project.
+  expect(meta().some((s) => s!.endsWith('20:40'))).toBe(true)
+  expect(meta().at(-1)).toBe(from('portal'))
+  expect(meta()).not.toContain('garden')
+  view.unmount()
+
+  await open('/calendar/1')
+  await waitFor(() => expect(title()).toBe('dentist'))
+  expect(meta()).toContain('garden')
+  expect(meta().at(-1)).toBe(from('web'))
+  expect(document.querySelector('.ev-read .md strong')).toHaveTextContent('card')
+})
+
+test('each overlap is a line of its own, with the title of what it overlaps', async () => {
+  narrow(false)
+  calendarServer([
+    ev(1, 'meeting', '2026-12-03T09:00', '2026-12-03T11:00'),
+    ev(2, 'call', '2026-12-03T09:30', '2026-12-03T10:00'),
+    ev(3, 'review', '2026-12-03T10:30', '2026-12-03T12:00'),
+    ev(4, 'lunch', '2026-12-03T12:00', '2026-12-03T13:00'),
+  ])
+  const view = await open('/calendar/1')
+  await waitFor(() => expect(lines('ev-overlap')).toHaveLength(2))
+  expect(lines('ev-overlap')[0]).toContain('call')
+  expect(lines('ev-overlap')[1]).toContain('review')
+  view.unmount()
+
+  await open('/calendar/4')
+  await waitFor(() => expect(title()).toBe('lunch'))
+  expect(lines('ev-overlap')).toEqual([])
+})
+
+test('Linked from lists each note and task that links to the event, with its mark, and is absent when none does', async () => {
+  narrow(false)
+  const notes = [note(3, 5, { title: 'packing list', links: refs('calendar:1') })]
+  const tasks = [task(5, 5, { title: 'book the ferry', done_at: '2026-11-30T10:00:00Z', links: refs('calendar:1') })]
+  calendarServer(events(), tasks, { modules: ['tasks', 'calendar', 'notes'], notes })
+  const rows = () => [...document.querySelectorAll('.ev-read .sect .lrow')]
+  const view = await open('/calendar/1')
+  await waitFor(() => expect(rows()).toHaveLength(2))
+  expect(rows().map((r) => [r.querySelector('a')!.getAttribute('href'), r.querySelector('.mk')!.className, r.textContent])).toEqual([
+    ['/notes/3', 'mk m-note', 'packing list'],
+    ['/tasks/5', 'mk m-task t-done', 'book the ferry'],
+  ])
+  view.unmount()
+
+  await open('/calendar/2?occurrence=2026-12-03')
+  await waitFor(() => expect(title()).toBe('training'))
+  expect(document.querySelector('.ev-read .sect')).toBeNull()
+})

@@ -43,10 +43,10 @@ export function isoWeek(date: string) {
 // What the calendar shows: an event's occurrence, or another module's dated item.
 export type Entry = Dated & { event?: Occurrence }
 
-// An occurrence as an entry. One with a time is on the day it starts alone, though it runs past midnight.
-export const entry = (o: Occurrence): Entry => ({
+// An occurrence as an entry that leads to to. One with a time is on the day it starts alone, though it runs past midnight.
+export const entry = (o: Occurrence, to: string): Entry => ({
   title: o.title,
-  to: '',
+  to,
   mark: 'm-event',
   first: o.starts.slice(0, 10),
   last: o.all_day ? o.ends : o.starts.slice(0, 10),

@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
-import { api, message } from '../../api/client.ts'
+import { ApiError, api, message } from '../../api/client.ts'
 import { useStream } from '../../api/stream.ts'
+import type { Linked } from '../../api/types.ts'
 import type { Dated, Module } from '../registry.ts'
 
 // The server's today in its time zone, with its ISO week.
@@ -27,6 +28,24 @@ export type Occurrence = {
   repeats: string
   differs: boolean
   overlaps: Overlap[]
+}
+
+// An event as GET /api/calendar/{id} gives it: one day of it, or its series from its first day. Of an event that repeats,
+// series_starts and series_ends are the series' own times, next its first day not before today, or '' when none is left,
+// and last its last day, or '' while it repeats without end; each is '' of an event that does not repeat. until is '' and
+// times 0 unless its series ends so. changed_by is web or the name of a token.
+export type Full = Occurrence & {
+  description: string
+  until: string
+  times: number
+  series_starts: string
+  series_ends: string
+  next: string
+  last: string
+  changed_by: string
+  changed_at: string
+  linked_from: Linked[]
+  now: Now
 }
 
 // What a list gives: the occurrences of its span, none when it asks for no span, and whether there is any event at all.
@@ -66,4 +85,35 @@ export function useSpan(from: string | undefined, to: string, area: string, othe
     return () => c.abort()
   }, [from, to, area, key, tick])
   return { got, failed }
+}
+
+// The event id names in full: its day occurrence, or, when that is '', an event that repeats on the day its next names,
+// or its last once none is left. It is read again on every change the stream tells of, since what links to it may be any
+// module's item; one deleted meanwhile is undefined, with the server's line.
+export function useEvent(id: number, occurrence: string) {
+  const [event, setEvent] = useState<Full>()
+  const [failed, setFailed] = useState('')
+  const [tick, setTick] = useState(0)
+  useStream(() => setTick((n) => n + 1))
+  useEffect(() => {
+    if (!tick) return
+    const c = new AbortController()
+    const read = (day: string) => api<Full>('GET', `/calendar/${id}${day && '?' + new URLSearchParams({ occurrence: day })}`, undefined, c.signal)
+    read(occurrence)
+      .then((e) => (!occurrence && e.repeats && (e.next || e.last) ? read(e.next || e.last) : e))
+      .then(
+        (e) => {
+          if (c.signal.aborted) return
+          setEvent(e)
+          setFailed('')
+        },
+        (e: unknown) => {
+          if (c.signal.aborted) return
+          if (e instanceof ApiError && e.status === 404) setEvent(undefined)
+          setFailed(message(e))
+        },
+      )
+    return () => c.abort()
+  }, [id, occurrence, tick])
+  return { event, failed }
 }

@@ -104,8 +104,10 @@ session renames a project or archives one.
   a time a line at its time, and the server's now a line across today. On a
   phone Month is a small grid that marks each day that holds something, and
   lists the day tapped, or today as it opens, and Week lists each day of the
-  week that holds something. A task leads to its page in Tasks; an event is
-  shown and not yet opened.
+  week that holds something. A task leads to its page in Tasks, and an event
+  opens, read, over the calendar on desktop and as a page on a phone: when
+  it is, where, how it repeats, how a day changed on its own differs from
+  the others, what it overlaps, its description and what links to it.
 - Knowledge keeps the decisions that shape each project: what was decided, in
   one line, why, its source, the day it was decided and the decision it
   replaces, with every wording of it. A decision stands until another
