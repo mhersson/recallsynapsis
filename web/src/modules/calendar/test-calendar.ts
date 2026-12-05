@@ -1,5 +1,5 @@
 import type { Area, Session } from '../../api/types.ts'
-import { NOW, answerTasks, eventOf, listEvents, type Series, type task } from '../../dev/fixtures.ts'
+import { NOW, answerTasks, eventOf, listEvents, searchEvents, searchNotes, searchTasks, type Series, type task } from '../../dev/fixtures.ts'
 import type { Note } from '../notes/api.ts'
 import { fakeServer, json } from '../../test-server.ts'
 import type { Now } from './api.ts'
@@ -16,8 +16,8 @@ export const wednesday: Now = { date: '2026-12-02', weekday: 'Wednesday', time: 
 export const ev = (id: number, title: string, starts: string, ends: string, more: Partial<Series> = {}): Series => ({ id, title, area: 'personal', starts, ends, ...more })
 
 // A server with the modules on, tasks and the calendar unless told, that answers the list of events, an event in full,
-// with what links to it among the notes and the tasks, and the tasks routes from what it is given, as the server does, on
-// the day now gives.
+// with what links to it among the notes and the tasks, the tasks routes, with their links resolved, and a search of the
+// notes, the events and the tasks, in that order, from what it is given, as the server does, on the day now gives.
 export function calendarServer(events: Series[], tasks: ReturnType<typeof task>[] = [], { now = wednesday, modules = ['tasks', 'calendar'], notes = [] as Note[] } = {}) {
   const session: Session = { user: { name: 'ada' }, modules, version: '1.2.3', timezone: 'UTC', last_backup: null }
   return fakeServer((c) => {
@@ -30,8 +30,17 @@ export function calendarServer(events: Series[], tasks: ReturnType<typeof task>[
       const [status, body] = eventOf(events, Number(one[1]), url.searchParams.get('occurrence') ?? '', now, notes, tasks)
       return json(body, status)
     }
+    if (url.pathname === '/api/search') {
+      const [q, area] = [url.searchParams.get('q')!, url.searchParams.get('area')]
+      const groups = [
+        { module: 'notes', hits: searchNotes(notes, q, area) },
+        { module: 'calendar', hits: searchEvents(events, q, area) },
+        { module: 'tasks', hits: searchTasks(tasks, q, area) },
+      ]
+      return json({ groups: groups.filter((g) => g.hits.length) })
+    }
     if (!c.path.startsWith('/api/tasks')) return
-    const [status, body] = answerTasks(tasks, c.method, url, (c.body ?? {}) as Record<string, unknown>, { ...NOW, date: now.date, weekday: now.weekday }, () => {})
+    const [status, body] = answerTasks(tasks, c.method, url, (c.body ?? {}) as Record<string, unknown>, { ...NOW, date: now.date, weekday: now.weekday }, () => {}, notes, [], events)
     return json(body, status)
   })
 }

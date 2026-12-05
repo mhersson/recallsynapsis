@@ -117,17 +117,17 @@ After a change to `web/`, look at the screen before you finish.
   done task link to, and no other area has any, and a decision's texts are
   refused as the server refuses them; with `calendar` among them, Calendar
   shows fixed events around that day, listed as the server lists them, by
-  span and by area, and with no span, and each read in full, or one day of
-  a series, as the server reads them, each last changed on Sunday 22
-  November at 20:40 in Oslo: two that overlap on Tuesday 24 November; an
-  all-day one in `hytta` from Friday 4 to Monday 7 December, across a
-  week's end, with a description, which a note and a done task link to; one
-  every Thursday at 18:00, with where it is, whose 26 November is moved to
-  the Wednesday before and whose 10 December is cancelled; one all day every
-  12 December; one from 19:00 on 31 December to 01:00 on 1 January; seven
-  on 1 December, more than Month fits, one of them with where it is and one
-  changed via `portal`; and one in `hytta` every Saturday from 10:00 to
-  14:00 until 27 March 2027, with where it is; with `tasks` on
+  span and by area, and with no span, found by Search, and each read in
+  full, or one day of a series, as the server reads them, each last changed
+  on Sunday 22 November at 20:40 in Oslo: two that overlap on Tuesday 24
+  November; an all-day one in `hytta` from Friday 4 to Monday 7 December,
+  across a week's end, with a description, which a note and a done task
+  link to; one every Thursday at 18:00, with where it is, whose 26 November
+  is moved to the Wednesday before and whose 10 December is cancelled; one
+  all day every 12 December; one from 19:00 on 31 December to 01:00 on 1
+  January; seven on 1 December, more than Month fits, one of them with where
+  it is and one changed via `portal`; and one in `hytta` every Saturday from
+  10:00 to 14:00 until 27 March 2027, with where it is; with `tasks` on
   too, the tasks' plans and deadlines are beside them, among them one done
   on its planned day; `backup=old` makes the last backup three days old and
   `backup=none` leaves none; with `push` among `modules=`, `push=off`, `on`,
@@ -625,7 +625,11 @@ Every package states its one responsibility in its package comment, and
   overlaps, with its title and its times, and no colour or mark; then its
   description as Markdown, and Linked from, as a decision's page has it,
   while anything links to it. It has no Links of its own and no history, and
-  is read again on every change the stream tells of.
+  is read again on every change the stream tells of. Of a reference
+  `calendar:ID`, which names no day, the module gives the event's address
+  and the mark `m-event`, with no state and no tag, so an event found in
+  Search, after the tasks' hits, and a link to one in a note's or a task's
+  Links lead to it, and Add a link finds events through the same search.
   The knowledge module gives no navigation. Its tab of a project's page,
   Decisions, carries the number of the decisions that stand and lists them,
   the newest first, as a table of When, The decision, Why, Source and

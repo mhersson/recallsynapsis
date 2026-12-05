@@ -12,7 +12,7 @@ import type { Area, Token } from '../api/types.ts'
 import type { Wording } from '../pages/Projects/Brief.tsx'
 import { fieldsOf, type Decision, type Fields, type Line } from '../modules/knowledge/api.ts'
 import type { Note, Version } from '../modules/notes/api.ts'
-import { AREAS, CALENDAR_NOW, DECIDED_TODAY, DECISIONS, DONE, EVENTS, HEALTH, KINDS, NOTES, NOW, OLDER, OLDER_DONE, SECRET, SESSION, TASKS, TOKENS, TRASHED, answerTasks, decisionOf, decisionWording, decisionWordings, eventOf, full, history, listEvents, listNotes, listed, note, onToday, refs, searchDecisions, searchNotes, searchTasks, tagsOf, version, wordings } from './fixtures.ts'
+import { AREAS, CALENDAR_NOW, DECIDED_TODAY, DECISIONS, DONE, EVENTS, HEALTH, KINDS, NOTES, NOW, OLDER, OLDER_DONE, SECRET, SESSION, TASKS, TOKENS, TRASHED, answerTasks, decisionOf, decisionWording, decisionWordings, eventOf, full, history, listEvents, listNotes, listed, note, onToday, refs, searchDecisions, searchEvents, searchNotes, searchTasks, tagsOf, version, wordings } from './fixtures.ts'
 
 const query = new URLSearchParams(window.location.search)
 
@@ -182,6 +182,7 @@ function answer(method: string, url: URL, body: Record<string, unknown>, file?: 
     const groups = [
       { module: 'notes', hits: searchNotes(notes, q, url.searchParams.get('area')) },
       { module: 'tasks', hits: searchTasks(tasks, q, url.searchParams.get('area')) },
+      { module: 'calendar', hits: searchEvents(events, q, url.searchParams.get('area')) },
       { module: 'knowledge', hits: searchDecisions(decisions, q, url.searchParams.get('area')) },
     ]
     return json({ groups: groups.filter((g) => session.modules.includes(g.module) && g.hits.length) })

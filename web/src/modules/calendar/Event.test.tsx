@@ -187,3 +187,42 @@ test('Linked from lists each note and task that links to the event, with its mar
   await waitFor(() => expect(title()).toBe('training'))
   expect(document.querySelector('.ev-read .sect')).toBeNull()
 })
+
+test('a hit leads to the event with its mark, among the hits after the tasks’, and Close goes back to the search', async () => {
+  narrow(false)
+  const notes = [note(3, 5, { title: 'dentist bills' })]
+  calendarServer(events(), [task(5, 5, { title: 'call the dentist' })], { modules: ['tasks', 'calendar', 'notes'], notes })
+  const { where } = await open('/search?q=dentist')
+  await waitFor(() => expect([...page().querySelectorAll('.hits-head')].map((h) => h.textContent)).toEqual(['tasks', 'calendar', 'notes']))
+  const hit = page().querySelector<HTMLAnchorElement>('section:nth-of-type(2) a.row')!
+  expect(hit).toHaveAttribute('href', '/calendar/1')
+  expect(hit.querySelector('.mk')).toHaveClass('m-event')
+  expect(hit.querySelector('.t3')).toHaveTextContent('Bring the **card**.')
+  expect([...hit.querySelectorAll('.t2 > span')].map((s) => s.textContent).slice(0, 2)).toEqual(['garden', 'event'])
+  await userEvent.click(hit)
+  await waitFor(() => expect(where()).toBe('/calendar/1'))
+  await waitFor(() => expect(title()).toBe('dentist'))
+  await userEvent.click(within(dialog()!).getAllByRole('button').at(-1)!)
+  await waitFor(() => expect(where()).toBe('/search?q=dentist'))
+})
+
+test('a task’s link to an event leads to it, and Add a link finds events through search', async () => {
+  narrow(false)
+  const calls = calendarServer(events(), [task(5, 5, { title: 'book a time', links: refs('calendar:2') })])
+  const { where } = await open('/tasks/5')
+  const links = () => page().querySelector<HTMLElement>('.sect')!
+  await waitFor(() => expect(links().querySelector('.lrow a')).toHaveAttribute('href', '/calendar/2'))
+  expect(links().querySelector('.lrow .mk')).toHaveClass('m-event')
+
+  await userEvent.click(links().querySelector<HTMLElement>('.sect-head .btn')!)
+  await userEvent.type(within(links()).getByRole('searchbox'), 'dentist')
+  const found = () => [...links().querySelectorAll<HTMLButtonElement>('.fhit')]
+  await waitFor(() => expect(found().map((b) => b.querySelector('.t1')!.textContent)).toEqual(['dentist']))
+  expect(found()[0].querySelector('.mk')).toHaveClass('m-event')
+  await userEvent.click(found()[0])
+  await waitFor(() => expect(calls.filter((c) => c.method === 'PATCH').map((c) => c.body)).toEqual([{ links: ['calendar:2', 'calendar:1'] }]))
+
+  await userEvent.click(await waitFor(() => links().querySelector<HTMLAnchorElement>('.lrow a[href="/calendar/2"]')!))
+  await waitFor(() => expect(where()).toBe('/calendar/2'))
+  await waitFor(() => expect(title()).toBe('training'))
+})

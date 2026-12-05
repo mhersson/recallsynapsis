@@ -11,4 +11,6 @@ export const calendar: Module = {
   // Its line names the tasks only while the tasks module is on, as only then are they beside the events.
   more: [{ ...entry, note: (on) => (on.some((m) => m.name === 'tasks') ? "Your events, with the tasks' plans and deadlines" : 'Your events') }],
   routes: [{ path: '/calendar/:id?', element: <Calendar /> }],
+  // A reference is calendar:ID, which names no day; an event has no state to tell and no tag.
+  item: (ref) => ({ to: `/calendar/${ref.slice('calendar:'.length)}`, mark: 'm-event' }),
 }

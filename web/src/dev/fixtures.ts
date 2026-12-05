@@ -878,9 +878,21 @@ export function listEvents(events: Series[], q: URLSearchParams, now: CalendarNo
   return { ...page, occurrences: spread(events, from, to).filter((o) => !q.get('area') || o.area === q.get('area')).map((o) => ({ ...o, overlaps: overlaps(o) })) }
 }
 
+// When every event last changed: Sunday 22 November at 20:40 in Oslo.
+const CHANGED = '2026-11-22T19:40:00Z'
+
+// GET /api/search from events, as the calendar module answers it: every event whose title, description or where holds q,
+// in any case, and in the area asked for, if one is.
+export function searchEvents(events: Series[], q: string, area: string | null): Hit[] {
+  const has = (e: Series) => [e.title, e.description, e.where].join('\n').toLowerCase().includes(q.toLowerCase())
+  return events
+    .filter((e) => has(e) && (!area || e.area === area))
+    .map((e) => ({ ref: `calendar:${e.id}`, kind: 'event', title: e.title, snippet: e.description ?? '', area: e.area, state: '', changed_at: CHANGED }))
+}
+
 // GET /api/calendar/{id} from events, as the server answers it, as a status and a body: the event in full, with what links
 // to it among notes and tasks, on its day occurrence, or, when that is '', as its series has it on its first day, with no
-// overlaps of a series. Every event last changed on Sunday 22 November at 20:40 in Oslo.
+// overlaps of a series.
 export function eventOf(events: Series[], id: number, occurrence: string, now: CalendarNow, notes: Note[] = [], tasks: Task[] = []): [number, unknown] {
   const e = events.find((x) => x.id === id)
   if (!e) return [404, { error: `event calendar:${id}: not found` }]
@@ -901,7 +913,7 @@ export function eventOf(events: Series[], id: number, occurrence: string, now: C
     next: (e.repeats && days.find((d) => d >= now.date)) || '',
     last: (e.until || e.times ? days.at(-1) : '') ?? '',
     changed_by: e.changed_by ?? 'web',
-    changed_at: '2026-11-22T19:40:00Z',
+    changed_at: CHANGED,
     linked_from: linking(row.ref, notes, tasks),
     now,
   }
