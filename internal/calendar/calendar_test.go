@@ -615,7 +615,7 @@ func TestAListWithNoSpanTellsTheDayAndWhetherThereAreEvents(t *testing.T) {
 
 	code, got := f.do(t, http.MethodGet, "/api/calendar", "", f.phone)
 	require.Equal(t, http.StatusOK, code, got)
-	assert.Equal(t, object{"now": now, "has_events": false}, got)
+	assert.Equal(t, object{"now": now, "has_events": false}, got, "Tuesday in Helsinki while it is still Monday in UTC")
 
 	code, got = f.do(t, http.MethodGet, "/api/calendar?from=2026-11-23&to=2026-11-29", "", f.phone)
 	require.Equal(t, http.StatusOK, code, got)
@@ -632,16 +632,6 @@ func TestAListWithNoSpanTellsTheDayAndWhetherThereAreEvents(t *testing.T) {
 		delete(got, "occurrences")
 		assert.Equal(t, object{"now": now, "has_events": true}, got)
 	}
-}
-
-func TestNowIsTodayInTheConfiguredZone(t *testing.T) {
-	t.Parallel()
-
-	f := newFixture(t)
-
-	code, got := f.do(t, http.MethodGet, "/api/calendar", "", f.phone)
-	require.Equal(t, http.StatusOK, code, got)
-	assert.Equal(t, now, got["now"], "Tuesday in Helsinki while it is still Monday in UTC")
 
 	f.clock.Store(time.Date(2026, 12, 31, 22, 30, 0, 0, time.UTC).UnixMilli())
 
@@ -657,20 +647,25 @@ func TestATokenReadsEventsAndChangesNoneOverREST(t *testing.T) {
 	f := newFixture(t)
 	web := f.signIn(t, "ada")
 	dentist := f.add(t, `{"title":"Dentist","starts":"2026-11-26T09:30"}`, web)
+	choir := f.add(t, `{"title":"Choir","starts":"2026-11-25T18:00","repeats":"weekly"}`, web)
 
 	for _, token := range []string{f.laptop, f.phone} {
 		for _, r := range []struct{ method, target, body string }{
 			{http.MethodPost, "/api/calendar", `{"title":"Market","starts":"2026-11-30"}`},
 			{http.MethodPatch, path(dentist), `{"title":"Dentist, the crown"}`},
 			{http.MethodDelete, path(dentist), ""},
+			{http.MethodPatch, day(choir, "2026-12-02"), `{"title":"Concert"}`},
+			{http.MethodDelete, day(choir, "2026-12-02"), ""},
 		} {
 			code, got := f.do(t, r.method, r.target, r.body, token)
 			refused(t, http.StatusForbidden, code, got)
 		}
 	}
 
-	assert.Equal(t, 1, f.count(t, "events"))
+	assert.Equal(t, 2, f.count(t, "events"))
+	assert.Zero(t, f.count(t, "event_exceptions"))
 	assert.Equal(t, dentist, f.read(t, dentist, f.laptop))
+	assert.Equal(t, choir, f.read(t, choir, f.laptop))
 	assert.Equal(t, []string{"Dentist"}, f.listed(t, "from=2026-11-26&to=2026-11-26"))
 }
 
@@ -681,6 +676,7 @@ func TestAnEventOfOneUserIsFoundByNoRouteOfAnother(t *testing.T) {
 	ada, grace := f.signIn(t, "ada"), f.signIn(t, "grace")
 
 	dentist := f.add(t, `{"title":"Dentist","area":"garden","starts":"2026-11-26T09:30"}`, ada)
+	choir := f.add(t, `{"title":"Choir","starts":"2026-11-25T18:00","repeats":"weekly"}`, ada)
 
 	code, got := f.do(t, http.MethodGet, "/api/calendar?from=2026-11-26&to=2026-11-26", "", f.grace)
 	require.Equal(t, http.StatusOK, code, got)
@@ -699,6 +695,12 @@ func TestAnEventOfOneUserIsFoundByNoRouteOfAnother(t *testing.T) {
 	code, got = f.do(t, http.MethodDelete, path(dentist), "", grace)
 	refused(t, http.StatusNotFound, code, got)
 
+	f.readDay(t, choir, "2026-12-02")
+	f.gone(t, choir, "2026-12-02", grace)
+
+	code, got = f.do(t, http.MethodGet, day(choir, "2026-12-02"), "", f.grace)
+	refused(t, http.StatusNotFound, code, got)
+
 	for _, text := range []string{"dentist", "de"} {
 		assert.NotContains(t, f.hits(t, text, "", f.grace), "calendar", "nor found by another user's search: %s", text)
 	}
@@ -709,8 +711,10 @@ func TestAnEventOfOneUserIsFoundByNoRouteOfAnother(t *testing.T) {
 	require.Equal(t, http.StatusOK, code, note)
 	assert.Equal(t, []any{unavailable(dentist["ref"])}, note["links"], "another user's event is never resolved")
 
-	assert.Equal(t, 1, f.count(t, "events"))
+	assert.Equal(t, 2, f.count(t, "events"))
+	assert.Zero(t, f.count(t, "event_exceptions"))
 	assert.Equal(t, dentist, f.read(t, dentist, f.phone), "nor lists another user's note")
+	assert.Equal(t, choir, f.read(t, choir, f.phone))
 }
 
 func TestAModuleSwitchedOffKeepsItsEvents(t *testing.T) {
