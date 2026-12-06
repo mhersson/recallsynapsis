@@ -147,9 +147,10 @@ the mark set there for the tool is what holds.
 `update_area` and `update_knowledge` each refuse a `said` of more than 4,000
 characters, and a brief of more than 4,000, or a decision or an event over one
 of its caps ([configuration.md](configuration.md#recallsynapsistoml)), is
-refused wherever it comes from. A package `update_knowledge` sends is saved whole or not at all:
-a refused one leaves every decision as it was, and its line names the entry
-that was refused, or the field when the call does not fit the tool's schema.
+refused wherever it comes from. A package `update_knowledge` sends is saved
+whole or not at all: a refused one leaves every decision as it was, and its
+line names the entry that was refused, or the field when the call does not fit
+the tool's schema.
 
 No tool finds a note or a task in the trash, restores one or deletes one for
 good, no tool deletes a decision or an event or cancels a day of one, and no

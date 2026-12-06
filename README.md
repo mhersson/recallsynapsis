@@ -88,40 +88,40 @@ session renames a project or archives one.
   overlaps, with which day it is and its week, reads one or one day of one, and
   makes, changes and deletes one for good, or changes or cancels one day of it,
   which only a signed-in session does. An AI client reads the calendar
-  through the MCP tools `list_events`, which lists the events of a span of up
-  to 93 days, each day of one that repeats on its own, with what each
-  overlaps, so the client tells when the owner is free, and `get_event`, which
-  reads one in full or one day of one. When the owner asks, it makes an event
-  through `create_event` and changes one, or one day of one, through
-  `update_event`, both of which Claude Code, connected directly, asks the
-  owner about before every call; no tool deletes an event or cancels a day of
-  one. Search finds an event by a word of its title, its description or
-  where, and the web app lists the events' hits after the tasks', each
-  leading to its event, as a link to one does. A note
-  or a task links to an event, which shows its title, and an event read
-  whole lists what links to it. In the web app Calendar,
-  after Tasks in the navigation and the first row of More on a phone, shows
-  a month, a week or a day of the events, in every area or one, by the
-  server's today, with the tasks' plans and deadlines beside them, open and
-  done, which a switch hides for the browser. On desktop Month makes each
-  week a row, Monday first, with its ISO number: an event of whole days is a
-  bar across them, one with a time a line on the day it starts, and a day
-  that holds more than fits says how many more and opens in Day. Week on
-  desktop, and Day, lay out the hours of each day, with what has no time
-  above them: an event with a time is a block of its length, side by side
-  with what it overlaps and cut at midnight when it runs past it, a task with
-  a time a line at its time, and the server's now a line across today. On a
-  phone Month is a small grid that marks each day that holds something, and
-  lists the day tapped, or today as it opens, and Week lists each day of the
-  week that holds something. A task leads to its page in Tasks, and an event
-  opens, read, over the calendar on desktop and as a page on a phone: when
-  it is, where, how it repeats, how a day changed on its own differs from
-  the others, what it overlaps, its description and what links to it. New
-  event makes one, from the next whole hour of today, and the event read
-  changes or deletes it, or, of an event that repeats, the day it was read
-  on alone or every day of it; there is no trash for events. An
-  area's page shows its events of today and the 13 days after it, after its
-  tasks, each leading to the event, and leads to the calendar on the area.
+  through the MCP tools `list_events`, which lists the events of a span whose
+  end is at most 92 days after its start, each day of one that repeats on its
+  own, with what each overlaps, so the client tells when the owner is free,
+  and `get_event`, which reads one in full or one day of one. When the owner
+  asks, it makes an event through `create_event` and changes one, or one day
+  of one, through `update_event`, both of which Claude Code, connected
+  directly, asks the owner about before every call; no tool deletes an event
+  or cancels a day of one. Search finds an event by a word of its title, its
+  description or where, and the web app lists the events' hits after the
+  tasks', each leading to its event, as a link to one does. A note or a task
+  links to an event, which shows its title, and an event read whole lists
+  what links to it. In the web app Calendar, after Tasks in the navigation
+  and the first row of More on a phone, shows a month, a week or a day of the
+  events, in every area or one, by the server's today, with the tasks' plans
+  and deadlines beside them, open and done, which a switch hides for the
+  browser. On desktop Month makes each week a row, Monday first, with its ISO
+  number: an event of whole days is a bar across them, one with a time a line
+  on the day it starts, and a day that holds more than fits says how many
+  more and opens in Day. Week on desktop, and Day, lay out the hours of each
+  day, with what has no time above them: an event with a time is a block of
+  its length, side by side with what it overlaps and cut at midnight when it
+  runs past it, a task with a time a line at its time, and the server's now a
+  line across today. On a phone Month is a small grid that marks each day
+  that holds something, and lists the day tapped, or today as it opens, and
+  Week lists each day of the week that holds something. A task leads to its
+  page in Tasks, and an event opens, read, over the calendar on desktop and
+  as a page on a phone: when it is, where, how it repeats, how a day changed
+  on its own differs from the others, what it overlaps, its description and
+  what links to it. New event makes one, from the next whole hour of today,
+  and the event read changes or deletes it, or, of an event that repeats, the
+  day it was read on alone or every day of it; there is no trash for events.
+  An area's page shows its events of today and the 13 days after it, after
+  its tasks, each leading to the event, and leads to the calendar on the
+  area.
 - Knowledge keeps the decisions that shape each project: what was decided, in
   one line, why, its source, the day it was decided and the decision it
   replaces, with every wording of it. A decision stands until another
