@@ -201,6 +201,13 @@ func TestListEventsTakesASpanOfAtMost92Days(t *testing.T) {
 	require.Equal(t, http.StatusOK, code, "REST takes 93 days: %v", want)
 	fails(t, cs, "list_events", object{"from": "2026-11-24", "to": "2027-02-25"})
 
+	code, route := f.do(t, http.MethodGet, "/api/calendar?from=2026-01-01&to=2027-06-01", "", f.phone)
+	require.Equal(t, http.StatusBadRequest, code, route)
+
+	line := fails(t, cs, "list_events", object{"from": "2026-01-01", "to": "2027-06-01"})
+	assert.NotEqual(t, route["error"], line, "a span over the route's cap is told of the tool's")
+	assert.Contains(t, numbers(line), 92)
+
 	for _, args := range []object{nil, {}, {"from": "2026-11-24"}, {"to": "2027-02-24"}, {"from": "", "to": ""}, {"from": "2026-11-24", "to": ""}} {
 		fails(t, cs, "list_events", args)
 	}

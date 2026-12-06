@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"slices"
+	"time"
 
 	"github.com/mhersson/recallsynapsis/internal/module"
 	"github.com/mhersson/recallsynapsis/internal/store"
@@ -93,14 +94,18 @@ type updateIn struct {
 func (cal calendar) listEvents(ctx context.Context, in listIn) (page, error) {
 	s := span{from: in.From, to: in.To, area: in.Area}
 
+	// Its own cap first, so a span over the route's is told the one that holds
+	// here; plus reads a date alone.
+	if form(s.from) == time.DateOnly && form(s.to) == time.DateOnly && s.to > plus(s.from, maxApart) {
+		return page{}, fmt.Errorf("to %s is more than %d days after from %s: list a longer time in parts: %w", s.to, maxApart, s.from,
+			store.ErrInvalid)
+	}
+
 	switch err := s.check(); {
 	case err != nil:
 		return page{}, err
 	case s.from == "":
 		return page{}, fmt.Errorf("from and to are dates, YYYY-MM-DD, at most %d days apart: %w", maxApart, store.ErrInvalid)
-	case s.to > plus(s.from, maxApart):
-		return page{}, fmt.Errorf("to %s is more than %d days after from %s: list a longer time in parts: %w", s.to, maxApart, s.from,
-			store.ErrInvalid)
 	}
 
 	return cal.list(ctx, s)
