@@ -607,9 +607,10 @@ Every package states its one responsibility in its package comment, and
   after it. On a phone "More /" leads back above the head, and the views and
   the switch are the bar's first row and the rest its second. The view, the
   day shown and the area live in the address as `?view=`, `week` or `day`
-  and none for Month, `?day=` and `?area=`. As it opens the page asks the
-  list with no span for the server's today, which a day not given shows,
-  then for the span shown, with the area: the weeks of the month, from its
+  and none for Month, `?day=` and `?area=`. As it opens, and again each
+  minute while it is open, the page asks the list with no span for the
+  server's today and its time, which a day not given shows, then for the
+  span shown, with the area: the weeks of the month, from its
   first Monday to its last Sunday, the week from its Monday, or the day; and
   the dated items of that span, kept to the area too, and reads them again
   when the stream tells of a change of an event, an area or an item it shows

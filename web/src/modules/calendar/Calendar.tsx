@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Link, useParams, useSearchParams } from 'react-router'
 import { useAreas } from '../../api/areas.ts'
 import { useGet } from '../../api/client.ts'
@@ -48,24 +48,31 @@ export default function Calendar({ editing = false }: { editing?: boolean }) {
 
 // A month, a week or a day of the events, with the other modules' dated items beside them unless this browser hides
 // them. The view, the day shown and the area chosen live in the address, so a reload keeps them; with no day it shows the
-// server's today, which it asks for first. An event leads to its own address, with the day it has in its series when it
-// repeats, and the calendar's query, so the calendar stays as it was behind it, and so does New event. again reads the
-// span again.
+// server's today, which it asks for first and again each minute. An event leads to its own address, with the day it has in
+// its series when it repeats, and the calendar's query, so the calendar stays as it was behind it, and so does New event.
+// again reads the span again.
 function Shown({ again }: { again: number }) {
   const narrow = useNarrow()
   const [params, setParams] = useSearchParams()
   const areas = useAreas()
   const others = useModules().filter((m) => m.dated && m.name !== 'calendar')
   const [hidden, setHidden] = useState(() => stored(HIDDEN) !== null)
-  const first = useGet<Page>('/calendar')
+  // The server's today, asked again once a minute while the page is open, so its line of now moves and, past midnight,
+  // the day shown with no ?day= is the new one.
+  const [minute, setMinute] = useState(0)
+  useEffect(() => {
+    const tick = setInterval(() => setMinute((n) => n + 1), 60_000)
+    return () => clearInterval(tick)
+  }, [])
+  const clock = useGet<Page>('/calendar', minute)
   const view = (['week', 'day'] as const).find((v) => v === params.get('view')) ?? 'month'
   const asked = params.get('day') ?? ''
   const area = params.get('area') ?? ''
-  const shown = (isDate(asked) && asked) || first.got?.now.date
+  const now = clock.got?.now
+  const shown = (isDate(asked) && asked) || now?.date
   const grid = !shown ? [] : view === 'month' ? weeks(shown) : [view === 'week' ? week(shown) : [shown]]
-  const span = useSpan(first.got && grid[0][0], grid.at(-1)?.at(-1) ?? '', area, hidden ? [] : others, again)
-  const now = span.got?.now ?? first.got?.now
-  const failed = span.failed || first.failed
+  const span = useSpan(now && grid[0][0], grid.at(-1)?.at(-1) ?? '', area, hidden ? [] : others, again)
+  const failed = span.failed || clock.failed
   const alert = failed && (
     <p role="alert" className="err">
       {failed}
@@ -104,7 +111,7 @@ function Shown({ again }: { again: number }) {
       </PageHead>
       <p className="sub">
         Today is {day(now.date)}, week {now.week}.
-        {!(span.got ?? first.got)?.has_events && <span className="cal-none"> Nothing is in the calendar yet: New event makes the first.</span>}
+        {!(span.got ?? clock.got)?.has_events && <span className="cal-none"> Nothing is in the calendar yet: New event makes the first.</span>}
       </p>
       <div className="cal-tools">
         <nav className="ptabs cal-views" aria-label="Views">

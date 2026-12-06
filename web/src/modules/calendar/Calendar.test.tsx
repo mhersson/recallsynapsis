@@ -3,7 +3,7 @@ import userEvent from '@testing-library/user-event'
 import { task } from '../../dev/fixtures.ts'
 import { open } from '../../test-app.tsx'
 import { FakeEventSource, narrow, type Call } from '../../test-server.ts'
-import { calendarServer, ev } from './test-calendar.ts'
+import { calendarServer, ev, wednesday } from './test-calendar.ts'
 
 afterEach(() => {
   vi.unstubAllGlobals()
@@ -478,4 +478,33 @@ test('on a phone the week is a list under a heading for each day that holds some
   await waitFor(() => expect(blocks()).toEqual([['party', '2026-12-07', 0, 1]]))
   expect(page().querySelector('.cal-hgrid')).toHaveClass('one')
   expect(page().querySelector('.ghd')).toBeNull()
+})
+
+test('a page left open asks the server’s today again each minute, so its line of now moves with no change told', async () => {
+  vi.useFakeTimers({ shouldAdvanceTime: true })
+  narrow(false)
+  const now = { ...wednesday }
+  calendarServer([], [], { now })
+  await open('/calendar?view=day')
+  const top = () => page().querySelector<HTMLElement>('.cal-now')?.style.top
+  await waitFor(() => expect(top()).toBe('400px'))
+
+  now.time = '10:30'
+  await act(() => vi.advanceTimersByTimeAsync(60_000))
+  await waitFor(() => expect(top()).toBe('420px'))
+})
+
+test('past midnight a page that names no day shows the new day, and marks it as today', async () => {
+  vi.useFakeTimers({ shouldAdvanceTime: true })
+  narrow(false)
+  const now = { ...wednesday, time: '23:59' }
+  calendarServer([], [], { now })
+  await open('/calendar?view=day')
+  // The day shown, and the days marked as today.
+  const marked = () => [page().querySelector<HTMLElement>('.cal-col')?.dataset.day, [...new Set([...page().querySelectorAll<HTMLElement>('.today')].map((d) => d.dataset.day))]]
+  await waitFor(() => expect(marked()).toEqual(['2026-12-02', ['2026-12-02']]))
+
+  Object.assign(now, { date: '2026-12-03', weekday: 'Thursday', time: '00:00' })
+  await act(() => vi.advanceTimersByTimeAsync(60_000))
+  await waitFor(() => expect(marked()).toEqual(['2026-12-03', ['2026-12-03']]))
 })

@@ -62,9 +62,9 @@ export const address = (path: string, q: URLSearchParams) => path + (String(q) &
 // What a list gives: the occurrences of its span, none when it asks for no span, and whether there is any event at all.
 export type Page = { occurrences?: Occurrence[]; now: Now; has_events: boolean }
 
-// What the page shows of a span: its occurrences, the items of the other modules asked, the server's today and whether
-// there is any event at all.
-export type Span = { occurrences: Occurrence[]; items: Dated[]; now: Now; has_events: boolean }
+// What the page shows of a span: its occurrences, the items of the other modules asked and whether there is any event at
+// all.
+export type Span = { occurrences: Occurrence[]; items: Dated[]; has_events: boolean }
 
 // The occurrences of the span from from to to, of the area when one is named, and the dated items of others, read when
 // from is given, and again on every change of an event, an area or an item of others, and of again, which the page's own
@@ -89,7 +89,7 @@ export function useSpan(from: string | undefined, to: string, area: string, othe
     Promise.all([api<Page>('GET', `/calendar?${q}`, undefined, c.signal), ...asked.current.map((m) => m.dated!(from, to, c.signal))]).then(
       ([page, ...items]) => {
         if (c.signal.aborted) return
-        setGot({ occurrences: page.occurrences ?? [], items: items.flat().filter((i) => !area || i.area === area), now: page.now, has_events: page.has_events })
+        setGot({ occurrences: page.occurrences ?? [], items: items.flat().filter((i) => !area || i.area === area), has_events: page.has_events })
         setFailed('')
       },
       (e: unknown) => !c.signal.aborted && setFailed(message(e)),
