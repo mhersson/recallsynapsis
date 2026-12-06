@@ -229,8 +229,9 @@ test('a task’s link to an event leads to it, and Add a link finds events throu
 
 const writes = (calls: Call[]) => calls.filter((c) => c.method !== 'GET').map((c) => [c.method, c.path, c.body])
 const acts = () => [...document.querySelectorAll<HTMLButtonElement>('.ev-acts button')]
-// The question asked is the dialog opened last, its buttons in order.
+// The question asked is the dialog opened last: its buttons in order, and one of them by its name.
 const answers = () => within(screen.getAllByRole('dialog').at(-1)!).getAllByRole('button')
+const answer = (name: string) => within(screen.getAllByRole('dialog').at(-1)!).getByRole('button', { name })
 const form = () => document.querySelector<HTMLFormElement>('form.evf-form')
 const field = (name: string) => form()!.elements.namedItem(name) as HTMLInputElement | null
 const save = () => within(form()!).getAllByRole('button').find((b) => b.getAttribute('type') !== 'button')!
@@ -264,12 +265,13 @@ test('Edit of an event that repeats asks first, Cancel first; Only this one chan
   await userEvent.click(acts()[0])
   expect(screen.getAllByRole('dialog')).toHaveLength(2)
   expect(answers()).toHaveLength(3)
-  await userEvent.click(answers()[0])
+  expect(answers()[0]).toBe(answer('Cancel'))
+  await userEvent.click(answer('Cancel'))
   expect(screen.getAllByRole('dialog')).toHaveLength(1)
   expect(where()).toBe('/calendar/2?occurrence=2026-12-03')
 
   await userEvent.click(acts()[0])
-  await userEvent.click(answers()[1])
+  await userEvent.click(answer('Only this one'))
   await waitFor(() => expect(where()).toBe('/calendar/2/edit?occurrence=2026-12-03'))
   await waitFor(() => expect(form()).not.toBeNull())
   expect(['repeats', 'ending', 'area'].map(field)).toEqual([null, null, null])
@@ -284,7 +286,7 @@ test('Edit of an event that repeats asks first, Cancel first; Only this one chan
   expect(onDay('2026-12-17')).toEqual(['training'])
 
   await userEvent.click(acts()[0])
-  await userEvent.click(answers()[2])
+  await userEvent.click(answer('All of them'))
   await waitFor(() => expect(where()).toBe('/calendar/2/edit?occurrence=2026-12-03&series=1'))
   await waitFor(() => expect(form()).not.toBeNull())
   expect(['title', 'start_date', 'repeats', 'area'].map((n) => field(n)!.value)).toEqual(['training', '2026-11-05', 'weekly', 'personal'])
@@ -307,26 +309,37 @@ test('Delete of an event that repeats asks first, Keep it first; Only this one c
   await waitFor(() => expect(title()).toBe('training'))
   await userEvent.click(acts()[1])
   expect(answers()).toHaveLength(3)
-  expect(answers()[1]).toHaveClass('danger')
-  expect(answers()[2]).toHaveClass('danger')
-  await userEvent.click(answers()[0])
+  expect(answers()[0]).toBe(answer('Keep it'))
+  expect(answer('Only this one')).toHaveClass('danger')
+  expect(answer('All of them')).toHaveClass('danger')
+  await userEvent.click(answer('Keep it'))
   expect(writes(calls)).toEqual([])
 
   await userEvent.click(acts()[1])
-  await userEvent.click(answers()[1])
+  await userEvent.click(answer('Only this one'))
   await waitFor(() => expect(where()).toBe('/calendar?day=2026-12-03'))
   await waitFor(() => expect(onDay('2026-12-03')).toEqual(['dentist']))
   expect(dialog()).toBeNull()
+
+  // The day of 10 December, moved to the Wednesday before, keeps the date it has in its series.
+  expect(onDay('2026-12-09')).toEqual(['training'])
+  expect(item('2026-12-09', 'training')).toHaveAttribute('href', '/calendar/2?day=2026-12-03&occurrence=2026-12-10')
+  await userEvent.click(item('2026-12-09', 'training'))
+  await waitFor(() => expect(title()).toBe('training'))
+  await userEvent.click(acts()[1])
+  await userEvent.click(answer('Only this one'))
+  await waitFor(() => expect(onDay('2026-12-09')).toEqual([]))
   expect(onDay('2026-12-17')).toEqual(['training'])
 
   await userEvent.click(item('2026-12-17', 'training'))
   await waitFor(() => expect(title()).toBe('training'))
   await userEvent.click(acts()[1])
-  await userEvent.click(answers()[2])
+  await userEvent.click(answer('All of them'))
   await waitFor(() => expect(where()).toBe('/calendar?day=2026-12-03'))
   await waitFor(() => expect(onDay('2026-12-17')).toEqual([]))
   expect(writes(calls)).toEqual([
     ['DELETE', '/api/calendar/2?occurrence=2026-12-03', undefined],
+    ['DELETE', '/api/calendar/2?occurrence=2026-12-10', undefined],
     ['DELETE', '/api/calendar/2', undefined],
   ])
 })
@@ -337,7 +350,7 @@ test('an event that repeats, reached with no day, edits and cancels the day next
   const { where } = await open('/calendar/2')
   await waitFor(() => expect(title()).toBe('training'))
   await userEvent.click(acts()[0])
-  await userEvent.click(answers()[1])
+  await userEvent.click(answer('Only this one'))
   await waitFor(() => expect(where()).toBe('/calendar/2/edit?occurrence=2026-12-03'))
   await waitFor(() => expect(form()).not.toBeNull())
   await userEvent.click(within(form()!).getAllByRole('button').find((b) => b.textContent && b.getAttribute('type') === 'button' && b.getAttribute('role') !== 'switch')!)
@@ -345,7 +358,7 @@ test('an event that repeats, reached with no day, edits and cancels the day next
   await waitFor(() => expect(acts()).toHaveLength(2))
 
   await userEvent.click(acts()[1])
-  await userEvent.click(answers()[1])
+  await userEvent.click(answer('Only this one'))
   await waitFor(() => expect(where()).toBe('/calendar'))
   expect(writes(calls)).toEqual([['DELETE', '/api/calendar/2?occurrence=2026-12-03', undefined]])
 })
@@ -366,15 +379,16 @@ test('Edit of an event that does not repeat opens its form at once, and its Dele
 
   await userEvent.click(acts()[1])
   expect(answers()).toHaveLength(2)
-  expect(answers()[1]).toHaveClass('danger')
-  await userEvent.click(answers()[0])
+  expect(answers()[0]).toBe(answer('Keep it'))
+  expect(answer('Delete for good')).toHaveClass('danger')
+  await userEvent.click(answer('Keep it'))
   await userEvent.click(acts()[1])
   fireEvent(screen.getAllByRole('dialog').at(-1)!, new Event('cancel', { cancelable: true }))
   expect(screen.getAllByRole('dialog')).toHaveLength(1)
   expect(writes(calls)).toEqual([])
 
   await userEvent.click(acts()[1])
-  await userEvent.click(answers()[1])
+  await userEvent.click(answer('Delete for good'))
   await waitFor(() => expect(where()).toBe('/calendar?day=2026-12-03'))
   await waitFor(() => expect(onDay('2026-12-03')).toEqual(['training']))
   expect(writes(calls)).toEqual([['DELETE', '/api/calendar/1', undefined]])
