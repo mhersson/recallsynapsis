@@ -296,3 +296,23 @@ test('the end follows the start, as far, when the start date was empty on the wa
     expect([field('end_date')!.value, field('end_time')!.value]).toEqual([end, '12:00'])
   }
 })
+
+test('Escape on the question before leaving keeps editing, however many times, with the form, its entry and the address as they were', async () => {
+  narrow(false)
+  calendarServer([ev(1, 'dentist', '2026-12-03T17:30', '2026-12-03T20:00')])
+  const { where } = await open('/calendar/1/edit')
+  await waitFor(() => expect(form()).not.toBeNull())
+  set('title', 'dentist again')
+
+  for (const by of ['cancel', 'Escape', 'cancel', 'Escape']) {
+    fireEvent(dialogs()[0], new Event('cancel', { cancelable: true }))
+    expect(dialogs()).toHaveLength(2)
+    if (by === 'cancel') fireEvent(dialogs()[1], new Event('cancel', { cancelable: true }))
+    else fireEvent.keyDown(within(dialogs()[1]).getAllByRole('button')[0], { key: 'Escape' })
+    expect(dialogs()).toHaveLength(1)
+    expect(dialogs()[0]).toHaveAttribute('open')
+    expect(dialogs()[0]).toContainElement(form())
+    expect(field('title')).toHaveValue('dentist again')
+    expect(where()).toBe('/calendar/1/edit')
+  }
+})

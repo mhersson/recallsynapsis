@@ -4,17 +4,24 @@ import './Dialog.css'
 type Props = { title: ReactNode; side?: ReactNode; onClose: () => void; className?: string; children: ReactNode }
 
 // The browser's modal dialog: the page behind it is inert, and closing it returns the focus to what opened it. Escape
-// only asks the owner to close it, so it stays open as long as the owner shows it. The focus starts on its first control,
-// as an autoFocus inside it does nothing. A click on the backdrop does nothing: a stray one must not lose what was typed.
-// side sits beside the title, at the right.
+// and the browser's cancel only ask the owner to close it, so it stays open as long as the owner shows it. A browser may
+// close it whatever its cancel is told, as Firefox does on an Escape that follows no act of the user's, so Escape is kept
+// from the browser, and one the browser closes unasked opens again. A request to close an inner dialog never reaches an
+// outer one. The focus starts on its first control, as an autoFocus inside it does nothing. A click on the backdrop does
+// nothing: a stray one must not lose what was typed. side sits beside the title, at the right.
 export default function Dialog({ title, side, onClose, className, children }: Props) {
   const titleId = useId()
   const ref = useRef<HTMLDialogElement>(null)
   // Closed in a layout effect, which runs before it leaves the page: one removed while open returns no focus.
   useLayoutEffect(() => {
     const dialog = ref.current!
+    const reopen = () => !dialog.open && dialog.showModal()
+    dialog.addEventListener('close', reopen)
     dialog.showModal()
-    return () => dialog.close()
+    return () => {
+      dialog.removeEventListener('close', reopen)
+      dialog.close()
+    }
   }, [])
   const head = <h2 id={titleId}>{title}</h2>
   return (
@@ -22,9 +29,15 @@ export default function Dialog({ title, side, onClose, className, children }: Pr
       ref={ref}
       className={className ? `dialog ${className}` : 'dialog'}
       aria-labelledby={titleId}
+      onKeyDown={(e) => {
+        if (e.key !== 'Escape' || e.defaultPrevented) return
+        e.preventDefault()
+        e.stopPropagation()
+        onClose()
+      }}
       onCancel={(e) => {
         e.preventDefault()
-        onClose()
+        if (e.target === e.currentTarget) onClose()
       }}
     >
       {side ? (
