@@ -142,9 +142,9 @@ After a change to `web/`, look at the screen before you finish.
   two other browsers on but for `off`; with `tasks` or `calendar` and `push`
   among `modules=`, Settings shows that module's kinds of notification at
   their first values, and `notify=refused` refuses every change of them.
-  What the page changes holds until it reloads, and a change of an area, a note, a task, a decision, an
-  event, a browser or a kind of notification reaches the event stream, as the
-  server's does.
+  What the page changes holds until it reloads, and a change of an area, a
+  note, a task, a decision, an event, a browser or a kind of notification
+  reaches the event stream, as the server's does.
 - Read the PNG and say what you see. Fix what looks wrong and shoot again.
 - The README's image, `docs/screenshot.png`, is the page of the project
   `recallsynapsis` on Decisions, in copper and dark at 1280 by 900. Take it
@@ -575,166 +575,96 @@ Every package states its one responsibility in its package comment, and
   by `web/src/components/Notify.tsx`, with Cancel and Save of their own
   under them while a value of theirs differs from what the server holds, and
   a control dimmed while its kind is off; what it does before a person signs
-  out, which
-  never keeps the session open, and `dated`, a function that reads its items
-  with a day in a span of days, each with its title, where a click on it
-  leads, the class of its mark, its first and last day, a time on its first
-  day or none, whether it is a deadline, whether it is done, and its area's
-  slug, which the calendar asks of every module switched on but itself. The
-  second line of a row of More is fixed, or made of the modules switched on.
-  The push module gives no page, only the part
-  Notifications, and turns this browser's notifications off as a person
-  signs out. The tasks module gives its four kinds of notification, each a
-  switch applied as it is flipped, three with an hour that waits for Save,
-  and as its dated items the plan and the deadline of each task of the span,
-  open and done, each an item of its own that leads to the task.
+  out, which never keeps the session open; and `dated`, a function that reads
+  its items with a day in a span of days, each with its title, where a click
+  on it leads, the class of its mark, its first and last day, a time on its
+  first day or none, whether it is a deadline, whether it is done, and its
+  area's slug, which the calendar asks of every module switched on but
+  itself. The second line of a row of More is fixed, or made of the modules
+  switched on. The push module gives no page, only the part Notifications,
+  and turns this browser's notifications off as a person signs out. The
+  tasks module gives its four kinds of notification, each a switch applied
+  as it is flipped, three with an hour that waits for Save, and as its dated
+  items the plan and the deadline of each task of the span, open and done,
+  each an item of its own that leads to the task.
   The calendar module gives Calendar, after Tasks in the side bar, with its
-  own icon and no number, and the first row of More, which names the tasks'
-  plans and deadlines only while the tasks module is on, its two kinds of
-  notification, after the tasks' four: "Before an event starts", with the
-  browser's own select of how long before, "At the start", 5, 10, 15 or 30
-  minutes or "1 hour", and "In the morning, at", with the browser's own time
-  field, each a switch applied as it is flipped, the select and the hour
-  waiting for Save, and no tab. Its page,
-  at `/calendar`, has the area select, with "All areas" first, and New event
-  at its head, the server's today and its ISO week under it, going on, while
-  the list's `has_events` says there is no event at all, that nothing is in
-  the calendar yet, and a bar of the views Month,
-  Week and Day, drawn as a project's tabs with the one shown marked, Back,
-  Forward and Today, the title of what is shown and, at the right, the switch
-  Tasks, which hides and shows the other modules' dated items, is kept for
-  the browser with `web/src/components/stored.ts`, and is not there while no
-  other module gives any. Back and Forward move by a month, a week or a day.
-  A week's title is its days, as "30 Nov-6 Dec 2026" or "28 Dec-3 Jan 2027",
-  and a day's its date, as "Wed 2 Dec 2026", each with a quiet "week 49"
-  after it. On a phone "More /" leads back above the head, and the views and
-  the switch are the bar's first row and the rest its second. The view, the
-  day shown and the area live in the address as `?view=`, `week` or `day`
-  and none for Month, `?day=` and `?area=`. As it opens, and again each
-  minute while it is open, the page asks the list with no span for the
-  server's today and its time, which a day not given shows, then for the
-  span shown, with the area: the weeks of the month, from its
-  first Monday to its last Sunday, the week from its Monday, or the day; and
-  the dated items of that span, kept to the area too, and reads them again
-  when the stream tells of a change of an event, an area or an item it shows
-  of another module. A day lists what covers whole days first, the earlier
-  and the longer first, then what has a time, by time, then the items with
-  none, then the deadlines, an event before an item that ties.
-  Month on desktop is a row a week, Monday first, with the ISO week's number
-  at its left and five lanes a day, four in a month of six weeks, so it
-  stands about as high; a day that needs more shows all but the last and
-  counts the rest there, a link that opens that day in Day. Today is tinted,
-  with its number in the accent. An event that lasts
-  all day is a bar filled with `--bg-blue`, with a 3 px blue edge where it
-  starts, across its days, flat where a week's end cuts it and going on in
-  the next row; one with a time is a line with the blue edge, its start time
-  and its title, on the day it starts alone. An item is its mark, its time,
-  "due" for a deadline and its title, an outlined bar across a plan of
-  several days, struck once done, and a link to where it is changed. An
-  event leads to the event. Week on desktop is a time grid of seven days, each
-  headed as "Mon 30", today's in the accent and its column tinted. Over the
-  hours is a row of what has no time, events that last all day, items of one
-  day with no time, plans of several days and deadlines, laid out as a week
-  of Month; the hours under it, 40 px each and named at the left as "07:00",
-  scroll, and open at 07:00. An event with a time is a block of its length,
-  at least half an hour high, filled and edged as a bar, with its title and
-  under it its times, "17:00-18:00", or its title and its start time on one
-  line when it is too short for two. One that runs past midnight is a block
-  on each day it touches, flat where midnight cuts it, the first with its
-  times and the rest with "continues to" its end, and one that ends at 00:00
-  is not on the day it ends. An item with a time has no length: a line at
-  its time in the ring's orange, with its mark, its time and its title under
-  it, half an hour high, and a link to where it is changed. What overlaps,
-  with what overlaps that, shares the day's width side by side, each in the
-  first column free, and an event there shows its start time alone. A line
-  in the accent, with a dot at its left, marks the server's now across
-  today, and never the browser's clock.
-  Day is the same grid with one column and no heads, each block with its
-  title, its times and where on one line, on a phone too. Month on a phone
-  is a small grid with a quiet dot under each day that holds something,
-  today's number in the accent and the day picked tinted, a tap picking a
-  day, and under it the list of the day picked, today's as it opens, each
-  row with its mark, its title, its project unless it is personal or the one
-  chosen, and when it is; an event with a time is in the list of the day it
-  starts alone. Week on a phone lists each of its days that holds something
-  as a day picked is listed, under its heading, what covers several days
-  under each of them, or says that the week holds nothing. The mark of an
-  event, `m-event`, is a small page with a heavy top, drawn in `--blue`.
-  A click on an event in any view opens it, read, at `/calendar/ID`, with
-  the calendar's `?view=`, `?day=` and `?area=`, and `?occurrence=`, the
-  date it has in its series, only when it repeats, since the server refuses
-  a day of an event that does not: on desktop in the shell's dialog over
-  the calendar, which stays as it was behind it, with Close at its end, and
-  on a phone as a page, with "Calendar /" above its title. Close goes back
-  to where it was opened from, so to the calendar as it was, and opens the
-  calendar when it was opened by its address alone; the way back on a phone
-  opens the calendar with the view, the day and the area the address keeps.
-  An event that repeats, reached with no day, is read again on the day the
-  server's `next` names, or `last` once none is left. Under its title is a
-  quiet line of its mark, "event", its project unless it is personal, when
-  it changed on the server's clock and what changed it, as a task's page
-  says them; then when it is, with the weekday, as "Thu 3 Dec, 17:30 to
-  20:00", "Fri-Sun 4-6 Dec, all day" or "Thu 31 Dec, 19:00 to Fri 1 Jan,
-  01:00", in the colour of the text, and quiet under it "At" and where it
-  is, its rule in words, as "Every week on Tuesday, until 30 June 2027" or
-  "Every month on the 15th, 10 times", of a day changed on its own that it
-  differs from the others, with the series' times, and a line for each
-  occurrence it overlaps, with its title and its times, and no colour or
-  mark; then its description as Markdown, and Linked from, as a decision's
-  page has it, while anything links to it. It has no Links of its own and
-  no history, and is read again on every change the stream tells of.
-  Edit and Delete sit beside its title on desktop, and stacked at its foot
-  on a phone, each as wide as the page, Delete in the danger look. Of an
-  event that repeats, each first asks which in the shell's dialog, with its
-  rule and when the day it is read on is, which for one reached with no day
-  is the day `next` or `last` named: Cancel, or Keep it for Delete, which
-  has the focus, then Only this one and All of them, in the danger look for
-  Delete. Edit of an event that does not repeat opens its form at once, and
-  its Delete asks first, with when it is: Keep it, which has the focus, as
-  Escape does, and Delete for good in the danger look. Delete's Only this
-  one cancels that day and All of them deletes the event, each for good,
-  and the read then closes as Close does, with the calendar read again at
-  once. New event, and Edit in the read's place, open the one form of an
-  event, at `/calendar/new` or `/calendar/ID/edit` with the calendar's
-  query, `?occurrence=`, the day it was read on, and `?series=1` for All of
-  them: on desktop in the shell's dialog over the calendar, wider than the
-  one an event is read in, under "New event" or "Edit the event", and on a
-  phone a page under "Calendar /", headed "New event" when it makes one.
-  It holds Title; the switch All day; Starts and Ends, each the browser's own
-  date and time field, and the time zone `now` names in a quiet line, the
-  times and the line gone while All day is on; Repeats, the browser's own
-  select of Does not repeat and Every day, week, month or year, and, while it
-  repeats, Repeating ends, Never, On a date with a date field, or After a
-  number of times with a number field; Project, a select of the areas;
-  Where; and Description, with the "Markdown" hint; then Cancel and Save at
-  the right, Save above Cancel on a phone. Moving the start moves the end
-  with it. A new event starts on the server's today, from the `now` of the
-  list asked with no span, at the next whole hour, or at 23:00 late in the
-  day, an hour long, in the personal area. The form of Only this one has no
-  Repeats, Repeating ends or Project, and a quiet line of the rule and of the
-  day it changes alone in their place, and that of All of them the series
-  as it is from its first day. It sends nothing before Save, which makes the
-  event, or sends one change of the fields that differ from the event as the
-  editing began, with the `occurrence` of Only this one, and nothing when
-  none does. It keeps what was entered when the server refuses it, with the
-  server's line above Save, and asks before a change not saved is left.
-  Cancel leads back to the read as it was, or from a new event to the
-  calendar. Once saved, the read opens in the form's place, as the server
-  answered, or, of a series, on the day `next` or `last` names, and the
-  calendar is read again at once. Of a reference `calendar:ID`, which names
-  no day, the module gives the event's address and the mark `m-event`, with
-  no state and no tag, so an event found in Search, after the tasks' hits,
-  and a link to one in a note's or a task's Links lead to it, and Add a
-  link finds events through the same search.
-  Its section of an area's page, Events, after Tasks and beside Notes and
-  Ideas, with the quiet number of its rows, lists what the calendar shows
-  of the area's events from the server's today, which it asks the list with
-  no span for, through the 13 days after it, the soonest first, so an event
-  every week is two rows: each its mark, its title and a quiet line of its
-  day and its times, as "Sat 5 Dec" and "10:00-14:00" or "Fri-Sun 4-6 Dec"
-  and "all day", leading to the event. Under them "Hytta in the calendar",
-  of the project Hytta, opens the calendar on the area. On a phone it folds,
-  open when it comes first, as the other sections do.
+  own icon and no number; the first row of More, which names the tasks' plans
+  and deadlines only while the tasks module is on; two kinds of notification,
+  after the tasks' four, "Before an event starts", with a select of how
+  long before, from "At the start" to "1 hour", and "In the morning, at",
+  with an hour, each a switch applied as it is flipped, the select and the
+  hour waiting for Save; and no tab. Its page, at `/calendar`, has the area
+  select and New event at its head; under it the server's today and its ISO
+  week, and, while the list's `has_events` says there is no event at all,
+  that nothing is in the calendar yet; then a bar of the views Month, Week
+  and Day, Back, Forward and Today, which move by a month, a week or a day,
+  the title of what is shown with its ISO week, and the switch Tasks, kept
+  for the browser, which hides the other modules' dated items and is not
+  there while no module gives any. On a phone "More /" leads back above the
+  head. The view, the day shown and the area live in the address as `?view=`,
+  `week` or `day` and none for Month, `?day=` and `?area=`. As it opens,
+  and again each minute while it is open, the page asks the list with no
+  span for the server's today and its time, which a day not given shows;
+  then it reads the span shown, with the area, and the dated items of that
+  span, and reads them again when the stream tells of a change of an event,
+  an area or an item it shows. A day lists what lasts whole days first, then
+  what has a time, by time, then the items with none, then the deadlines.
+  Month on desktop is a row a week, Monday first, with its ISO number and
+  today tinted; a day that holds more than fits counts the rest, a link to
+  that day in Day. An event that lasts all day is a filled bar across its
+  days; one with a time is a line of its start time and its title on the day
+  it starts. An item is its mark, its time, "due" for a deadline and its
+  title, an outlined bar across a plan of several days, struck once done,
+  and leads to where it is changed. Week on desktop is a time grid of seven
+  days under a row of what has no time; its hours open at 07:00. An event
+  with a time is a block of its length, on each day it touches when it runs
+  past midnight; an item with a time is a line at its time; what overlaps
+  shares the day's width; and a line marks the server's now across today,
+  never the browser's clock. Day is the same grid with one column. Month on
+  a phone is a small grid with a dot under each day that holds something,
+  and the list of the day tapped, today's as it opens, each row with its
+  mark, its title, its project unless it is personal or the one chosen, and
+  when it is; Week on a phone lists each of its days that holds something.
+  A click on an event opens it, read, at `/calendar/ID` with the calendar's
+  query, and `?occurrence=`, the date it has in its series, when it repeats:
+  on desktop in the shell's dialog over the calendar, with Close, which
+  goes back to where it was opened from, and on a phone as a page under
+  "Calendar /". An event that repeats, reached with no day, is read on the
+  day the server's `next` names, or `last` once none is left. Under its
+  title is a quiet line of its mark, its project unless it is personal, and
+  when and by what it changed; then when it is, as "Thu 31 Dec, 19:00 to Fri
+  1 Jan, 01:00", where it is, its rule in words, how a day changed on its
+  own differs, each occurrence it overlaps, its description as Markdown,
+  and Linked from while anything links to it. It is read again on every
+  change the stream tells of, and an event or a day that is not there shows
+  the server's line, with Close on desktop. Edit and Delete sit beside its
+  title on desktop and at its foot on a phone. Of an event that repeats each
+  first asks which: Cancel, or Keep it for Delete, which has the focus,
+  then Only this one and All of them; Delete of one that does not repeat
+  asks Keep it, which has the focus, or Delete for good. A delete is for
+  good and closes the read.
+  New event and Edit open the one form of an event, at `/calendar/new`
+  or `/calendar/ID/edit` with the calendar's query, `?occurrence=`, and
+  `?series=1` for All of them, in the shell's dialog on desktop and as a page
+  on a phone. It holds Title, All day, Starts and Ends, with the server's
+  time zone in a quiet line, Repeats and Repeating ends, Project, Where and
+  Description, then Cancel and Save, and the form of Only this one has no
+  Repeats, Repeating ends or Project. A new event starts at the server's next
+  whole hour, or 23:00 late in the day, an hour long, in the personal area,
+  and moving the start moves the end with it. It sends nothing before Save,
+  then the new event or one change of the fields that differ from where the
+  editing began; it keeps what was entered when the server refuses it and
+  as the window crosses the phone's breakpoint, and asks before a change
+  not saved is left. Cancel leads back to the read, or to the calendar,
+  and once saved the read opens in its place. Of a reference `calendar:ID`
+  the module gives the event's address and the mark `m-event`, so an event
+  found in Search, after the tasks' hits, and a link to one lead to it,
+  and Add a link finds events.
+  Its section of an area's page, Events, after Tasks, with the quiet number
+  of its rows, lists the area's events from the server's today through the
+  13 days after it, each with its mark, its title, its day and its times,
+  leading to the event, and under them a link that opens the calendar on
+  the area.
   The knowledge module gives no navigation. Its tab of a project's page,
   Decisions, carries the number of the decisions that stand and lists them,
   the newest first, as a table of When, The decision, Why, Source and
