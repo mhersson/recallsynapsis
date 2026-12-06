@@ -36,11 +36,11 @@ export default function Calendar({ editing = false }: { editing?: boolean }) {
   const [again, setAgain] = useState(0)
   const changed = () => setAgain((n) => n + 1)
   const over = param === 'new' || (editing && id) ? <Editor key={param} id={id} onChanged={changed} /> : id && <Event key={id} id={id} onChanged={changed} />
-  return narrow && over ? (
-    over
-  ) : (
+  // What is over the calendar keeps its place in the tree on a phone, where it stands alone, so crossing the breakpoint
+  // keeps what is entered in it.
+  return (
     <>
-      <Shown again={again} />
+      {!(narrow && over) && <Shown again={again} />}
       {over}
     </>
   )

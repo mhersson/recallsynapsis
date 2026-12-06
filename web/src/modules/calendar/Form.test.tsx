@@ -1,4 +1,4 @@
-import { fireEvent, screen, waitFor, within } from '@testing-library/react'
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { open } from '../../test-app.tsx'
 import { narrow, type Call } from '../../test-server.ts'
@@ -253,4 +253,27 @@ test('a series changed from an end on a date to an end after a number of times s
   set('times', '30')
   await userEvent.click(save())
   expect(writes(calls)).toEqual([['PATCH', '/api/calendar/2', { until: '', times: 30 }]])
+})
+
+test.each([
+  ['/calendar/new', ['POST', '/api/calendar', { title: 'haircut', starts: '2026-12-02T11:00', ends: '2026-12-02T12:00', area: 'personal', description: 'Short' }]],
+  ['/calendar/1/edit', ['PATCH', '/api/calendar/1', { title: 'haircut', description: 'Short' }]],
+])('turning a phone while %s is open keeps what was typed, and Save sends it once', async (path, sent) => {
+  const turn = narrow(true)
+  const calls = calendarServer([ev(1, 'dentist', '2026-12-03T17:30', '2026-12-03T20:00')])
+  await open(path)
+  await waitFor(() => expect(form()).not.toBeNull())
+  set('title', 'haircut')
+  set('description', 'Short')
+
+  for (const phone of [false, true]) {
+    act(() => turn(phone))
+    await waitFor(() => expect(form()).not.toBeNull())
+    expect(dialogs()).toHaveLength(phone ? 0 : 1)
+    expect([field('title')!.value, field('description')!.value]).toEqual(['haircut', 'Short'])
+  }
+
+  await userEvent.click(save())
+  await waitFor(() => expect(writes(calls)).toHaveLength(1))
+  expect(writes(calls)).toEqual([sent])
 })

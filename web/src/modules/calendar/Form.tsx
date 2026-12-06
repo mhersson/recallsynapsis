@@ -83,15 +83,17 @@ const RULES = [
   ['yearly', 'Every year'],
 ]
 
-type FormProps = { start: Fields; zone: string; of?: string; one?: Full; onSaved: (e: Full) => void; onCancel: () => void }
+// What is entered, f, and what the editing began from, start.
+type Entry = { start: Fields; f: Fields }
 
-// Makes an event, or changes the one at the path of, sending only what differs from start. one is the day of a series the
-// form changes alone, which keeps its series' project and rule. start is held, so no read replaces what is entered.
-function EventForm({ start: given, zone, of, one, onSaved, onCancel }: FormProps) {
+type FormProps = { entry: Entry; onEntry: (e: Entry) => void; zone: string; of?: string; one?: Full; onSaved: (e: Full) => void; onCancel: () => void }
+
+// Makes an event, or changes the one at the path of, sending only what differs from where the editing began. one is the
+// day of a series the form changes alone, which keeps its series' project and rule. What is entered is its owner's.
+function EventForm({ entry, onEntry, zone, of, one, onSaved, onCancel }: FormProps) {
   const narrow = useNarrow()
   const ids = { start: useId(), end: useId(), ending: useId() }
-  const [start] = useState(given)
-  const [f, setF] = useState(given)
+  const { start, f } = entry
   const [refused, setRefused] = useState('')
   const [sending, setSending] = useState(false)
   // An archived project is offered only to the event that is in it.
@@ -120,14 +122,14 @@ function EventForm({ start: given, zone, of, one, onSaved, onCancel }: FormProps
     setSending(false)
   }
 
-  const set = (p: Partial<Fields>) => setF({ ...f, ...p })
+  const set = (p: Partial<Fields>) => onEntry({ ...entry, f: { ...f, ...p } })
   // Moving the start moves the end with it, so the event keeps its length.
   function move(p: Partial<Fields>) {
     const next = { ...f, ...p }
     const at = (date: string, time: string) => Date.parse(`${date}T${time || '00:00'}Z`)
     const ends = at(f.end_date, f.end_time) + at(next.start_date, next.start_time) - at(f.start_date, f.start_time)
     if (Number.isFinite(ends)) [next.end_date, next.end_time] = new Date(ends).toISOString().slice(0, 16).split('T')
-    setF(next)
+    onEntry({ ...entry, f: next })
   }
   const when = (k: 'start' | 'end', label: string, to: (p: Partial<Fields>) => void) => (
     <div className="field">
@@ -263,8 +265,13 @@ export default function Editor({ id, onChanged }: { id?: number; onChanged: () =
     const shown: Kept = { ...kept, shown: one || !e.repeats ? e : undefined }
     void navigate(at(`/calendar/${e.id}`, one), { replace: true, state: shown })
   }
-  const form = now && (!id || event.got) && (
-    <EventForm start={event.got ? fieldsOf(event.got) : fresh(now)} zone={now.timezone} of={of || undefined} one={one ? event.got : undefined} onSaved={saved} onCancel={cancel} />
+  // What is entered is held here, above the frames a phone and desktop give the form, so crossing the breakpoint keeps
+  // it, and is taken once, so no read replaces it.
+  const [entry, setEntry] = useState<Entry>()
+  const given = now && (!id || event.got) && (event.got ? fieldsOf(event.got) : fresh(now))
+  if (given && !entry) setEntry({ start: given, f: given })
+  const form = now && entry && (
+    <EventForm entry={entry} onEntry={setEntry} zone={now.timezone} of={of || undefined} one={one ? event.got : undefined} onSaved={saved} onCancel={cancel} />
   )
   const alert = failed && (
     <p role="alert" className="err">
