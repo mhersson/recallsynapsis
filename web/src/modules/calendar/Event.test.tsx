@@ -379,3 +379,21 @@ test('Edit of an event that does not repeat opens its form at once, and its Dele
   await waitFor(() => expect(onDay('2026-12-03')).toEqual(['training']))
   expect(writes(calls)).toEqual([['DELETE', '/api/calendar/1', undefined]])
 })
+
+test.each([
+  ['/calendar/9', '/calendar'],
+  ['/calendar/9/edit', '/calendar/9'],
+  ['/calendar/2?occurrence=2026-12-04', '/calendar'],
+])('on desktop the dialog of %s, which is no event, has a button that leaves as Escape does', async (at, to) => {
+  narrow(false)
+  calendarServer(events())
+  for (const by of ['button', 'Escape']) {
+    const view = await open(at)
+    await waitFor(() => expect(within(dialog()!).queryByRole('alert')).not.toBeNull())
+    const button = within(dialog()!).getByRole('button')
+    if (by === 'button') await userEvent.click(button)
+    else fireEvent.keyDown(button, { key: 'Escape' })
+    await waitFor(() => expect(view.where()).toBe(to))
+    view.unmount()
+  }
+})

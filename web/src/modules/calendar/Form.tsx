@@ -301,7 +301,13 @@ export default function Editor({ id, onChanged }: { id?: number; onChanged: () =
     (form || failed) && (
       <Dialog title={id ? 'Edit the event' : 'New event'} className="evf" onClose={cancel}>
         {alert}
-        {form}
+        {form || (
+          <div className="acts">
+            <button className="btn" onClick={cancel}>
+              Cancel
+            </button>
+          </div>
+        )}
       </Dialog>
     )
   )

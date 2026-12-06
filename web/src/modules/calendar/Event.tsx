@@ -90,6 +90,11 @@ export default function Event({ id, onChanged }: { id: number; onChanged: () => 
       failed && (
         <Dialog title="Event" className="wide ev" onClose={close}>
           {alert}
+          <div className="acts">
+            <button className="btn" onClick={close}>
+              Close
+            </button>
+          </div>
         </Dialog>
       )
     )
