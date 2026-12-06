@@ -219,70 +219,73 @@ Every package states its one responsibility in its package comment, and
   when it names none: a title, one line of at most 200 characters; a
   description, Markdown of at most 4,000, or none; where, one line of at most
   500, or none; a start and an end, `starts` and `ends`; how it repeats; the
-  name of the configured `timezone` its times were written in, which nothing
-  sets or shows; and an identifier, random and unique among the user's
-  events, made with the event and changed by nothing after. The caps are
-  fixed, are no keys and hold for every writer. The start and the end of an event that lasts all day are dates,
-  `YYYY-MM-DD`, both counted, and those of one with a time are wall-clock
-  times, `YYYY-MM-DDTHH:MM`, read in the configured `timezone`; both have one
-  form, which says which the event is, and are kept as text, so no zone ever
-  shifts them. Made with no end, an event with a time is an hour long and one
-  that lasts all day is that one day. An end before its start is refused, and
-  so is an end at the start of an event with a time, which may end on a later
-  day. An event repeats not at all, or, as `repeats`, `daily`, `weekly` on its
-  start's weekday, `monthly` on its start's day of the month, or `yearly` on
-  its start's day and month: without end, until a date, `until`, which is
-  counted and is never before the first day, or a number of times, `times`, at
-  least 1, never both. A date that does not exist, such as the 31st of a month
-  of 30 days or 29 February of a common year, is left out and not counted, as
+  name of the configured `timezone` its times were written in, which no
+  caller sets and no answer gives; and an identifier, random and unique among
+  the user's events, made with the event and changed by nothing after. The
+  caps are fixed, are no keys and hold for every writer. The start and the
+  end of an event that lasts all day are dates, `YYYY-MM-DD`, both counted,
+  and those of one with a time are wall-clock times, `YYYY-MM-DDTHH:MM`,
+  read in the configured `timezone`; both have one form, which says which the
+  event is, and are kept as text, so no zone ever shifts them. Made with no
+  end, an event with a time is an hour long and one that lasts all day is
+  that one day. An end before its start is refused, and so is an end at the
+  start of an event with a time, which may end on a later day. An event
+  repeats not at all, or, as `repeats`, `daily`, `weekly` on its start's
+  weekday, `monthly` on its start's day of the month, or `yearly` on its
+  start's day and month: without end, until a date, `until`, which is counted
+  and is never before the first day, or a number of times, `times`, at least
+  1, never both. A date that does not exist, such as the 31st of a month of
+  30 days or 29 February of a common year, is left out and not counted, as
   iCalendar has it. Each occurrence has the series' wall-clock times and its
-  length in days on its own date, stepped by the calendar, so it keeps its time
-  across a change of the clocks, and nothing keeps an instant. A change gives
-  only its fields, keeps the end when it gives none, and the last one wins: an
-  event keeps no history. In a change `repeats` as `""` repeats no more and
-  takes the end with it, `until` as `""` or `times` as 0 repeats without end,
-  and either end given clears the other, so only two values given together are
-  refused. `?occurrence=`, the date a day has in its series, names one day of
-  an event that repeats on `GET`, `PATCH` and `DELETE /api/calendar/{id}`,
-  which read that day, change it alone, or cancel it; an `occurrence` given
-  empty, a date that is no day of the series and a cancelled day are not
-  found, and any other `occurrence` on an event that does not repeat is
-  refused. One day changes its title, its times, which may move it to another
-  date, where, and its description, and no area and no rule; it keeps only
-  what differs from its series, both times or neither, and has the series'
-  value of the rest. Changing one day, or cancelling it, which
-  drops its change, sets when the event changed and what changed it. A change
-  of the series reaches every day: a day changed on its own loses its own value
-  of each field the change gives, and both its own times when it gives either,
-  and keeps the rest; a cancelled day stays cancelled and counts among the
-  times; and a day whose date is no longer of the series goes with the change,
-  so an event that repeats no more keeps none. A list gives each occurrence
-  with a day in a span of at most 366 days, both ends counted, the soonest
-  first: the date it has in its series, its `starts` and `ends`, where a
-  changed day now is, with the weekday of each, how its event repeats, whether
-  the day differs from its series, what it overlaps, and no description. An
-  occurrence that began before the span and still lasts is in it, a cancelled
-  day is not, and one that ends at 00:00 is not on the day it ends. Beside them
-  a list gives `now`, the date, its weekday, the time, the time zone and the
-  ISO week, since a week starts on Monday, and `has_events`, whether the user
-  has any event at all; with no span it gives those alone. Two occurrences
-  overlap when both have a time and each starts before the other ends, by
-  their wall-clock times, so one that ends as the next starts does not and one
-  that lasts all day overlaps none; an occurrence of a list and an event in
-  full give the user's other occurrences they overlap, in any area, whatever
-  area the list asks for, each with its ref, its `occurrence`, its title and
-  its `starts` and `ends`. An event in full has one shape, whatever is asked:
-  one day of it, or, with no `occurrence`, the event as its series has it from
-  its first day, which overlaps nothing when it repeats; its rule; for an event
-  that repeats, the series' own `starts` and `ends`, `next`, its first day not
-  before today, and `last`, its last day, `""` while it repeats without end, a
-  cancelled day being no day of it; and the items that link to it. Over REST
-  only the session cookie makes, changes or deletes an event, or changes or
-  cancels one day of it, an event is deleted for good with its days, and every
-  route that reads asks for `read`. An event keeps no links of its own: a link
-  to one shows its title and the kind `event`, with no state, a link to a
-  deleted one leads nowhere, and an event in full gives the items that link to
-  it, each as the core resolves it. It searches the events for every word of a
+  length in days on its own date, stepped by the calendar, so it keeps its
+  time across a change of the clocks. A change gives only its fields, keeps
+  the end when it gives none, and the last one wins: an event keeps no
+  history. A change that leaves the event, or the day, as it is writes
+  nothing and tells no stream. In a change `repeats` as `""` repeats no more
+  and takes the end with it, `until` as `""` or `times` as 0 repeats without
+  end, and either end given clears the other, so only two values given
+  together are refused. `?occurrence=`, the date a day has in its series,
+  names one day of an event that repeats on `GET`, `PATCH` and
+  `DELETE /api/calendar/{id}`, which read that day, change it alone, or
+  cancel it; an `occurrence` given empty, a date that is no day of the series
+  and a cancelled day are not found, and any other `occurrence` on an event
+  that does not repeat is refused. One day changes its title, its times,
+  which may move it to another date, where, and its description, and no area
+  and no rule; it keeps only what differs from its series, both times or
+  neither, and has the series' value of the rest. Changing one day, or
+  cancelling it, which drops its change, sets when the event changed and what
+  changed it. A change of the series reaches every day: a day changed on its
+  own loses its own value of each field the change gives, and both its own
+  times when it gives either, and keeps the rest; a cancelled day stays
+  cancelled and counts among the times; and a day whose date is no longer of
+  the series goes with the change, so an event that repeats no more keeps
+  none. A list gives each occurrence with a day in a span of at most 366
+  days, both ends counted, the soonest first: the date it has in its series,
+  its `starts` and `ends`, where a changed day now is, with the weekday of
+  each, how its event repeats, whether the day differs from its series, what
+  it overlaps, and no description. An occurrence that began before the span
+  and still lasts is in it, a cancelled day is not, and one that ends at
+  00:00 is not on the day it ends. Beside them a list gives `now`, the date,
+  its weekday, the time, the time zone and the ISO week, since a week starts
+  on Monday, and `has_events`, whether the user has any event at all; with no
+  span it gives those alone. Two occurrences overlap when both have a time
+  and each starts before the other ends, by their wall-clock times, so one
+  that ends as the next starts does not and one that lasts all day overlaps
+  none; an occurrence of a list and an event in full give the user's other
+  occurrences they overlap, in any area, whatever area the list asks for,
+  each with its ref, its `occurrence`, its title and its `starts` and `ends`.
+  An event in full has one shape, whatever is asked: one day of it, or, with
+  no `occurrence`, the event as its series has it from its first day, which
+  overlaps nothing when it repeats; its rule; for an event that repeats, the
+  series' own `starts` and `ends`, `next`, its first day not before today,
+  and `last`, its last day, `""` while it repeats without end, a cancelled
+  day being no day of it; its identifier, as `uid`; the items that link to
+  it, each as the core resolves it; and `now`. Over REST only the
+  session cookie makes, changes or deletes an event, or changes or cancels one
+  day of it, an event is deleted for good with its days, and every route that
+  reads an event asks for `read`. An event keeps no links of its own: a link
+  to one shows its title and the kind `event`, with no state, and a link to a
+  deleted one leads nowhere. It searches the events for every word of a
   query, in the title, the description and where of the series, not of a day
   changed on its own, and in any case, as notes does, through an FTS5 index
   with the trigram tokenizer, which every write keeps level, which keeps no
