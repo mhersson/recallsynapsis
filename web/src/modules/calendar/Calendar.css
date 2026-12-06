@@ -64,13 +64,17 @@
   color: var(--grey1);
 }
 
-.cal-switch {
+.cal-switch,
+.evf-switch {
   display: inline-flex;
   align-items: center;
-  gap: 8px;
-  font-size: 13px;
   color: var(--grey2);
   cursor: pointer;
+}
+
+.cal-switch {
+  gap: 8px;
+  font-size: 13px;
 }
 
 /* Month on desktop: under the days' names, a grid a week of the week's number and seven days, the day's number on its
@@ -136,8 +140,9 @@
   opacity: 0.6;
 }
 
-.cal-day.today {
-  background: color-mix(in oklab, var(--aqua) 9%, var(--bg0));
+.cal-day.today,
+.cal-col.today {
+  background-color: color-mix(in oklab, var(--aqua) 9%, var(--bg0));
 }
 
 .cal-day.today .cal-num {
@@ -145,28 +150,35 @@
   font-weight: 600;
 }
 
-/* An entry: one line in its lane, with the small gap of a lane under it. */
-.cal-item {
+/* An entry: one line in its lane, with the small gap of a lane under it. An item at its time is such a line too. */
+.cal-item,
+.cal-at {
   display: flex;
   align-items: center;
   gap: 5px;
   height: 19px;
-  margin: 0 4px;
-  padding: 0 6px;
-  min-width: 0;
   overflow: hidden;
-  border-radius: 4px;
   color: var(--fg);
   font-size: 12px;
   white-space: nowrap;
 }
 
-a.cal-item:hover {
+.cal-item {
+  margin: 0 4px;
+  padding: 0 6px;
+  min-width: 0;
+  border-radius: 4px;
+}
+
+a.cal-item:hover,
+a.cal-at:hover {
   background: var(--bg1);
   text-decoration: none;
 }
 
-.cal-item .mk {
+.cal-item .mk,
+.cal-at .mk,
+.ev-meta .mk {
   margin-top: 0;
 }
 
@@ -192,7 +204,8 @@ a.cal-item:hover {
 }
 
 /* An event that lasts all day, a filled bar across its days, and a plan of several days, an outlined one. */
-.cal-bar {
+.cal-bar,
+.cal-block {
   background: var(--bg-blue);
   border-left: 3px solid var(--blue);
   box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--blue) 22%, transparent);
@@ -226,7 +239,8 @@ a.cal-block:hover {
 }
 
 .cal-item.done .cal-t,
-.cal-at.done .cal-t {
+.cal-at.done .cal-t,
+.cal-row.done .t1 {
   text-decoration: line-through;
   color: var(--grey1);
 }
@@ -314,10 +328,6 @@ a.cal-more:hover {
   background-image: repeating-linear-gradient(var(--bg2) 0 1px, transparent 1px 40px);
 }
 
-.cal-col.today {
-  background-color: color-mix(in oklab, var(--aqua) 9%, var(--bg0));
-}
-
 /* An event's block, filled and edged as an event is, on one line unless it stands two, and flat where midnight cuts it. */
 .cal-block {
   position: absolute;
@@ -328,9 +338,6 @@ a.cal-more:hover {
   overflow: hidden;
   padding: 2px 6px 0 5px;
   border-radius: 4px;
-  background: var(--bg-blue);
-  border-left: 3px solid var(--blue);
-  box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--blue) 22%, transparent);
   color: var(--fg);
   font-size: 12px;
   line-height: 14px;
@@ -366,26 +373,9 @@ a.cal-more:hover {
 .cal-at {
   position: absolute;
   z-index: 1;
-  display: flex;
-  align-items: center;
-  gap: 5px;
-  height: 19px;
   margin-top: -1px;
   padding: 0 4px;
-  overflow: hidden;
   border-top: 2px solid var(--orange);
-  color: var(--fg);
-  font-size: 12px;
-  white-space: nowrap;
-}
-
-a.cal-at:hover {
-  background: var(--bg1);
-  text-decoration: none;
-}
-
-.cal-at .mk {
-  margin-top: 0;
 }
 
 /* Now, across today: a line in the accent with a dot at its left. */
@@ -468,8 +458,6 @@ a.cal-at:hover {
 }
 
 .cal-row.done .t1 {
-  text-decoration: line-through;
-  color: var(--grey1);
   font-weight: 400;
 }
 
@@ -477,10 +465,6 @@ a.cal-at:hover {
 .ev-meta {
   align-items: center;
   margin-top: 2px;
-}
-
-.ev-meta .mk {
-  margin-top: 0;
 }
 
 .ev-lines {
@@ -554,13 +538,9 @@ a.cal-at:hover {
 }
 
 .evf-switch {
-  display: inline-flex;
-  align-items: center;
   gap: 10px;
   margin-bottom: 14px;
   font-size: 12.5px;
-  color: var(--grey2);
-  cursor: pointer;
 }
 
 /* Its quiet lines sit under what they tell of, in the dialog and on a page alike. */
