@@ -96,15 +96,18 @@ After a change to `web/`, look at the screen before you finish.
   route, for example `path=/settings`. `click=TEXT` clicks the first button,
   link, summary or label whose text, or label, starts with TEXT, in the
   dialog open last when one is, `type=TEXT` types TEXT into the field that
-  has the focus, and `choose=N` chooses an image of N bytes in the file
-  picker of the note being read; given more than once, they run
-  in the order given, and `end=1` then scrolls the page, and what is open
-  beside a list, to their end.
+  has the focus, `pick=LABEL:OPTION` picks the first option whose text
+  starts with OPTION in the select of the first label whose text starts with
+  LABEL, there too, and `choose=N` chooses an image of N bytes in the file
+  picker of the note being read; given more than once, they run in the order
+  given, and `end=1` then scrolls the page, what is open beside a list and
+  the calendar's hours to their end, and `top=1` the calendar's hours to
+  00:00.
   `login=wrong` refuses a sign-in and `login=wait` makes it wait; `lapsed=1`
   ends the access to the page; `empty=1` starts with the personal area
-  alone, no token, no note and no task; `brief=none` starts every area with
-  no brief; `many=1` adds older notes and done tasks, so a list holds more
-  than it shows; `today=none` leaves out the tasks Today would show;
+  alone, no token, no note, no task and no event; `brief=none` starts every
+  area with no brief; `many=1` adds older notes and done tasks, so a list
+  holds more than it shows; `today=none` leaves out the tasks Today would show;
   `save=moved` refuses the first save of each note's text, of each brief
   and of each decision, as if a client had saved it meanwhile;
   `upload=wait` holds every upload, so it stays under way;
@@ -114,18 +117,34 @@ After a change to `web/`, look at the screen before you finish.
   nine that stand, one of them mended in the web app since and at its
   second revision, and two replaced, which Search finds and a note and a
   done task link to, and no other area has any, and a decision's texts are
-  refused as the server refuses them; `backup=old` makes the
-  last backup three days old and `backup=none` leaves none; with `push`
-  among `modules=`, `push=off`, `on`, `failed`, `home`, `refused` or
-  `none` makes this browser one whose notifications
-  are off, on, or on with the last one failed, an iPhone's Safari tab, one
-  that refuses notifications, or one with no Web Push, with two other
-  browsers on but for `off`; with `tasks` and `push` among `modules=`,
-  Settings shows the kinds of notification at their first values, and
-  `notify=refused` refuses every change of them. What the page changes holds
-  until it reloads, and a change of an area, a note, a task, a decision, a
-  browser or a kind of notification reaches the event stream, as the
-  server's does.
+  refused as the server refuses them; with `calendar` among them, Calendar
+  shows fixed events around that day, listed as the server lists them, by
+  span and by area, and with no span, found by Search, and each read in
+  full, or one day of a series, as the server reads them, each last changed
+  on Sunday 22 November at 20:40 in Oslo: two that overlap on Tuesday 24
+  November; an all-day one in `hytta` from Friday 4 to Monday 7 December,
+  across a week's end, with a description, which a note and a done task
+  link to; one every Thursday at 18:00, with where it is, whose 26 November
+  is moved to the Wednesday before and whose 10 December is cancelled; one
+  all day every 12 December; one from 19:00 on 31 December to 01:00 on 1
+  January; seven on 1 December, more than Month fits, one of them with where
+  it is and one changed via `portal`; and one in `hytta` every Saturday from
+  10:00 to 14:00 until 27 March 2027, with where it is; and an event is
+  made, changed, cancelled on one day and deleted as the server does it,
+  which refuses an end before its start, an end at the start of an event
+  with a time and a text over its cap with its line; with `tasks` on too,
+  the tasks' plans and deadlines are beside them, among them one done on its
+  planned day; `backup=old` makes the last backup three days old and
+  `backup=none` leaves none; with `push` among `modules=`, `push=off`, `on`,
+  `failed`, `home`, `refused` or `none` makes this browser one whose
+  notifications are off, on, or on with the last one failed, an iPhone's
+  Safari tab, one that refuses notifications, or one with no Web Push, with
+  two other browsers on but for `off`; with `tasks` or `calendar` and `push`
+  among `modules=`, Settings shows that module's kinds of notification at
+  their first values, and `notify=refused` refuses every change of them.
+  What the page changes holds until it reloads, and a change of an area, a
+  note, a task, a decision, an event, a browser or a kind of notification
+  reaches the event stream, as the server's does.
 - Read the PNG and say what you see. Fix what looks wrong and shoot again.
 - The README's image, `docs/screenshot.png`, is the page of the project
   `recallsynapsis` on Decisions, in copper and dark at 1280 by 900. Take it
@@ -142,9 +161,10 @@ Every package states its one responsibility in its package comment, and
   `run(args, stdin, stdout, stderr)`, which the tests call in process; each
   verb registers itself from an `init` in its own file. `datadir.go` holds
   `modules`, the list of the binary's feature modules, which is notes, tasks,
-  knowledge and push, with the fake after it in the tests, and every verb that
-  opens the database builds them all, so every module's migrations run whether
-  it is on or not, and gives them the configuration's `public_url`.
+  calendar, knowledge and push, with the fake after it in the tests, and every
+  verb that opens the database builds them all, so every module's migrations
+  run whether it is on or not, and gives them the configuration's
+  `public_url`.
   `serve` gives the modules the hub of the event streams, whose streams end
   as a signal begins the shutdown, runs the jobs of the modules switched on
   and the nightly backup, and stops them before the store closes.
@@ -194,6 +214,118 @@ Every package states its one responsibility in its package comment, and
   lacks, and no more snapshots than it keeps. Of what it finds there it
   removes only regular files with exactly a snapshot's name. It tells when
   the newest snapshot was made, and owns no table.
+- `internal/calendar`: the calendar module. It keeps each user's events, each
+  in one of the user's areas, named by the area's slug, in the personal area
+  when it names none: a title, one line of at most 200 characters; a
+  description, Markdown of at most 4,000, or none; where, one line of at most
+  500, or none; a start and an end, `starts` and `ends`; how it repeats; the
+  name of the configured `timezone` its times were written in, which no
+  caller sets and no answer gives; and an identifier, random and unique among
+  the user's events, made with the event and changed by nothing after. The
+  caps are fixed, are no keys and hold for every writer. The start and the
+  end of an event that lasts all day are dates, `YYYY-MM-DD`, both counted,
+  and those of one with a time are wall-clock times, `YYYY-MM-DDTHH:MM`,
+  read in the configured `timezone`; both have one form, which says which the
+  event is, and are kept as text, so no zone ever shifts them. Made with no
+  end, an event with a time is an hour long and one that lasts all day is
+  that one day. An end before its start is refused, and so is an end at the
+  start of an event with a time, which may end on a later day. An event
+  repeats not at all, or, as `repeats`, `daily`, `weekly` on its start's
+  weekday, `monthly` on its start's day of the month, or `yearly` on its
+  start's day and month: without end, until a date, `until`, which is counted
+  and is never before the first day, or a number of times, `times`, at least
+  1, never both. A date that does not exist, such as the 31st of a month of
+  30 days or 29 February of a common year, is left out and not counted, as
+  iCalendar has it. Each occurrence has the series' wall-clock times and its
+  length in days on its own date, stepped by the calendar, so it keeps its
+  time across a change of the clocks. A change gives only its fields, keeps
+  the end when it gives none, and the last one wins: an event keeps no
+  history. A change that leaves the event, or the day, as it is writes
+  nothing and tells no stream. In a change `repeats` as `""` repeats no more
+  and takes the end with it, `until` as `""` or `times` as 0 repeats without
+  end, and either end given clears the other, so only two values given
+  together are refused. `?occurrence=`, the date a day has in its series,
+  names one day of an event that repeats on `GET`, `PATCH` and
+  `DELETE /api/calendar/{id}`, which read that day, change it alone, or
+  cancel it; an `occurrence` given empty, a date that is no day of the series
+  and a cancelled day are not found, and any other `occurrence` on an event
+  that does not repeat is refused. One day changes its title, its times,
+  which may move it to another date, where, and its description, and no area
+  and no rule; it keeps only what differs from its series, both times or
+  neither, and has the series' value of the rest. Changing one day, or
+  cancelling it, which drops its change, sets when the event changed and what
+  changed it. A change of the series reaches every day: a day changed on its
+  own loses its own value of each field the change gives, and both its own
+  times when it gives either, and keeps the rest; a cancelled day stays
+  cancelled and counts among the times; and a day whose date is no longer of
+  the series goes with the change, so an event that repeats no more keeps
+  none. A list gives each occurrence with a day in a span of at most 366
+  days, both ends counted, the soonest first: the date it has in its series,
+  its `starts` and `ends`, where a changed day now is, with the weekday of
+  each, how its event repeats, whether the day differs from its series, what
+  it overlaps, and no description. An occurrence that began before the span
+  and still lasts is in it, a cancelled day is not, and one that ends at
+  00:00 is not on the day it ends. Beside them a list gives `now`, the date,
+  its weekday, the time, the time zone and the ISO week, since a week starts
+  on Monday, and `has_events`, whether the user has any event at all; with no
+  span it gives those alone. Two occurrences overlap when both have a time
+  and each starts before the other ends, by their wall-clock times, so one
+  that ends as the next starts does not and one that lasts all day overlaps
+  none; an occurrence of a list and an event in full give the user's other
+  occurrences they overlap, in any area, whatever area the list asks for,
+  each with its ref, its `occurrence`, its title and its `starts` and `ends`.
+  An event in full has one shape, whatever is asked: one day of it, or, with
+  no `occurrence`, the event as its series has it from its first day, which
+  overlaps nothing when it repeats; its rule; for an event that repeats, the
+  series' own `starts` and `ends`, `next`, its first day not before today,
+  and `last`, its last day, `""` while it repeats without end, a cancelled
+  day being no day of it; its identifier, as `uid`; the items that link to
+  it, each as the core resolves it; and `now`. Over REST only the session
+  cookie makes, changes or deletes an event, or changes or cancels one day of
+  it, an event is deleted for good with its days, and every route that reads
+  an event asks for `read`. An event keeps no links of its own: a link to one
+  shows its title and the kind `event`, with no state, and a link to a
+  deleted one leads nowhere. It searches the events for every word of a
+  query, in the title, the description and where of the series, not of a day
+  changed on its own, and in any case, as notes does, through an FTS5 index
+  with the trigram tokenizer, which every write keeps level, which keeps no
+  copy of the text, and which deleting an event rewrites; a hit's title is the
+  event's and its snippet is from its description. Its MCP tools,
+  `list_events`, `get_event`, `create_event` and `update_event`, each call
+  what a REST route calls. `list_events` and `get_event` ask for `read` and
+  change nothing. `list_events` takes `from` and `to`, both required, with
+  `to` at most 92 days after `from`, where REST takes a span of 366 days, and
+  `area`, which may be left out. `get_event` takes an event's ref, refusing
+  one of another module, and `occurrence`, which may be left out.
+  `create_event` and `update_event` ask for `write`, are each marked with
+  `module.Tool.Asked`, and are the one way a token makes or changes an event.
+  Each takes the fields its route takes, `update_event` with the event's ref,
+  as `get_event` takes it, and an `occurrence` that names one day and is
+  refused when given empty. A call of either that sets `starts`, `ends` or
+  `until` is refused, and saves nothing, unless its `today` is the date in the
+  configured `timezone`, with a line that gives that date, its weekday, the
+  time zone and the ISO week; REST takes no `today`. No tool deletes an event
+  or cancels a day of one. Its job, every 30 seconds, keeps the moment it has
+  notified up to and hands `Deps.Notify`, for the user each event is of, what
+  came due after that moment and not after now: of each occurrence with a
+  time, a cancelled day left out and a changed day at its changed times, a
+  reminder at its start, an instant in the configured `timezone`, less the
+  user's minutes, unless it has ended by now, with its title over its times,
+  where it is and its area's name, but the personal area's, opening the
+  event, on that day when it repeats; and at the morning hour on today's date
+  in the configured `timezone`, how many events today holds and their titles,
+  those that last all day first, then those with a time that start today, by
+  time, each after its start time, opening that day in Day, and nothing on a
+  day with nothing. So a reminder does not keep to today's date: an event at
+  00:05 is reminded before midnight. A run after the server was down sends a
+  reminder late while its event lasts, and no morning of a day before, the
+  very first sends nothing, and one the stop cuts short keeps no moment. A
+  user's two kinds, `before`, on, with `before_minutes` at 15, one of 0, 5,
+  10, 15, 30 and 60, and `morning`, on, with `morning_at` at 07:00, until the
+  user changes one, are read and changed at `/api/calendar/notify` with the
+  session cookie alone, each change told to the user's open streams. It owns
+  the tables `events`, `event_exceptions`, `events_fts`, `event_notify` and
+  `event_notified`.
 - `internal/config`: reads the configuration file strictly: an unknown key, a
   wrong type or an unusable value is refused with the key named. It keeps
   each `[modules.NAME]` table as read, and decodes one as strictly for its
@@ -435,11 +567,104 @@ Every package states its one responsibility in its package comment, and
   tabs, and a name the page does not know opens Activity. A module may also
   give the tag a Links row shows after one of its items, a part of
   Settings, shown after Backups, its kinds of notification, which the part
-  Notifications shows, and what it does before a person signs out, which
-  never keeps the session open. The push module gives no page, only the part
-  Notifications, and turns this browser's notifications off as a person
-  signs out. The tasks module gives its four kinds of notification, each a
-  switch applied as it is flipped, three with an hour that waits for Save.
+  Notifications shows under one line that says they hold for every browser,
+  each module's under its label in the look of a project's groups of tasks
+  while more than one module gives kinds, and which tell it whether a value
+  waits for Save, so it holds the one question before a value not saved is
+  left, as the router heeds one blocker alone; each module's kinds are drawn
+  by `web/src/components/Notify.tsx`, with Cancel and Save of their own
+  under them while a value of theirs differs from what the server holds, and
+  a control dimmed while its kind is off; what it does before a person signs
+  out, which never keeps the session open; and `dated`, a function that reads
+  its items with a day in a span of days, each with its title, where a click
+  on it leads, the class of its mark, its first and last day, a time on its
+  first day or none, whether it is a deadline, whether it is done, and its
+  area's slug, which the calendar asks of every module switched on but
+  itself. The second line of a row of More is fixed, or made of the modules
+  switched on. The push module gives no page, only the part Notifications,
+  and turns this browser's notifications off as a person signs out. The
+  tasks module gives its four kinds of notification, each a switch applied
+  as it is flipped, three with an hour that waits for Save, and as its dated
+  items the plan and the deadline of each task of the span, open and done,
+  each an item of its own that leads to the task.
+  The calendar module gives Calendar, after Tasks in the side bar, with its
+  own icon and no number; the first row of More, which names the tasks' plans
+  and deadlines only while the tasks module is on; two kinds of notification,
+  after the tasks' four, "Before an event starts", with a select of how long
+  before, from "At the start" to "1 hour", and "In the morning, at", with an
+  hour, each a switch applied as it is flipped, the select and the hour
+  waiting for Save; and no tab. Its page, at `/calendar`, has the area select
+  and New event at its head; under it the server's today and its ISO week,
+  and, while the list's `has_events` says there is no event at all, that
+  nothing is in the calendar yet; then a bar of the views Month, Week and Day,
+  Back and Forward, which move by a month, a week or a day, Today, the title
+  of what is shown, with its ISO week in Week and Day, and the switch Tasks,
+  kept for the browser, which hides the other modules' dated items and is not
+  there while no module gives any. On a phone "More /" leads back above the
+  head. The view, the day shown and the area live in the address as `?view=`,
+  `week` or `day` and none for Month, `?day=` and `?area=`. As it opens, and
+  again each minute while it is open, the page asks the list with no span for
+  the server's today and its time, which a day not given shows; then it reads
+  the span shown, with the area, and the dated items of that span, kept to the
+  area too, and reads them again when the stream tells of a change of an
+  event, an area or an item it shows. A day lists what lasts whole days first,
+  then what has a time, by time, then the items with none, then the deadlines.
+  Month on desktop is a row a week, Monday first, with its ISO number and
+  today tinted; a day that holds more than fits counts the rest, a link to
+  that day in Day. An event that lasts all day is a filled bar across its
+  days; one with a time is a line of its start time and its title on the day
+  it starts. An item is its mark, its time, "due" for a deadline and its
+  title, an outlined bar across a plan of several days, struck once done, and
+  leads to where it is changed. Week on desktop is a time grid of seven days
+  under a row of what has no time; its hours open at 07:00. An event with a
+  time is a block of its length with its title and its times, and where it is
+  too in Day, on each day it touches when it runs past midnight, the day after
+  with "continues to" its end; an item with a time is a line at its time; what
+  overlaps shares the day's width; and a line marks the server's now across
+  today, never the browser's clock. Day is the same grid with one column, on a
+  phone too. Month on a phone is a small grid with a dot under each day that
+  holds something, and the list of the day tapped, today's as it opens, each
+  row with its mark, its title, its project unless it is personal or the one
+  chosen, and when it is; Week on a phone lists each of its days that holds
+  something.
+  A click on an event opens it, read, at `/calendar/ID` with the calendar's
+  query, and `?occurrence=`, the date it has in its series, when it repeats:
+  on desktop in the shell's dialog over the calendar, with Close, which goes
+  back to where it was opened from, and on a phone as a page under "Calendar
+  /". An event that repeats, reached with no day, is read on the day the
+  server's `next` names, or `last` once none is left. Under its title is a
+  quiet line of its mark, its project unless it is personal, and when and by
+  what it changed; then when it is, as "Thu 31 Dec, 19:00 to Fri 1 Jan,
+  01:00", where it is, its rule in words, how a day changed on its own
+  differs, each occurrence it overlaps, its description as Markdown, and
+  Linked from while anything links to it. It is read again on every change the
+  stream tells of, and an event or a day that is not there shows the server's
+  line, with Close on desktop. Edit and Delete sit beside its title on desktop
+  and at its foot on a phone. Of an event that repeats each first asks which:
+  Cancel, or Keep it for Delete, which has the focus, then Only this one and
+  All of them; Delete of one that does not repeat asks Keep it, which has the
+  focus, or Delete for good. A delete is for good and closes the read.
+  New event and Edit open the one form of an event, at `/calendar/new` or
+  `/calendar/ID/edit` with the calendar's query, `?occurrence=`, and
+  `?series=1` for All of them, in the shell's dialog on desktop and as a page
+  on a phone. It holds Title, All day, Starts and Ends, with the server's time
+  zone in a quiet line, Repeats and Repeating ends, Project, Where and
+  Description, then Cancel and Save; the form of Only this one has no Repeats,
+  Repeating ends or Project, and that of All of them holds the series as it is
+  from its first day. A new event starts at the server's next whole hour, or
+  23:00 late in the day, an hour long, in the personal area, and moving the
+  start moves the end with it. It sends nothing before Save, then the new
+  event or one change of the fields that differ from where the editing began;
+  it keeps what was entered when the server refuses it and as the window
+  crosses the phone's breakpoint, and asks before a change not saved is left.
+  Cancel leads back to the read, or to the calendar, and once saved the read
+  opens in its place. Of a reference `calendar:ID` the module gives the
+  event's address and the mark `m-event`, so an event found in Search, after
+  the tasks' hits, and a link to one lead to it, and Add a link finds events.
+  Its section of an area's page, Events, after Tasks, with the quiet number of
+  its rows, lists the area's events from the server's today through the 13
+  days after it, each with its mark, its title, its day and its times, leading
+  to the event, and under them a link that opens the calendar on the area.
   The knowledge module gives no navigation. Its tab of a project's page,
   Decisions, carries the number of the decisions that stand and lists them,
   the newest first, as a table of When, The decision, Why, Source and

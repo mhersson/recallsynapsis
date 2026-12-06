@@ -1,5 +1,6 @@
 import type { ComponentType, ReactNode } from 'react'
 import type { Area, Linked } from '../api/types.ts'
+import { calendar } from './calendar/index.tsx'
 import { knowledge } from './knowledge/index.tsx'
 import { notes } from './notes/index.tsx'
 import { push } from './push/index.tsx'
@@ -46,6 +47,15 @@ export type Tab = { name: string; label: string; count?: ComponentType<{ area: A
 // A part of the Settings page: its anchor, its title and what it holds.
 export type Part = { id: string; title: string; body: ReactNode }
 
+// A module's kinds of notification: the label the part Notifications heads them with while another module gives kinds
+// too, and what draws them, which tells whether a value of theirs waits for Save, so leaving asks one question for all.
+export type Notify = { label: string; body: ComponentType<{ onEntered: (entered: boolean) => void }> }
+
+// An item of a module on one day or across days: its title, where a click on it leads, the class of its mark, its first
+// and its last day, YYYY-MM-DD, its time on its first day, HH:MM or '', whether it is a deadline, whether it is done, and
+// its area's slug.
+export type Dated = { title: string; to: string; mark: string; first: string; last: string; time: string; deadline: boolean; done: boolean; area: string }
+
 // What a module adds to the web app; the shell shows it only while GET /api/session names it.
 export type Module = {
   name: string
@@ -59,8 +69,9 @@ export type Module = {
   nav: Entry[]
   // On a phone, before Projects and More.
   tabs: Entry[]
-  // Rows of More, with a second line each. Their pages keep the More tab current.
-  more: (Entry & { note: string })[]
+  // Rows of More, with a second line each, or what makes it of the modules switched on. Their pages keep the More tab
+  // current.
+  more: (Entry & { note: string | ((on: Module[]) => string) })[]
   routes: { path: string; element: ReactNode }[]
   // What it holds in an area, shown on that area's page beside the other modules' on desktop; first when it comes first
   // there, so on a phone it opens.
@@ -74,10 +85,12 @@ export type Module = {
   // A part of Settings, after Backups.
   settings?: Part
   // Its kinds of notification, which the part Notifications shows under this browser's lines.
-  notify?: ComponentType
+  notify?: Notify
   // What it does before the session ends, as a person signs out; the session ends whether it worked or not.
   signOut?: () => Promise<unknown>
+  // Reads its items with a day from from to to, both counted; a refusal throws.
+  dated?: (from: string, to: string, signal?: AbortSignal) => Promise<Dated[]>
 }
 
 // Every module, one line each, in the order the navigation shows them.
-export const modules: Module[] = [tasks, notes, knowledge, push]
+export const modules: Module[] = [tasks, calendar, notes, knowledge, push]

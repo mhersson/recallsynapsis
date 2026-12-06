@@ -12,17 +12,17 @@ import type { Area, Token } from '../api/types.ts'
 import type { Wording } from '../pages/Projects/Brief.tsx'
 import { fieldsOf, type Decision, type Fields, type Line } from '../modules/knowledge/api.ts'
 import type { Note, Version } from '../modules/notes/api.ts'
-import { AREAS, DECIDED_TODAY, DECISIONS, DONE, HEALTH, KINDS, NOTES, NOW, OLDER, OLDER_DONE, SECRET, SESSION, TASKS, TOKENS, TRASHED, answerTasks, decisionOf, decisionWording, decisionWordings, full, history, listNotes, listed, note, onToday, refs, searchDecisions, searchNotes, searchTasks, tagsOf, version, wordings } from './fixtures.ts'
+import { AREAS, CALENDAR_KINDS, CALENDAR_NOW, DECIDED_TODAY, DECISIONS, DONE, EVENTS, HEALTH, KINDS, NOTES, NOW, OLDER, OLDER_DONE, SECRET, SESSION, TASKS, TOKENS, TRASHED, answerEvents, answerTasks, decisionOf, decisionWording, decisionWordings, eventOf, full, history, listEvents, listNotes, listed, note, onToday, refs, searchDecisions, searchEvents, searchNotes, searchTasks, tagsOf, version, wordings } from './fixtures.ts'
 
 const query = new URLSearchParams(window.location.search)
 
 const json = (body: unknown, status = 200, headers: Record<string, string> = {}) =>
   new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json', ...headers } })
 
-// What the page changes is kept until it reloads. empty=1 starts with the personal area alone, no token, no note and no
-// task, brief=none starts every area with no brief, many=1 adds older notes and done tasks, so a list holds more than it
-// shows, today=none leaves out the tasks Today would show, modules=a,b switches those modules on, and backup=old or
-// backup=none ages or drops the last backup.
+// What the page changes is kept until it reloads. empty=1 starts with the personal area alone, no token, no note, no task
+// and no event, brief=none starts every area with no brief, many=1 adds older notes and done tasks, so a list holds more
+// than it shows, today=none leaves out the tasks Today would show, modules=a,b switches those modules on, and
+// backup=old or backup=none ages or drops the last backup.
 const empty = query.get('empty') === '1'
 const areas = (empty ? AREAS.filter((a) => a.kind === 'personal') : AREAS).map((a) =>
   query.get('brief') === 'none' ? { ...a, brief: '', brief_revision: 0, brief_changed_at: null, brief_changed_by: '' } : a,
@@ -38,8 +38,9 @@ const session = {
   modules: query.get('modules')?.split(',') ?? SESSION.modules,
   last_backup: (query.get('backup') ?? '') in backups ? backups[query.get('backup')!] : SESSION.last_backup,
 }
-// A link to a decision leads nowhere while knowledge is off, as the server resolves it.
+// A link to a decision or an event leads nowhere while its module is off, as the server resolves it.
 const decisions = session.modules.includes('knowledge') && !empty ? DECISIONS : []
+const events = session.modules.includes('calendar') && !empty ? EVENTS : []
 
 // push=off, on, failed, home, refused or none makes this browser one with Web Push that is off, on, or on with its last
 // notification failed, an iPhone's Safari tab, one that refuses notifications, or one with no Web Push. Two other
@@ -98,16 +99,16 @@ function answerPush(method: string, url: URL): Response {
   return told()
 }
 
-// The kinds of notification, telling the stream of every change; notify=refused refuses every change, as a server that
-// cannot keep them.
-const kinds = { ...KINDS }
-function answerNotify(method: string, body: Record<string, unknown>): Response {
+// The kinds of notification of each module, telling the stream of every change; notify=refused refuses every change, as
+// a server that cannot keep them.
+const kinds: Record<string, object> = { tasks: { ...KINDS }, calendar: { ...CALENDAR_KINDS } }
+function answerNotify(module: string, method: string, body: Record<string, unknown>): Response {
   if (method === 'PATCH') {
     if (query.get('notify') === 'refused') return json({ error: 'internal error' }, 500)
-    Object.assign(kinds, body)
-    tell({ module: 'tasks', kind: 'notify', id: 0, area: 0 })
+    Object.assign(kinds[module], body)
+    tell({ module, kind: 'notify', id: 0, area: 0 })
   }
-  return json(kinds)
+  return json(kinds[module])
 }
 
 // login=wrong refuses every sign-in, and login=wait makes it wait 28 seconds.
@@ -150,7 +151,17 @@ function answer(method: string, url: URL, body: Record<string, unknown>, file?: 
   if (path.startsWith('/api/notes')) return answerNotes(method, url, body, file)
   if (path.startsWith('/api/push')) return answerPush(method, url)
   if (path.startsWith('/api/knowledge') && session.modules.includes('knowledge')) return answerKnowledge(method, url, body)
-  if (path === '/api/tasks/notify') return answerNotify(method, body)
+  if (path.startsWith('/api/calendar') && session.modules.includes('calendar')) {
+    if (path === '/api/calendar/notify') return answerNotify('calendar', method, body)
+    if (method === 'GET' && path === '/api/calendar') return json(listEvents(events, url.searchParams, CALENDAR_NOW))
+    const told = (e: { id: number; area: string }) => tell({ module: 'calendar', kind: 'event', id: e.id, area: areas.find((x) => x.slug === e.area)?.id ?? 0 })
+    const [status, answered] =
+      method === 'GET'
+        ? eventOf(events, Number(path.slice('/api/calendar/'.length)), url.searchParams.get('occurrence') ?? '', CALENDAR_NOW, notes, tasks)
+        : answerEvents(events, method, url, body, CALENDAR_NOW, told, notes, tasks)
+    return status === 204 ? new Response(null, { status }) : json(answered, status)
+  }
+  if (path === '/api/tasks/notify') return answerNotify('tasks', method, body)
   if (path.startsWith('/api/tasks')) {
     const [status, answered] = answerTasks(
       tasks,
@@ -161,6 +172,7 @@ function answer(method: string, url: URL, body: Record<string, unknown>, file?: 
       (t) => tell(t ? { module: 'tasks', kind: 'task', id: t.id, area: areas.find((a) => a.slug === t.area)?.id ?? 0 } : { module: 'tasks', kind: 'trash', id: 0, area: 0 }),
       notes,
       decisions,
+      events,
     )
     return status === 204 ? new Response(null, { status }) : json(answered, status)
   }
@@ -174,6 +186,7 @@ function answer(method: string, url: URL, body: Record<string, unknown>, file?: 
     const groups = [
       { module: 'notes', hits: searchNotes(notes, q, url.searchParams.get('area')) },
       { module: 'tasks', hits: searchTasks(tasks, q, url.searchParams.get('area')) },
+      { module: 'calendar', hits: searchEvents(events, q, url.searchParams.get('area')) },
       { module: 'knowledge', hits: searchDecisions(decisions, q, url.searchParams.get('area')) },
     ]
     return json({ groups: groups.filter((g) => session.modules.includes(g.module) && g.hits.length) })
@@ -348,7 +361,7 @@ const historyOf = (n: Note) => versions.get(n.id) ?? versions.set(n.id, history(
 function answerNotes(method: string, url: URL, body: Record<string, unknown>, file?: Blob): Response | Promise<Response> {
   const told = (n: Note) => {
     tell({ module: 'notes', kind: 'note', id: n.id, area: areas.find((a) => a.slug === n.area)?.id ?? 0 })
-    return full(notes, n, tasks, decisions)
+    return full(notes, n, tasks, decisions, events)
   }
   const changed = (n: Note) => {
     Object.assign(n, { revision: n.revision + 1, source: 'web', changed_at: new Date().toISOString() })
@@ -409,7 +422,7 @@ function answerNotes(method: string, url: URL, body: Record<string, unknown>, fi
     if (n.trashed_at) return json({ error: 'the note is in the trash, and is restored before it is changed: conflict' }, 409)
     return json(told(Object.assign(n, { archived_at: part === 'archive' ? (n.archived_at ?? new Date().toISOString()) : null })))
   }
-  if (method === 'GET') return json(full(notes, n, tasks, decisions))
+  if (method === 'GET') return json(full(notes, n, tasks, decisions, events))
   if (method === 'DELETE') {
     if (!n.trashed_at) return json({ error: `note ${n.id} is not in the trash, and only a note in the trash is deleted: conflict` }, 409)
     notes.splice(notes.indexOf(n), 1)
@@ -483,9 +496,10 @@ export function Apply() {
 
 // click=TEXT clicks the first button, link, summary or label whose text, or label, starts with TEXT, in the dialog open
 // last when one is, as a person can reach nothing else then, type=TEXT types TEXT into the field that has the focus,
-// and choose=N chooses an image of N bytes in the file picker of the note being read.
+// pick=LABEL:OPTION picks the option whose text starts with OPTION in the select of the label whose text starts with
+// LABEL, there too, and choose=N chooses an image of N bytes in the file picker of the note being read.
 // Each waits until the page shows what it needs, and given more than once they run in order. end=1 then scrolls the
-// page, and what is open beside a list, to their end.
+// page, what is open beside a list and the calendar's hours to their end, and top=1 the calendar's hours to 00:00.
 function step(kind: string, text: string): boolean {
   if (kind === 'choose') {
     const picker = document.querySelector<HTMLInputElement>('.note-read input[type=file]')
@@ -505,21 +519,31 @@ function step(kind: string, text: string): boolean {
     return true
   }
   const scope = [...document.querySelectorAll('dialog[open]')].pop() ?? document
+  if (kind === 'pick') {
+    const [label, option] = text.split(':')
+    const select = [...scope.querySelectorAll('label')].find((l) => l.textContent?.startsWith(label))?.control
+    const value = select instanceof HTMLSelectElement ? [...select.options].find((o) => o.text.startsWith(option))?.value : undefined
+    if (value === undefined) return false
+    Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value')!.set!.call(select, value)
+    select!.dispatchEvent(new Event('change', { bubbles: true }))
+    return true
+  }
   const target = [...scope.querySelectorAll<HTMLElement>('button:enabled, a, summary, label')].find((e) => (e.textContent || e.getAttribute('aria-label'))?.startsWith(text))
   target?.click()
   target?.scrollIntoView()
   return !!target
 }
 void (async () => {
-  for (const [kind, text] of [...query].filter(([k]) => ['click', 'type', 'choose'].includes(k))) {
+  for (const [kind, text] of [...query].filter(([k]) => ['click', 'type', 'pick', 'choose'].includes(k))) {
     for (let tries = 0; tries < 20; tries++) {
       await new Promise((r) => setTimeout(r, 100))
       if (step(kind, text)) break
     }
   }
-  if (query.get('end') !== '1') return
+  const end = query.get('end') === '1'
+  if (!end && query.get('top') !== '1') return
   await new Promise((r) => setTimeout(r, 300))
-  for (const scrolled of document.querySelectorAll('main, .panes > .box')) scrolled.scrollTo(0, scrolled.scrollHeight)
+  for (const scrolled of document.querySelectorAll(end ? 'main, .panes > .box, .cal-hours' : '.cal-hours')) scrolled.scrollTo(0, end ? scrolled.scrollHeight : 0)
 })()
 
 createRoot(document.getElementById('root')!).render(

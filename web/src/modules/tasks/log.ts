@@ -1,8 +1,7 @@
 import { nameOf } from '../../api/areas.ts'
 import type { Area } from '../../api/types.ts'
-import { day } from '../../components/dates.ts'
+import { day, period } from '../../components/dates.ts'
 import type { Entry } from './api.ts'
-import { period } from './dates.ts'
 
 const lists: Record<string, string> = { soon: 'Soon', someday: 'Someday' }
 

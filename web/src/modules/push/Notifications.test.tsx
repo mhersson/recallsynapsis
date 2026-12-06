@@ -1,5 +1,6 @@
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
+import { createMemoryRouter, RouterProvider } from 'react-router'
 import { open } from '../../test-app.tsx'
 import { FakeEventSource, fakePush, fakeServer, json, narrow, type Call } from '../../test-server.ts'
 import { ModulesContext } from '../../session.ts'
@@ -319,11 +320,12 @@ test("each module's kinds show under the browser's lines, and when the browser c
   for (const readable of [true, false]) {
     fakePush()
     server([], { answer: () => (readable ? undefined : json({ error: 'broken' }, 500)) })
-    const view = render(
-      <ModulesContext value={[{ ...push, notify: () => <input type="checkbox" /> }]}>
+    const shown = (
+      <ModulesContext value={[{ ...push, notify: { label: 'Fake', body: () => <input type="checkbox" /> } }]}>
         <Notifications />
-      </ModulesContext>,
+      </ModulesContext>
     )
+    const view = render(<RouterProvider router={createMemoryRouter([{ path: '/', element: shown }])} />)
     const kinds = screen.getByRole('checkbox')
     // Once the browser is read, its button shows, or the line that says why it could not be.
     expect(await screen.findByRole(readable ? 'button' : 'alert')).toBeInTheDocument()

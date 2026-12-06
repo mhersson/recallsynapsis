@@ -24,6 +24,16 @@
   overflow-wrap: anywhere;
 }
 
+.dialog-head {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+}
+
+.dialog-head h2 {
+  flex: 1;
+}
+
 .dialog .acts {
   display: flex;
   gap: 8px;
@@ -35,7 +45,7 @@
   margin: 0 0 14px;
 }
 
-/* A dialog that holds a form of fields beside their labels. */
+/* A wider dialog, for a form of fields beside their labels and for an event read. */
 .dialog.wide {
   width: 640px;
 }

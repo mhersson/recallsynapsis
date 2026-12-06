@@ -75,6 +75,11 @@ func TestEveryVerbAppliesTheMigrationsOfAModuleThatIsOff(t *testing.T) {
 			assert.True(t, hasTable(t, dir, "fake_items"))
 			assert.True(t, hasTable(t, dir, "notes"), "the binary's own modules are built too")
 			assert.True(t, hasTable(t, dir, "tasks"))
+			assert.True(t, hasTable(t, dir, "events"))
+			assert.True(t, hasTable(t, dir, "events_fts"))
+			assert.True(t, hasTable(t, dir, "event_exceptions"))
+			assert.True(t, hasTable(t, dir, "event_notify"))
+			assert.True(t, hasTable(t, dir, "event_notified"))
 			assert.True(t, hasTable(t, dir, "decisions"))
 			assert.True(t, hasTable(t, dir, "decision_revisions"))
 			assert.True(t, hasTable(t, dir, "push_subscriptions"))
@@ -150,13 +155,14 @@ func TestEveryToolOfTheBinaryAsClaudeCodeReadsIt(t *testing.T) {
 
 	others := []string{
 		"list_areas", "search", "update_area", "create_note", "list_notes", "get_note", "update_note", "archive_note", "unarchive_note",
-		"trash_note", "create_tasks", "list_tasks", "get_task", "update_task", "trash_task", "add_item",
+		"trash_note", "create_tasks", "list_tasks", "get_task", "update_task", "trash_task", "list_events", "get_event", "create_event",
+		"update_event", "add_item",
 	}
 	marker, instructions := mcp.Meta{"anthropic/requiresUserInteraction": true}, map[bool]string{}
 
 	for _, on := range []bool{true, false} {
 		config := writeConfig(t, t.TempDir(), validConfig+fakeOn+"[modules.notes]\nenabled = true\n[modules.tasks]\nenabled = true\n"+
-			"[modules.push]\nenabled = true\n[modules.knowledge]\nenabled = "+strconv.FormatBool(on)+"\n")
+			"[modules.push]\nenabled = true\n[modules.calendar]\nenabled = true\n[modules.knowledge]\nenabled = "+strconv.FormatBool(on)+"\n")
 
 		d, err := openData(t.Context(), filepath.Join(t.TempDir(), "data"), config, nil)
 		require.NoError(t, err)
@@ -198,14 +204,15 @@ func TestEveryToolOfTheBinaryAsClaudeCodeReadsIt(t *testing.T) {
 			}
 		}
 
-		want, asked := others, map[string]mcp.Meta{"update_area": marker}
+		want, asked := others, map[string]mcp.Meta{"update_area": marker, "create_event": marker, "update_event": marker}
 		if on {
 			want = append(slices.Clone(others), "get_knowledge", "update_knowledge")
 			asked["update_knowledge"] = marker
 		}
 
 		assert.ElementsMatch(t, want, names, "knowledge on: %t", on)
-		assert.Equal(t, asked, marked, "Claude Code's marker, as the JSON boolean true, on update_area and update_knowledge alone")
+		assert.Equal(t, asked, marked,
+			"Claude Code's marker, as the JSON boolean true, on update_area, create_event, update_event and update_knowledge alone")
 	}
 
 	assert.NotEmpty(t, instructions[true])

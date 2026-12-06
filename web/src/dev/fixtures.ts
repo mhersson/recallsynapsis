@@ -1,9 +1,10 @@
 import type { Area, Hit, Linked, Session, Token } from '../api/types.ts'
 import type { Wording } from '../pages/Projects/Brief.tsx'
+import type { Now as CalendarNow, Full as CalendarEvent, Kinds as CalendarKinds, Occurrence, Page as CalendarPage } from '../modules/calendar/api.ts'
 import { fieldsOf, type Decision, type Full, type Wording as Worded } from '../modules/knowledge/api.ts'
 import { stateOf, type Kind, type List, type Note, type Row, type Version } from '../modules/notes/api.ts'
 import type { Entry, Kinds, Now, List as TaskList, Row as TaskRow, Task } from '../modules/tasks/api.ts'
-import { add } from '../modules/tasks/dates.ts'
+import { add, at } from '../components/dates.ts'
 import { order, sortInto } from '../modules/tasks/views.ts'
 
 // What the API serves, in its shapes; the harness answers from it. Times are counted back from when the page loads.
@@ -114,27 +115,31 @@ export const refs = (...to: string[]): Linked[] => to.map((ref) => ({ ref, kind:
 // What a note goes by in a hit and in a link: its title, or the first line of its body.
 const label = (n: Note) => n.title || n.body.split('\n')[0].slice(0, 80)
 
-// A reference as the core resolves it among notes, tasks and decisions: unavailable once its item is in the trash or gone.
-function linked(ref: string, notes: Note[], tasks: Task[], decisions: Decision[] = []): Linked {
+// A reference as the core resolves it among notes, tasks, decisions and events: unavailable once its item is in the trash
+// or gone.
+function linked(ref: string, notes: Note[], tasks: Task[], decisions: Decision[] = [], events: Series[] = []): Linked {
   const n = notes.find((x) => x.ref === ref && !x.trashed_at)
   if (n) return { ref, kind: n.kind, state: stateOf(n), title: label(n), available: true }
   const t = tasks.find((x) => x.ref === ref && !x.trashed_at)
   if (t) return { ref, kind: 'task', state: t.state, title: t.title, available: true }
   const d = decisions.find((x) => x.ref === ref)
-  return d ? { ref, kind: 'decision', state: d.state, title: d.decision, available: true } : refs(ref)[0]
+  if (d) return { ref, kind: 'decision', state: d.state, title: d.decision, available: true }
+  const e = events.find((x) => `calendar:${x.id}` === ref)
+  return e ? { ref, kind: 'event', state: '', title: e.title, available: true } : refs(ref)[0]
 }
 
 // The notes and tasks outside the trash that link to ref, the notes first, as the core resolves them.
 const linking = (ref: string, notes: Note[], tasks: Task[]) =>
   [...notes, ...tasks].filter((x) => !x.trashed_at && x.links.some((l) => l.ref === ref)).map((x) => linked(x.ref, notes, tasks))
 
-// What an item links to as the core resolves it, among the decisions too when given, and what links to it.
-export function resolved<T extends Note | Task>(item: T, notes: Note[], tasks: Task[], decisions: Decision[] = []): T {
-  return { ...item, links: item.links.map((l) => linked(l.ref, notes, tasks, decisions)), linked_from: linking(item.ref, notes, tasks) }
+// What an item links to as the core resolves it, among the decisions and the events too when given, and what links to it.
+export function resolved<T extends Note | Task>(item: T, notes: Note[], tasks: Task[], decisions: Decision[] = [], events: Series[] = []): T {
+  return { ...item, links: item.links.map((l) => linked(l.ref, notes, tasks, decisions, events)), linked_from: linking(item.ref, notes, tasks) }
 }
 
-// GET /api/notes/{id} from notes, and from tasks and decisions when given: n with its links and what links to it, resolved.
-export const full = (notes: Note[], n: Note, tasks: Task[] = [], decisions: Decision[] = []): Note => resolved(n, notes, tasks, decisions)
+// GET /api/notes/{id} from notes, and from tasks, decisions and events when given: n with its links and what links to it,
+// resolved.
+export const full = (notes: Note[], n: Note, tasks: Task[] = [], decisions: Decision[] = [], events: Series[] = []): Note => resolved(n, notes, tasks, decisions, events)
 
 // A note trashed hours ago, changed ten hours before that.
 const trashed = (id: number, hours: number, n: Partial<Note>) => note(id, (hours + 10) * 60, { ...n, trashed_at: before(hours * 60) })
@@ -230,7 +235,7 @@ Brackets for the right wall, see https://example.test/brackets.`,
     links: refs('knowledge:10', 'knowledge:6'),
   }),
   note(27, 3 * 24 * 60, { area: 'cavu', kind: 'idea', title: 'A read-only status page for the kitchen tablet', body: 'What runs, what waits, and nothing to press.' }),
-  note(21, 4 * 24 * 60, { tags: ['hytte'], title: 'Pakkeliste til hytteturen', body: 'Sovepose, hodelykt, ved og fyrstikker.' }),
+  note(21, 4 * 24 * 60, { tags: ['hytte'], title: 'Pakkeliste til hytteturen', body: 'Sovepose, hodelykt, ved og fyrstikker.', links: refs('calendar:3') }),
   note(9, 2 * 24 * 60 + 30, {
     tags: ['homelab'],
     title: 'Backup directory on the NAS',
@@ -441,12 +446,15 @@ export function task(id: number, minutes: number, t: Partial<Task>): Task {
 export const taskRow = ({ notes: _, said: __, links: ___, linked_from: ____, log: _____, now: ______, ...r }: Task): TaskRow => r
 
 // GET /api/tasks from tasks, as the server answers it: the open tasks outside the trash, or the done with done=true, or
-// with trashed=true the whole trash, done and open alike, of the area and the list asked, or those to sort, in the
-// server's order, as many as its limit, how many it asked for in all, and now.
+// with trashed=true the whole trash, done and open alike, of the area and the list asked, or those to sort, of the span
+// asked, whose plan overlaps it or whose deadline lies in it, a side left out being open, in the server's order, as many
+// as its limit, how many it asked for in all, and now.
 export function listTasks(tasks: Task[], q: URLSearchParams, now: Now): TaskList {
   const done = q.get('done') === 'true'
   const trash = q.get('trashed') === 'true'
   const list = q.get('list') === 'none' ? '' : q.get('list')
+  const from = q.get('from') ?? ''
+  const to = q.get('to') || '9999-12-31'
   const found = tasks
     .filter(
       (t) =>
@@ -454,7 +462,8 @@ export function listTasks(tasks: Task[], q: URLSearchParams, now: Now): TaskList
         ((trash && !done) || !!t.done_at === done) &&
         (!q.has('area') || t.area === q.get('area')) &&
         (list === null || t.list === list) &&
-        (q.get('unsorted') !== 'true' || t.state === 'unsorted'),
+        (q.get('unsorted') !== 'true' || t.state === 'unsorted') &&
+        ((!from && !q.get('to')) || (t.planned_from && t.planned_from <= to && t.planned_to >= from) || (t.deadline && t.deadline <= to && t.deadline >= from)),
     )
     .sort(trash ? (a, b) => b.trashed_at!.localeCompare(a.trashed_at!) : done ? (a, b) => b.done_at!.localeCompare(a.done_at!) : order)
   const offset = Number(q.get('offset'))
@@ -570,9 +579,9 @@ const oslo = (date: string, time: string) => new Date(`${date}T${time}:00+01:00`
 export const DONE: Task[] = (
   [
     [{ title: 'Kjøpe frostvæske', list: 'soon', notes: 'Den blå, til minus 25.' }, '2026-11-23', '09:10'],
-    [{ title: 'Bestille brøyting til hytta', area: 'hytta' }, '2026-11-22', '19:30'],
+    [{ title: 'Bestille brøyting til hytta', area: 'hytta', links: refs('calendar:3') }, '2026-11-22', '19:30'],
     [{ title: 'Rense sluket på badet' }, '2026-11-22', '11:05'],
-    [{ title: 'Skifte lyspærer i gangen' }, '2026-11-21', '15:40'],
+    [{ title: 'Skifte lyspærer i gangen', planned_from: '2026-11-21' }, '2026-11-21', '15:40'],
     [{ title: 'Bære inn utemøblene' }, '2026-11-21', '12:20'],
     [{ title: 'Kjøpe hyllekonsoller', list: 'soon' }, '2026-11-20', '17:05'],
     [{ title: 'Smøre garasjeporten' }, '2026-11-19', '18:40'],
@@ -602,7 +611,7 @@ export const TRASHED: Task[] = (
 export const onToday = (tasks: Task[], now: Now) => sortInto('today', tasks.map(taskRow), now).flatMap(([, ts]) => ts.map((t) => t.id))
 
 // The tasks routes from tasks, as the server answers them, as a status and a body, none with 204, a task in full with its
-// links resolved among notes and tasks, and the decisions when given; tell hears of each task made, changed or deleted,
+// links resolved among notes and tasks, and the decisions and events when given; tell hears of each task made, changed or deleted,
 // and of none when the trash is emptied.
 export function answerTasks(
   tasks: Task[],
@@ -613,8 +622,9 @@ export function answerTasks(
   tell: (t?: Task) => void,
   notes: Note[] = [],
   decisions: Decision[] = [],
+  events: Series[] = [],
 ): [number, unknown] {
-  const whole = (x: Task) => ({ ...resolved(x, notes, tasks, decisions), now })
+  const whole = (x: Task) => ({ ...resolved(x, notes, tasks, decisions, events), now })
   if (url.pathname === '/api/tasks' && method === 'GET') return [200, listTasks(tasks, url.searchParams, now)]
   if (url.pathname === '/api/tasks' && method === 'POST') {
     const made: Task[] = []
@@ -784,3 +794,264 @@ export function searchDecisions(decisions: Decision[], q: string, area: string |
     .filter((d) => has(d) && (!area || d.area === area))
     .map((d) => ({ ref: d.ref, kind: 'decision', title: d.decision, snippet: d.why, area: d.area, state: d.state, changed_at: d.changed_at }))
 }
+
+// The calendar's today in the harness, as GET /api/calendar gives it: the day of NOW, in its ISO week.
+export const CALENDAR_NOW: CalendarNow = { date: '2026-11-23', weekday: 'Monday', time: '10:00', timezone: 'Europe/Oslo', week: 48 }
+
+// GET /api/calendar/notify for a user who has changed none of the kinds.
+export const CALENDAR_KINDS: CalendarKinds = { before: true, before_minutes: 15, morning: true, morning_at: '07:00' }
+
+// What a day changed on its own has of its own: its texts, and both its times or neither.
+type Own = Partial<Record<'title' | 'where' | 'description' | 'starts' | 'ends', string>>
+
+// An event as the server keeps it: where it is and its description, if any, its series and how it ends, the days changed
+// on their own, by the date each has in it, with what each has of its own, the days cancelled, and when and by what it last
+// changed, a token's name or web, by default on CHANGED by web.
+export type Series = {
+  id: number
+  title: string
+  area: string
+  starts: string
+  ends: string
+  repeats?: 'daily' | 'weekly' | 'monthly' | 'yearly'
+  until?: string
+  times?: number
+  own?: Record<string, Own>
+  cancelled?: string[]
+  where?: string
+  description?: string
+  changed_by?: string
+  changed_at?: string
+}
+
+// How each rule steps from one day of a series to the next, in months and days.
+const STEPS = { daily: [0, 1], weekly: [0, 7], monthly: [1, 0], yearly: [12, 0] }
+
+// The dates of the series e up to to and to its end, leaving out a date that does not exist, as the server does.
+function seriesDays(e: Series, to: string): string[] {
+  const first = e.starts.slice(0, 10)
+  if (!e.repeats) return [first]
+  const [months, days] = STEPS[e.repeats]
+  const d = at(first)
+  const out = []
+  for (let k = 0; ; k++) {
+    const x = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + k * months, d.getUTCDate() + k * days))
+    const date = x.toISOString().slice(0, 10)
+    if (date > to || (e.until && date > e.until) || (e.times && out.length === e.times)) return out
+    if (days || x.getUTCDate() === d.getUTCDate()) out.push(date)
+  }
+}
+
+// The day date of the series e as the series has it: its texts, and its times of day on that date, with its length in days.
+function plain(e: Series, date: string) {
+  const length = (at(e.ends.slice(0, 10)).getTime() - at(e.starts.slice(0, 10)).getTime()) / 864e5
+  return { title: e.title, where: e.where ?? '', description: e.description ?? '', starts: date + e.starts.slice(10), ends: add(date, length) + e.ends.slice(10) }
+}
+
+// The occurrences of events with time on a day from from to to, as the server lists them, with no overlaps yet: one that
+// ends at 00:00 has none on the day it ends.
+function spread(events: Series[], from: string, to: string): Occurrence[] {
+  const out: Occurrence[] = []
+  for (const e of events) {
+    // Each day of the series up to to, and each day changed on its own, wherever it now is, but those cancelled.
+    for (const date of new Set([...seriesDays(e, to), ...Object.keys(e.own ?? {})])) {
+      if (e.cancelled?.includes(date)) continue
+      const day = { ...plain(e, date), ...e.own?.[date] }
+      out.push({
+        id: e.id,
+        ref: `calendar:${e.id}`,
+        title: day.title,
+        area: e.area,
+        where: day.where,
+        all_day: day.starts.length === 10,
+        starts: day.starts,
+        starts_day: weekday(day.starts.slice(0, 10)),
+        ends: day.ends,
+        ends_day: weekday(day.ends.slice(0, 10)),
+        occurrence: date,
+        repeats: e.repeats ?? '',
+        differs: !!e.own?.[date],
+        overlaps: [],
+      })
+    }
+  }
+  return out
+    .filter((o) => o.starts <= to + 'T23:59' && (o.ends === from || o.ends > from + 'T00:00'))
+    .sort((a, b) => a.starts.localeCompare(b.starts) || a.ends.localeCompare(b.ends) || a.id - b.id || a.occurrence.localeCompare(b.occurrence))
+}
+
+// GET /api/calendar from events, as the server answers it: with a span, each occurrence with time on a day of it, of the
+// area asked, the soonest first, each with the timed occurrences of any area it overlaps; with no span none; and now and
+// whether there is any event.
+export function listEvents(events: Series[], q: URLSearchParams, now: CalendarNow): CalendarPage {
+  const [from, to] = [q.get('from'), q.get('to')]
+  const page = { now, has_events: events.length > 0 }
+  if (!from || !to) return page
+  const pool = spread(events, add(from, -1), add(to, 1))
+  const overlaps = (o: Occurrence) =>
+    o.all_day ? [] : pool.filter((p) => !p.all_day && p.starts < o.ends && p.ends > o.starts && (p.id !== o.id || p.occurrence !== o.occurrence)).map(({ ref, occurrence, title, starts, ends }) => ({ ref, occurrence, title, starts, ends }))
+  return { ...page, occurrences: spread(events, from, to).filter((o) => !q.get('area') || o.area === q.get('area')).map((o) => ({ ...o, overlaps: overlaps(o) })) }
+}
+
+// When every event last changed: Sunday 22 November at 20:40 in Oslo.
+const CHANGED = '2026-11-22T19:40:00Z'
+
+// GET /api/search from events, as the calendar module answers it: every event whose title, description or where holds q,
+// in any case, and in the area asked for, if one is.
+export function searchEvents(events: Series[], q: string, area: string | null): Hit[] {
+  const has = (e: Series) => [e.title, e.description, e.where].join('\n').toLowerCase().includes(q.toLowerCase())
+  return events
+    .filter((e) => has(e) && (!area || e.area === area))
+    .map((e) => ({ ref: `calendar:${e.id}`, kind: 'event', title: e.title, snippet: e.description ?? '', area: e.area, state: '', changed_at: CHANGED }))
+}
+
+// GET /api/calendar/{id} from events, as the server answers it, as a status and a body: the event in full, with what links
+// to it among notes and tasks, on its day occurrence, or, when that is '', as its series has it on its first day, with no
+// overlaps of a series.
+export function eventOf(events: Series[], id: number, occurrence: string, now: CalendarNow, notes: Note[] = [], tasks: Task[] = []): [number, unknown] {
+  const e = events.find((x) => x.id === id)
+  if (!e) return [404, { error: `event calendar:${id}: not found` }]
+  if (occurrence && !e.repeats) return [400, { error: `event calendar:${id} does not repeat, so no occurrence of it is named: invalid` }]
+  const days = seriesDays(e, e.until || e.times ? '9999-12-31' : add(now.date, 400)).filter((d) => !e.cancelled?.includes(d))
+  if (occurrence && !days.includes(occurrence)) return [404, { error: `event calendar:${id} has no day "${occurrence}": not found` }]
+  const date = occurrence || e.starts.slice(0, 10)
+  const from = ((occurrence && e.own?.[date]?.starts) || date).slice(0, 10)
+  const pool = occurrence || !e.repeats ? events : [{ ...e, own: undefined, cancelled: undefined }]
+  const row = listEvents(pool, new URLSearchParams({ from, to: from }), now).occurrences!.find((o) => o.id === id && o.occurrence === date)!
+  const full: CalendarEvent = {
+    ...row,
+    description: (occurrence ? e.own?.[occurrence]?.description : undefined) ?? e.description ?? '',
+    until: e.until ?? '',
+    times: e.times ?? 0,
+    series_starts: e.repeats ? e.starts : '',
+    series_ends: e.repeats ? e.ends : '',
+    next: (e.repeats && days.find((d) => d >= now.date)) || '',
+    last: (e.until || e.times ? days.at(-1) : '') ?? '',
+    changed_by: e.changed_by ?? 'web',
+    changed_at: e.changed_at ?? CHANGED,
+    linked_from: linking(row.ref, notes, tasks),
+    now,
+  }
+  return [200, full]
+}
+
+// What the server refuses of an event, as its line says it, or ''.
+function refusal(e: Series): string {
+  const n = (s = '') => [...s].length
+  const form = (s: string) => (/^\d{4}-\d{2}-\d{2}$/.test(s) ? 'date' : /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(s) ? 'time' : '')
+  const wrong = (['starts', 'ends'] as const).find((k) => !form(e[k]))
+  if (!e.title || n(e.title) > 200 || /\p{Cc}/u.test(e.title)) return 'a title is one line of 1 to 200 characters'
+  if (n(e.description) > 4000 || /[^\P{Cc}\n\t]/u.test(e.description ?? '')) return 'a description is at most 4000 characters, with no control characters but newlines and tabs'
+  if (n(e.where) > 500 || /\p{Cc}/u.test(e.where ?? '')) return 'where is one line of at most 500 characters'
+  if (wrong) return `${wrong} "${e[wrong]}" is neither a date, YYYY-MM-DD, nor a time, YYYY-MM-DDTHH:MM`
+  if (form(e.starts) !== form(e.ends)) return `starts ${e.starts} and ends ${e.ends} are both dates, of an event that lasts all day, or both times`
+  if (e.ends < e.starts) return `ends ${e.ends} is before starts ${e.starts}`
+  if (e.ends === e.starts && form(e.starts) === 'time') return `an event with a time ends after it starts, and ends ${e.ends} is when it starts`
+  if (!e.repeats && (e.until || e.times)) return 'until and times end an event that repeats, and this one does not'
+  if (e.until && e.until < e.starts.slice(0, 10)) return `until ${e.until} is before the first day, ${e.starts.slice(0, 10)}, which a series always holds`
+  if (e.until && e.times) return 'a series ends on a date, until, or after a number of times, never both'
+  return ''
+}
+
+// e with what a draft or a change b sets, as the server sets it: a text without the space around it, repeats "" taking
+// its end with it, and either end clearing the other.
+function applied(e: Series, b: Record<string, unknown>): Series {
+  const x = { ...e }
+  for (const k of ['title', 'where', 'description'] as const) if (typeof b[k] === 'string') x[k] = b[k].trim()
+  for (const k of ['starts', 'ends', 'area'] as const) if (typeof b[k] === 'string') x[k] = b[k]
+  if ('repeats' in b) Object.assign(x, b.repeats ? { repeats: b.repeats } : { repeats: undefined, until: undefined, times: undefined })
+  if ('until' in b || 'times' in b) Object.assign(x, { until: (b.until as string) || undefined, times: (b.times as number) || undefined })
+  return x
+}
+
+// POST, PATCH and DELETE /api/calendar from events, as the server answers them, as a status and a body, telling of each
+// event made, changed, cancelled on one day or deleted: ?occurrence= names the day a change or a delete is of alone.
+export function answerEvents(events: Series[], method: string, url: URL, b: Record<string, unknown>, now: CalendarNow, told: (e: Series) => void, notes: Note[] = [], tasks: Task[] = []): [number, unknown] {
+  const invalid = (line: string): [number, unknown] => [400, { error: `${line}: invalid` }]
+  const stamp = (e: Series) => told(Object.assign(e, { changed_at: new Date().toISOString(), changed_by: 'web' }))
+  if (method === 'POST') {
+    const e = applied({ id: Math.max(0, ...events.map((x) => x.id)) + 1, title: '', area: 'personal', starts: '', ends: '' }, b)
+    // Made with no end, an event with a time is an hour long and one that lasts all day is that one day.
+    e.ends ||= e.starts.length === 16 ? new Date(Date.parse(e.starts + 'Z') + 36e5).toISOString().slice(0, 16) : e.starts
+    if (refusal(e)) return invalid(refusal(e))
+    events.push(e)
+    stamp(e)
+    return [201, eventOf(events, e.id, '', now, notes, tasks)[1]]
+  }
+  const id = Number(/^\/api\/calendar\/(\d+)$/.exec(url.pathname)?.[1])
+  const day = url.searchParams.get('occurrence') ?? ''
+  const read = eventOf(events, id, day, now, notes, tasks)
+  const e = events.find((x) => x.id === id)
+  if (read[0] !== 200 || !e) return read
+  if (method === 'DELETE') {
+    if (!day) {
+      events.splice(events.indexOf(e), 1)
+      told(e)
+    } else stamp(Object.assign(e, { cancelled: [...(e.cancelled ?? []), day], own: Object.fromEntries(Object.entries(e.own ?? {}).filter(([d]) => d !== day)) }))
+    return [204, null]
+  }
+  if (day) {
+    if (['area', 'repeats', 'until', 'times'].some((k) => k in b)) return invalid("one day has its series' area and rule, so its change gives no area, repeats, until or times")
+    const series = plain(e, day)
+    const o = applied({ ...e, ...series, ...e.own?.[day], repeats: undefined, until: undefined, times: undefined }, b)
+    if (refusal(o)) return invalid(refusal(o))
+    // A day keeps only what differs from its series, and both its times or neither.
+    const own: Own = Object.fromEntries((['title', 'where', 'description'] as const).filter((k) => o[k] !== series[k]).map((k) => [k, o[k]]))
+    if (o.starts !== series.starts || o.ends !== series.ends) Object.assign(own, { starts: o.starts, ends: o.ends })
+    e.own = { ...e.own, [day]: own }
+    if (!Object.keys(own).length) delete e.own[day]
+    stamp(e)
+    return eventOf(events, id, day, now, notes, tasks)
+  }
+  const x = applied(e, b)
+  if (refusal(x)) return invalid(refusal(x))
+  // A day changed on its own loses its own value of what the change gives, and a day no longer of the series goes.
+  const ofSeries = (d: string) => !!x.repeats && seriesDays(x, d).includes(d)
+  const given = (k: string) => k in b || (['starts', 'ends'].includes(k) && ('starts' in b || 'ends' in b))
+  x.own = Object.fromEntries(
+    Object.entries(x.own ?? {})
+      .filter(([d]) => ofSeries(d))
+      .map(([d, o]) => [d, Object.fromEntries(Object.entries(o).filter(([k]) => !given(k)))])
+      .filter(([, o]) => Object.keys(o).length),
+  )
+  x.cancelled = x.cancelled?.filter(ofSeries)
+  stamp(Object.assign(e, x))
+  return eventOf(events, id, '', now, notes, tasks)
+}
+
+// The events of the harness around NOW, as the calendar screens are drawn: two that overlap; a long weekend in hytta,
+// across the end of a week, that a note and a done task link to; a weekly session with one day moved and one cancelled; a
+// birthday every year; a party past midnight; a day fuller than Month shows, with a lunch whose place Day shows and a
+// change via portal; and a visit to hytta every Saturday until March.
+export const EVENTS: Series[] = (
+  [
+    { title: 'Tannlege', starts: '2026-11-24T14:30', ends: '2026-11-24T15:15' },
+    { title: 'Møte i banken', starts: '2026-11-24T15:00', ends: '2026-11-24T16:00' },
+    {
+      title: 'Langhelg på hytta',
+      area: 'hytta',
+      starts: '2026-12-04',
+      ends: '2026-12-07',
+      description: 'Fyr i ovnen **fredag kveld**, så er hytta varm til lørdag.\n\n- Ved fra boden\n- Vann fra brønnen',
+    },
+    {
+      title: 'Trening',
+      where: 'Bislett',
+      starts: '2026-09-03T18:00',
+      ends: '2026-09-03T19:30',
+      repeats: 'weekly',
+      own: { '2026-11-26': { starts: '2026-11-25T18:00', ends: '2026-11-25T19:30' } },
+      cancelled: ['2026-12-10'],
+    },
+    { title: 'Mammas bursdag', starts: '2020-12-12', ends: '2020-12-12', repeats: 'yearly' },
+    { title: 'Nyttårsaften hos Ola', starts: '2026-12-31T19:00', ends: '2027-01-01T01:00' },
+    { title: 'Standup', area: 'cavu', starts: '2026-12-01T08:30', ends: '2026-12-01T08:45' },
+    { title: 'Review the calendar', area: 'recallsynapsis', starts: '2026-12-01T09:30', ends: '2026-12-01T10:30' },
+    { title: 'Rotate the portal keys', area: 'portal', starts: '2026-12-01T11:00', ends: '2026-12-01T11:30', changed_by: 'portal' },
+    { title: 'Lunsj med Kari', where: 'Kaffebrenneriet, Grünerløkka', starts: '2026-12-01T12:00', ends: '2026-12-01T13:00' },
+    { title: 'Pair on aim', area: 'aim', starts: '2026-12-01T13:30', ends: '2026-12-01T14:30' },
+    { title: 'Demo for Ola', area: 'recallsynapsis', starts: '2026-12-01T15:00', ends: '2026-12-01T15:30' },
+    { title: 'Elektrikeren kommer', starts: '2026-12-01T16:00', ends: '2026-12-01T17:00' },
+    { title: 'Tilsyn på hytta', area: 'hytta', where: 'Sjusjøen', starts: '2026-11-28T10:00', ends: '2026-11-28T14:00', repeats: 'weekly', until: '2027-03-27' },
+  ] as (Omit<Series, 'id' | 'area'> & { area?: string })[]
+).map((e, i) => ({ id: i + 1, area: 'personal', ...e }))

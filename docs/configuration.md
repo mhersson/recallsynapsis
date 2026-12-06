@@ -51,7 +51,7 @@ verb starts, so a change takes effect at the next start.
 | --- | --- | --- |
 | `listen` | `127.0.0.1:7119` | the host and port served on, in plain HTTP |
 | `public_url` | none, required | the address people reach Recall Synapsis at: `http` or `https`, with a host and no path, query or user, such as `https://recall.example.org` |
-| `timezone` | `UTC` | the time zone the nightly backup's time and a snapshot's day are read in, in which tasks tell which day it is, and at whose midnight a notification stops waiting at a push service, such as `Europe/Oslo` |
+| `timezone` | `UTC` | the time zone the nightly backup's time, a snapshot's day, an event's times and the hours of the notifications are read in, in which tasks and the calendar tell which day it is, and at whose midnight a notification stops waiting at a push service, such as `Europe/Oslo` |
 | `owner` | none, required | the name the owner signs in with |
 | `backup.dir` | none | the directory backups go to; with none there are no nightly backups |
 | `backup.at` | `03:00` | the time of day of the nightly backup, as `HH:MM` on a 24-hour clock |
@@ -89,6 +89,20 @@ the trash.
 | `enabled` | `false` | whether tasks is on |
 | `week_start` | `monday` | the first day of the week, which tasks give beside today's date: a weekday's name in lower case, such as `sunday`; checked whether tasks is on or not |
 | `capture_max_chars` | `4000` | the longest text an MCP tool of tasks keeps, in characters, at least 1: the `notes` of each task and `said` of `create_tasks`, and `notes` of `update_task`, each on its own; a title has its own cap of 200 characters everywhere; REST, and so the web app, has no such cap; checked whether tasks is on or not |
+
+`[modules.calendar]` is the calendar module: events in the areas, each with its
+title, description, where, and a start and an end, the days of an event that
+lasts all day or times of day read in `timezone`. It has no key but `enabled`.
+Its caps are fixed and are no keys: a title is one line of at most 200
+characters, a description at most 4,000 and where one line of at most 500, and
+a text over its cap is refused wherever it comes from. Its week starts on
+Monday, whatever `week_start` of tasks says. Its notifications are no keys
+either: each user sets them in Settings
+([running.md](running.md#notifications)).
+
+| Key | Default | Meaning |
+| --- | --- | --- |
+| `enabled` | `false` | whether the calendar is on |
 
 `[modules.knowledge]` is the knowledge module: the decisions that shape each
 project, each with its why, its source, the day it was decided and the
@@ -137,6 +151,9 @@ file_max_mib      = 15
 enabled           = true
 week_start        = "monday"
 capture_max_chars = 4000
+
+[modules.calendar]
+enabled = true
 
 [modules.knowledge]
 enabled = true

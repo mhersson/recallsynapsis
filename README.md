@@ -21,7 +21,7 @@ session renames a project or archives one.
 - The owner signs in with a name and a password. AI clients and scripts use API
   tokens made in Settings, each with read or write access.
 - What it keeps comes from feature modules, each switched on in the
-  configuration. This build has four. Notes keeps notes and ideas in the areas,
+  configuration. This build has five. Notes keeps notes and ideas in the areas,
   with their tags, links, attached files and history, an inbox of captures that
   wait to be filed, an archive and a trash. In the web app, Capture saves a
   thought and the Inbox files it, archives it or trashes it; Notes lists the
@@ -76,6 +76,52 @@ session renames a project or archives one.
   archived, beside its notes and ideas, and leads to what was done in it. Search
   lists the tasks' hits before the notes', and a task found there or linked from
   a note shows its ring and leads to its page.
+- Calendar keeps events in the areas, each with its title, a description,
+  where, and a start and an end: the days of an event that lasts all day, or
+  times of day in the configured time zone, kept as written, for an event that
+  may run past midnight. An event repeats every day, week, month or year,
+  without end, until a date or a number of times, at the same time of day
+  whatever the clocks do, and one day of it is changed or cancelled on its own,
+  while a change of the whole reaches every day. Its REST API, at
+  `/api/calendar`, lists the events of a span of up to 366 days, in every area
+  or one, the soonest first, each with the timed events of any area it
+  overlaps, with which day it is and its week, reads one or one day of one, and
+  makes, changes and deletes one for good, or changes or cancels one day of it,
+  which only a signed-in session does. An AI client reads the calendar
+  through the MCP tools `list_events`, which lists the events of a span whose
+  end is at most 92 days after its start, each day of one that repeats on its
+  own, with what each overlaps, so the client tells when the owner is free,
+  and `get_event`, which reads one in full or one day of one. When the owner
+  asks, it makes an event through `create_event` and changes one, or one day
+  of one, through `update_event`, both of which Claude Code, connected
+  directly, asks the owner about before every call; no tool deletes an event
+  or cancels a day of one. Search finds an event by a word of its title, its
+  description or where, and the web app lists the events' hits after the
+  tasks', each leading to its event, as a link to one does. A note or a task
+  links to an event, which shows its title, and an event read whole lists
+  what links to it. In the web app Calendar, after Tasks in the navigation
+  and the first row of More on a phone, shows a month, a week or a day of the
+  events, in every area or one, by the server's today, with the tasks' plans
+  and deadlines beside them, open and done, which a switch hides for the
+  browser. On desktop Month makes each week a row, Monday first, with its ISO
+  number: an event of whole days is a bar across them, one with a time a line
+  on the day it starts, and a day that holds more than fits says how many
+  more and opens in Day. Week on desktop, and Day, lay out the hours of each
+  day, with what has no time above them: an event with a time is a block of
+  its length, side by side with what it overlaps and cut at midnight when it
+  runs past it, a task with a time a line at its time, and the server's now a
+  line across today. On a phone Month is a small grid that marks each day
+  that holds something, and lists the day tapped, or today as it opens, and
+  Week lists each day of the week that holds something. A task leads to its
+  page in Tasks, and an event opens, read, over the calendar on desktop and
+  as a page on a phone: when it is, where, how it repeats, how a day changed
+  on its own differs from the others, what it overlaps, its description and
+  what links to it. New event makes one, from the next whole hour of today,
+  and the event read changes or deletes it, or, of an event that repeats, the
+  day it was read on alone or every day of it; there is no trash for events.
+  An area's page shows its events of today and the 13 days after it, after
+  its tasks, each leading to the event, and leads to the calendar on the
+  area.
 - Knowledge keeps the decisions that shape each project: what was decided, in
   one line, why, its source, the day it was decided and the decision it
   replaces, with every wording of it. A decision stands until another
@@ -110,14 +156,17 @@ session renames a project or archives one.
   session cookie alone. Tasks sends four kinds, of the open tasks: a reminder
   at a task's start time, and what the day holds at a morning hour, both on at
   first; and, once switched on, the tasks due tomorrow and those planned for
-  today with no start time today, each at its own hour. Each kind is switched,
-  and its hour set, in Settings under Notifications too, with the session
-  cookie alone: a switch applies the moment it is flipped, and an hour waits
-  for Save.
+  today with no start time today, each at its own hour. Calendar sends two,
+  both on at first: a reminder before an event with a time starts, 15 minutes
+  before unless set to another wait of up to an hour, and the day's events at
+  a morning hour. Each kind is switched, and its hour or wait set, in Settings
+  under Notifications too, with the session cookie alone: a switch applies the
+  moment it is flipped, and an hour or a wait waits for Save.
 - Its search, in the web app, at `GET /api/search` and as the MCP tool
   `search`, asks every module switched on. Notes finds the notes, archived or
   not, that hold every word given, in their title, body or tags, Tasks the
-  tasks, done or open, that hold them in their title or notes, and Knowledge
+  tasks, done or open, that hold them in their title or notes, Calendar the
+  events that hold them in their title, description or where, and Knowledge
   the decisions, standing or replaced, that hold them in their line, why or
   source; part of a word is enough. The MCP tool `list_areas` lists the areas, each with the
   first paragraph of its brief, and gives one area it is given, an archived

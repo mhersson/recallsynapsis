@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { ApiError, api, message, useLimit } from '../../api/client.ts'
 import { useStream } from '../../api/stream.ts'
 import type { Linked } from '../../api/types.ts'
-import type { Named } from '../registry.ts'
+import type { Dated, Named } from '../registry.ts'
 
 // A task's state: done, or unsorted while it is open with no list, no plan and no deadline, or else open.
 export type State = 'open' | 'unsorted' | 'done'
@@ -87,15 +87,33 @@ export function useTasks(read: () => void) {
   })
 }
 
-async function openTasks(signal: AbortSignal): Promise<List> {
+// Every task the list query asks for, read 500 at a time.
+async function every(query: string, signal?: AbortSignal): Promise<List> {
   const tasks = new Map<number, Row>()
   let offset = 0
   for (;;) {
-    const page = await api<List>('GET', '/tasks?limit=500' + (offset ? `&offset=${offset}` : ''), undefined, signal)
+    const q = new URLSearchParams(query)
+    q.set('limit', '500')
+    if (offset) q.set('offset', String(offset))
+    const page = await api<List>('GET', `/tasks?${q}`, undefined, signal)
     for (const t of page.tasks) tasks.set(t.id, t)
     offset += page.tasks.length
     if (offset >= page.total || !page.tasks.length) return { ...page, tasks: [...tasks.values()] }
   }
+}
+
+// The plans and the deadlines of the tasks, open and done, with a day from from to to: a task's plan is one item and its
+// deadline another. A date left out is '', which is before every date.
+export async function dated(from: string, to: string, signal?: AbortSignal): Promise<Dated[]> {
+  const span = `from=${from}&to=${to}`
+  const lists = await Promise.all([every(span, signal), every(span + '&done=true', signal)])
+  return lists.flatMap((l) => l.tasks).flatMap((t) => {
+    const item = { title: t.title, to: `/tasks/${t.id}`, mark: ring(t.state), time: '', deadline: false, done: t.state === 'done', area: t.area }
+    return [
+      ...(t.planned_to >= from && t.planned_from <= to ? [{ ...item, first: t.planned_from, last: t.planned_to, time: t.planned_time }] : []),
+      ...(t.deadline >= from && t.deadline <= to ? [{ ...item, first: t.deadline, last: t.deadline, deadline: true }] : []),
+    ]
+  })
 }
 
 // A local write takes precedence over any earlier read until the stream refreshes the list.
@@ -109,7 +127,7 @@ export function useOpen(on = true) {
     if (!on || !tick) return
     const n = ++asked.current
     const controller = new AbortController()
-    openTasks(controller.signal).then(
+    every('', controller.signal).then(
       (l) => {
         if (n !== asked.current) return
         setList(l)
