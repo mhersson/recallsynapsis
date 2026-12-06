@@ -87,6 +87,8 @@ func TestSearchFindsEveryWordOfATitleADescriptionOrWhere(t *testing.T) {
 		{"KOLONIHAGEN", "", []string{"Hagemøtet"}},
 		{"frukt hage", "", []string{"Hagemøtet"}},
 		{"ta", "", []string{"Tannlegetime"}},
+		{"1", "", []string{"Tannlegetime"}},
+		{"om", "", []string{"Hagemøtet"}},
 		{"sap ri", "", []string{"Beskjæring"}},
 		{"tannlege hagemøtet", "", []string{}},
 		{"  ", "", []string{}},
