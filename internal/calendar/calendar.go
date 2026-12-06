@@ -566,7 +566,7 @@ func (cal calendar) read(ctx context.Context, slugs map[int64]string, userID, id
 
 	var created, changed int64
 
-	err = cal.Store.QueryRowContext(ctx, `SELECT uid, changed_by, created_at, changed_at FROM events WHERE id = ?`, id).
+	err = cal.Store.QueryRowContext(ctx, `SELECT uid, changed_by, created_at, changed_at FROM events WHERE user_id = ? AND id = ?`, userID, id).
 		Scan(&out.UID, &out.ChangedBy, &created, &changed)
 	if errors.Is(err, sql.ErrNoRows) {
 		return event{}, fmt.Errorf("event %s: %w", module.NewRef(name, id), store.ErrNotFound)
@@ -734,8 +734,9 @@ func (cal calendar) change(ctx context.Context, id int64, date string, ch change
 		}
 
 		_, err = tx.ExecContext(ctx, `UPDATE events SET title = ?, description = ?, location = ?, area_id = ?, starts = ?, ends = ?, zone = ?,
-			repeats = ?, until = ?, times = ?, changed_at = ?, changed_by = ? WHERE id = ?`,
-			f.title, f.description, f.where, f.area, f.starts, f.ends, f.zone, f.repeats, f.until, f.times, cal.Now().UnixMilli(), c.Source, id)
+			repeats = ?, until = ?, times = ?, changed_at = ?, changed_by = ? WHERE user_id = ? AND id = ?`,
+			f.title, f.description, f.where, f.area, f.starts, f.ends, f.zone, f.repeats, f.until, f.times, cal.Now().UnixMilli(), c.Source,
+			c.UserID, id)
 		if err != nil {
 			return fmt.Errorf("calendar: change: %w", err)
 		}
@@ -782,8 +783,8 @@ func (cal calendar) remove(ctx context.Context, id int64, date string) error {
 
 			area = f.area
 
-			if _, err := tx.ExecContext(ctx, `UPDATE events SET changed_at = ?, changed_by = ? WHERE id = ?`, cal.Now().UnixMilli(), c.Source,
-				id); err != nil {
+			if _, err := tx.ExecContext(ctx, `UPDATE events SET changed_at = ?, changed_by = ? WHERE user_id = ? AND id = ?`, cal.Now().UnixMilli(),
+				c.Source, c.UserID, id); err != nil {
 				return fmt.Errorf("calendar: cancel: %w", err)
 			}
 
