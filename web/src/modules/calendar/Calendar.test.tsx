@@ -2,7 +2,7 @@ import { act, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { task } from '../../dev/fixtures.ts'
 import { open } from '../../test-app.tsx'
-import { FakeEventSource, narrow, type Call } from '../../test-server.ts'
+import { FakeEventSource, json, narrow, type Call } from '../../test-server.ts'
 import { calendarServer, ev, wednesday } from './test-calendar.ts'
 
 afterEach(() => {
@@ -507,4 +507,30 @@ test('past midnight a page that names no day shows the new day, and marks it as 
   Object.assign(now, { date: '2026-12-03', weekday: 'Thursday', time: '00:00' })
   await act(() => vi.advanceTimersByTimeAsync(60_000))
   await waitFor(() => expect(marked()).toEqual(['2026-12-03', ['2026-12-03']]))
+})
+
+test('a minute’s read of today that fails leaves the calendar as it was, with no alert', async () => {
+  vi.useFakeTimers({ shouldAdvanceTime: true })
+  narrow(false)
+  calendarServer([])
+  await open('/calendar?view=day')
+  const top = () => page().querySelector<HTMLElement>('.cal-now')?.style.top
+  await waitFor(() => expect(top()).toBe('400px'))
+
+  const served = globalThis.fetch
+  const refused: string[] = []
+  vi.stubGlobal(
+    'fetch',
+    vi.fn((path: string, init?: RequestInit) => {
+      if (path !== '/api/calendar') return served(path, init)
+      refused.push(path)
+      return Promise.resolve(json({ error: 'the server is away' }, 503))
+    }),
+  )
+  await act(() => vi.advanceTimersByTimeAsync(60_000))
+  await waitFor(() => expect(refused).toHaveLength(1))
+  await act(() => vi.advanceTimersByTimeAsync(100))
+  expect(screen.queryByRole('alert')).toBeNull()
+  expect(top()).toBe('400px')
+  expect(page().querySelector('.cal-col')).toHaveAttribute('data-day', '2026-12-02')
 })

@@ -72,7 +72,8 @@ function Shown({ again }: { again: number }) {
   const shown = (isDate(asked) && asked) || now?.date
   const grid = !shown ? [] : view === 'month' ? weeks(shown) : [view === 'week' ? week(shown) : [shown]]
   const span = useSpan(now && grid[0][0], grid.at(-1)?.at(-1) ?? '', area, hidden ? [] : others, again)
-  const failed = span.failed || clock.failed
+  // A read of the clock that fails is told only while there is no answer, as the last one stays and is right.
+  const failed = span.failed || (!now && clock.failed)
   const alert = failed && (
     <p role="alert" className="err">
       {failed}
