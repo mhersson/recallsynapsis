@@ -310,8 +310,8 @@ func TestOneDayIsChanged(t *testing.T) {
 	choir := f.add(t, `{"title":"Choir","description":"Bring the scores.","where":"Hall","starts":"2026-11-25T18:00","ends":"2026-11-25T20:00",
 		"repeats":"weekly"}`, web)
 
-	concert := f.changeDay(t, choir, "2026-12-02", `{"title":"Choir, the concert"}`, web)
-	assert.Equal(t, []any{"Choir, the concert", "2026-12-02", true, "2026-12-02T18:00", "2026-12-02T20:00", "Hall", "Bring the scores."},
+	concert := f.changeDay(t, choir, "2026-12-02", `{"title":"Choir, the concert","description":"Wear black."}`, web)
+	assert.Equal(t, []any{"Choir, the concert", "2026-12-02", true, "2026-12-02T18:00", "2026-12-02T20:00", "Hall", "Wear black."},
 		[]any{
 			concert["title"], concert["occurrence"], concert["differs"], concert["starts"], concert["ends"], concert["where"],
 			concert["description"],
@@ -336,7 +336,7 @@ func TestOneDayIsChanged(t *testing.T) {
 		[]any{f.readDay(t, choir, "2026-12-09")["where"], f.readDay(t, choir, "2026-12-09")["title"], f.readDay(t, choir, "2026-12-09")["starts"]},
 		"it has the series' value of what it left alone")
 
-	back := f.changeDay(t, choir, "2026-12-02", `{"title":"Choir"}`, web)
+	back := f.changeDay(t, choir, "2026-12-02", `{"title":"Choir","description":"Bring the scores."}`, web)
 	assert.Equal(t, false, back["differs"], "a day changed back to the series is as the series has it")
 	assert.Equal(t, 1, f.count(t, "event_exceptions"))
 
@@ -353,7 +353,7 @@ func TestAChangeOfTheSeriesReachesEveryDay(t *testing.T) {
 
 	choir := f.add(t, `{"title":"Choir","where":"Hall","starts":"2026-11-25T18:00","ends":"2026-11-25T20:00","repeats":"weekly"}`, web)
 	f.changeDay(t, choir, "2026-12-02", `{"title":"Concert","starts":"2026-12-02T19:00","ends":"2026-12-02T21:00"}`, web)
-	f.changeDay(t, choir, "2026-12-09", `{"where":"Church"}`, web)
+	f.changeDay(t, choir, "2026-12-09", `{"where":"Church","description":"Bring candles."}`, web)
 	f.cancel(t, choir, "2026-12-16", web)
 
 	f.change(t, choir, `{"title":"Singing"}`, web)
@@ -361,9 +361,16 @@ func TestAChangeOfTheSeriesReachesEveryDay(t *testing.T) {
 	concert := f.readDay(t, choir, "2026-12-02")
 	assert.Equal(t, []any{"Singing", "2026-12-02T19:00", "2026-12-02T21:00", true},
 		[]any{concert["title"], concert["starts"], concert["ends"], concert["differs"]}, "a day loses its own title and keeps its own times")
-	assert.Equal(t, []any{"Singing", "Church"}, []any{f.readDay(t, choir, "2026-12-09")["title"], f.readDay(t, choir, "2026-12-09")["where"]})
+	church := f.readDay(t, choir, "2026-12-09")
+	assert.Equal(t, []any{"Singing", "Church", "Bring candles."}, []any{church["title"], church["where"], church["description"]})
 	f.gone(t, choir, "2026-12-16", web)
 	assert.Equal(t, []any{"Singing", "Singing", "Singing", "Singing"}, values(f.of(t, choir, "from=2026-11-25&to=2026-12-23"), "title"))
+
+	f.change(t, choir, `{"description":"Learn the carols."}`, web)
+
+	church = f.readDay(t, choir, "2026-12-09")
+	assert.Equal(t, []any{"Church", "Learn the carols."}, []any{church["where"], church["description"]},
+		"a day loses its own description to the series' and keeps its own where")
 
 	f.change(t, choir, `{"ends":"2026-11-25T20:30"}`, web)
 
@@ -371,7 +378,7 @@ func TestAChangeOfTheSeriesReachesEveryDay(t *testing.T) {
 	assert.Equal(t, []any{"2026-12-02T18:00", "2026-12-02T20:30", false}, []any{concert["starts"], concert["ends"], concert["differs"]},
 		"a change of either time takes both of a day's own")
 
-	church := f.readDay(t, choir, "2026-12-09")
+	church = f.readDay(t, choir, "2026-12-09")
 	assert.Equal(t, []any{"Church", "2026-12-09T18:00", "2026-12-09T20:30", true},
 		[]any{church["where"], church["starts"], church["ends"], church["differs"]})
 	f.gone(t, choir, "2026-12-16", web)
