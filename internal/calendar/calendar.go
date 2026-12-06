@@ -32,43 +32,41 @@ import (
 // that is deleted never gives its id to another, and a link to it never leads
 // to another event. Its start and end are text, both dates or both times, so
 // they compare as text. Its zone and uid are kept for an exchange with other
-// calendars. The index keeps no copy of the text, which a hit reads from the
-// event. A day of a series cancelled or changed on its own is a row of
-// event_exceptions, by the date it has in its series, whose NULL fields have
-// the series' values. A user has a row of event_notify once they change a
-// kind of notification, and event_notified is one row: the moment notified
-// up to.
+// calendars; the uid is unique for each user by an index, which a later
+// version can change where a column's UNIQUE could not. The index of the
+// text keeps no copy of it, which a hit reads from the event. A day of a
+// series cancelled or changed on its own is a row of event_exceptions, by the
+// date it has in its series, whose NULL fields have the series' values. A
+// user has a row of event_notify once they change a kind of notification, and
+// event_notified is one row: the moment notified up to.
 var migrations = []store.Migration{{Version: 1, SQL: `
 CREATE TABLE events (
 	id          INTEGER PRIMARY KEY AUTOINCREMENT,
 	user_id     INTEGER NOT NULL REFERENCES users (id) ON DELETE CASCADE,
 	area_id     INTEGER NOT NULL REFERENCES areas (id) ON DELETE CASCADE,
-	uid         TEXT NOT NULL UNIQUE,
+	uid         TEXT NOT NULL,
 	title       TEXT NOT NULL,
 	description TEXT NOT NULL,
 	location    TEXT NOT NULL,
 	starts      TEXT NOT NULL,
 	ends        TEXT NOT NULL,
 	zone        TEXT NOT NULL,
+	repeats     TEXT NOT NULL,
+	until       TEXT NOT NULL,
+	times       INTEGER NOT NULL,
 	created_at  INTEGER NOT NULL,
 	changed_at  INTEGER NOT NULL,
 	changed_by  TEXT NOT NULL
 );
 
-CREATE INDEX events_starts ON events (user_id, starts);
-`}, {Version: 2, SQL: `
-CREATE VIRTUAL TABLE events_fts USING fts5 (title, description, location, tokenize = 'trigram', content = '', contentless_delete = 1);
+CREATE UNIQUE INDEX events_uid ON events (user_id, uid);
 
-INSERT INTO events_fts (rowid, title, description, location) SELECT id, title, description, location FROM events;
+CREATE VIRTUAL TABLE events_fts USING fts5 (title, description, location, tokenize = 'trigram', content = '', contentless_delete = 1);
 
 CREATE TRIGGER events_fts_delete AFTER DELETE ON events BEGIN
 	DELETE FROM events_fts WHERE rowid = old.id;
 END;
-`}, {Version: 3, SQL: `
-ALTER TABLE events ADD COLUMN repeats TEXT NOT NULL DEFAULT '';
-ALTER TABLE events ADD COLUMN until TEXT NOT NULL DEFAULT '';
-ALTER TABLE events ADD COLUMN times INTEGER NOT NULL DEFAULT 0;
-`}, {Version: 4, SQL: `
+
 CREATE TABLE event_exceptions (
 	event_id    INTEGER NOT NULL REFERENCES events (id) ON DELETE CASCADE,
 	occurrence  TEXT NOT NULL,
@@ -80,7 +78,7 @@ CREATE TABLE event_exceptions (
 	ends        TEXT,
 	PRIMARY KEY (event_id, occurrence)
 ) WITHOUT ROWID;
-`}, {Version: 5, SQL: `
+
 CREATE TABLE event_notify (
 	user_id        INTEGER PRIMARY KEY REFERENCES users (id) ON DELETE CASCADE,
 	before         INTEGER NOT NULL,

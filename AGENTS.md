@@ -220,9 +220,9 @@ Every package states its one responsibility in its package comment, and
   description, Markdown of at most 4,000, or none; where, one line of at most
   500, or none; a start and an end, `starts` and `ends`; how it repeats; the
   name of the configured `timezone` its times were written in, which nothing
-  sets or shows; and an identifier, random and unique, made with the event and
-  changed by nothing after. The caps are fixed, are no keys and hold for every
-  writer. The start and the end of an event that lasts all day are dates,
+  sets or shows; and an identifier, random and unique among the user's
+  events, made with the event and changed by nothing after. The caps are
+  fixed, are no keys and hold for every writer. The start and the end of an event that lasts all day are dates,
   `YYYY-MM-DD`, both counted, and those of one with a time are wall-clock
   times, `YYYY-MM-DDTHH:MM`, read in the configured `timezone`; both have one
   form, which says which the event is, and are kept as text, so no zone ever

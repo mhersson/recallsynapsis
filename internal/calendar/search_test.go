@@ -8,10 +8,6 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-
-	"github.com/mhersson/recallsynapsis/internal/calendar"
-	"github.com/mhersson/recallsynapsis/internal/module"
-	"github.com/mhersson/recallsynapsis/internal/store"
 )
 
 // hits are the hits of GET /api/search for text, within area unless it is
@@ -173,39 +169,4 @@ func TestSearchFollowsEveryWrite(t *testing.T) {
 	assert.Equal(t, []string{}, f.found(t, "qxjqxj", ""))
 	assert.Equal(t, []string{}, f.found(t, "qx", ""), "nor by a word too short for the index")
 	assert.Equal(t, []string{"Optician"}, f.found(t, "optician", ""))
-}
-
-func TestEventsMadeBeforeTheIndexAreFound(t *testing.T) {
-	t.Parallel()
-
-	f := newDatabase(t)
-	first := calendar.New(module.Deps{}).Migrations[0]
-	first.Owner = "calendar"
-	require.NoError(t, f.store.Migrate(t.Context(), []store.Migration{first}))
-
-	_, err := f.store.ExecContext(t.Context(), `INSERT INTO events (id, user_id, area_id, uid, title, description, location, starts, ends,
-		zone, created_at, changed_at, changed_by) VALUES
-		(1, ?1, ?2, 'a', 'Dentist', 'Ask about the crown.', 'Storgata 1', '2026-11-26T09:30', '2026-11-26T10:30', 'Europe/Helsinki', 1, 1, 'web'),
-		(2, ?1, ?2, 'b', 'Market', '', '', '2026-11-30', '2026-11-30', 'Europe/Helsinki', 2, 2, 'web')`, f.users["ada"], f.areas["garden"])
-	require.NoError(t, err)
-
-	f.load(t, object{"enabled": true})
-
-	for _, tt := range []struct {
-		text string
-		want []string
-	}{
-		{"dentist", []string{"Dentist"}},
-		{"crown", []string{"Dentist"}},
-		{"storgata", []string{"Dentist"}},
-		{"market", []string{"Market"}},
-		{"ma", []string{"Market"}},
-	} {
-		assert.Equal(t, tt.want, f.found(t, tt.text, ""), "%q", tt.text)
-	}
-
-	f.change(t, object{"id": 1}, `{"description":"Ask about the bridge."}`, f.signIn(t, "ada"))
-	assert.Equal(t, []string{}, f.found(t, "crown", ""), "its row in the index is replaced, not doubled")
-	assert.Equal(t, []string{"Dentist"}, f.found(t, "bridge", ""))
-	assert.Equal(t, 2, f.count(t, "events_fts"))
 }
