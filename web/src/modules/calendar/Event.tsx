@@ -10,7 +10,7 @@ import { Markdown } from '../../components/Markdown.tsx'
 import Section from '../../components/Section.tsx'
 import { useClose } from '../../components/useClose.ts'
 import { useNarrow } from '../../components/useNarrow.ts'
-import { address, useEvent, type Full, type Kept } from './api.ts'
+import { address, eventPath, useEvent, type Full, type Kept } from './api.ts'
 import { hours, lower, rule, when } from './words.ts'
 
 // What the event says of itself under its title: its mark, its project and its last change; when it is, where, how it
@@ -106,7 +106,7 @@ export default function Event({ id, onChanged }: { id: number; onChanged: () => 
     setAsking(undefined)
     setRefused('')
     try {
-      await api('DELETE', address(`/calendar/${id}`, new URLSearchParams(day && { occurrence: day })))
+      await api('DELETE', eventPath(id, day))
       onChanged()
       close()
     } catch (err) {

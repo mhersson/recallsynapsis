@@ -10,7 +10,7 @@ import Switch from '../../components/Switch.tsx'
 import { useClose } from '../../components/useClose.ts'
 import { useNarrow } from '../../components/useNarrow.ts'
 import { useUnsaved } from '../../components/useUnsaved.tsx'
-import { address, type Full, type Kept, type Now, type Page } from './api.ts'
+import { address, eventPath, type Full, type Kept, type Now, type Page } from './api.ts'
 import { lower, rule } from './words.ts'
 
 // What the form holds: the start and the end as a date and a time each, the times kept while All day hides them, and how
@@ -259,7 +259,7 @@ export default function Editor({ id, onChanged }: { id?: number; onChanged: () =
   const at = (path: string, day: string) => address(path, new URLSearchParams([...rest, ...(day ? [['occurrence', day]] : [])]))
   const calendar = at('/calendar', '')
   const close = useClose(calendar)
-  const of = id ? address(`/calendar/${id}`, new URLSearchParams(one && { occurrence: one })) : ''
+  const of = id ? eventPath(id, one) : ''
   const event = useGet<Full>(of)
   const list = useGet<Page>(id ? '' : '/calendar')
   const now = id ? event.got?.now : list.got?.now

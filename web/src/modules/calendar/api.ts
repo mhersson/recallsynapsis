@@ -59,6 +59,9 @@ export type Kept = { back?: boolean; shown?: Full }
 // A path with its query, if it has one.
 export const address = (path: string, q: URLSearchParams) => path + (String(q) && `?${q}`)
 
+// The API path of the event id, or of its day occurrence unless it is ''.
+export const eventPath = (id: number, occurrence: string) => address(`/calendar/${id}`, new URLSearchParams(occurrence && { occurrence }))
+
 // What a list gives: the occurrences of its span, none when it asks for no span, and whether there is any event at all.
 export type Page = { occurrences?: Occurrence[]; now: Now; has_events: boolean }
 
@@ -110,7 +113,7 @@ export function useEvent(id: number, occurrence: string, shown?: Full) {
   useEffect(() => {
     if (!tick) return
     const c = new AbortController()
-    const read = (day: string) => api<Full>('GET', `/calendar/${id}${day && '?' + new URLSearchParams({ occurrence: day })}`, undefined, c.signal)
+    const read = (day: string) => api<Full>('GET', eventPath(id, day), undefined, c.signal)
     read(occurrence)
       .then((e) => (!occurrence && e.repeats && (e.next || e.last) ? read(e.next || e.last) : e))
       .then(

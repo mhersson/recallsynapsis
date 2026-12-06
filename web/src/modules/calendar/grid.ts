@@ -1,6 +1,7 @@
 import { add, at, day, MONTHS as SHORT, period } from '../../components/dates.ts'
 import type { Dated } from '../registry.ts'
 import type { Occurrence } from './api.ts'
+import { oneDay } from './words.ts'
 
 export const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December']
 export const WEEKDAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun']
@@ -107,7 +108,7 @@ export function when(e: Entry): string {
   if (o && !o.all_day) {
     const [sd, st] = o.starts.split('T')
     const [ed, et] = o.ends.split('T')
-    return ed === sd || o.ends === `${add(sd, 1)}T00:00` ? `${st}-${et}` : `${day(sd)} ${st} to ${day(ed)} ${et}`
+    return oneDay(o.starts, o.ends) ? `${st}-${et}` : `${day(sd)} ${st} to ${day(ed)} ${et}`
   }
   if (e.deadline) return 'due'
   if (e.last > e.first) return period(e.first, e.last) + (e.time && ' ' + e.time)

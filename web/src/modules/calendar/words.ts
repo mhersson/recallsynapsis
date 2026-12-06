@@ -6,11 +6,14 @@ const words = (date: string, parts: Intl.DateTimeFormatOptions) => at(date).toLo
 
 const ordinal = (n: number) => n + (n > 3 && n < 21 ? 'th' : ({ 1: 'st', 2: 'nd', 3: 'rd' }[n % 10] ?? 'th'))
 
+// Whether what has a time from starts to ends ends on the day it starts, as one that ends at the midnight after does.
+export const oneDay = (starts: string, ends: string) => ends.slice(0, 10) === starts.slice(0, 10) || ends === `${add(starts.slice(0, 10), 1)}T00:00`
+
 // The times of what has a time, with the day of its start unless it is the day on: 17:00 to 18:00, or 19:00 to Fri 1 Jan,
-// 01:00 past midnight. One that ends at 00:00 ends on the day it starts.
+// 01:00 past midnight.
 export function hours(starts: string, ends: string, on: string) {
   const [[sd, st], [ed, et]] = [starts.split('T'), ends.split('T')]
-  return `${sd === on ? '' : `${day(sd)}, `}${st} to ${ed === sd || ends === `${add(sd, 1)}T00:00` ? et : `${day(ed)}, ${et}`}`
+  return `${sd === on ? '' : `${day(sd)}, `}${st} to ${oneDay(starts, ends) ? et : `${day(ed)}, ${et}`}`
 }
 
 // When the event is: Thu 3 Dec, 17:30 to 20:00, or Fri-Sun 4-6 Dec, all day.

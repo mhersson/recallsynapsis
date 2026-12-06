@@ -6,6 +6,7 @@ import { add, day, period } from '../../components/dates.ts'
 import { back } from '../../components/useClose.ts'
 import { useNarrow } from '../../components/useNarrow.ts'
 import { useSpan, type Occurrence, type Page } from './api.ts'
+import { oneDay } from './words.ts'
 import './Calendar.css'
 
 // The day of an occurrence and its times: Sat 5 Dec and 10:00-14:00, Fri-Sun 4-6 Dec and all day, or past midnight Thu
@@ -13,7 +14,7 @@ import './Calendar.css'
 function when(o: Occurrence) {
   const [[sd, st], [ed, et]] = [o.starts.split('T'), o.ends.split('T')]
   if (o.all_day) return [period(sd, ed), 'all day']
-  return [day(sd), ed === sd || o.ends === `${add(sd, 1)}T00:00` ? `${st}-${et}` : `${st} to ${day(ed)} ${et}`]
+  return [day(sd), oneDay(o.starts, o.ends) ? `${st}-${et}` : `${st} to ${day(ed)} ${et}`]
 }
 
 // An area's events from the server's today through the 13 days after it, as the calendar shows them, the soonest first,
