@@ -34,7 +34,7 @@ type Fields = {
 // The instant of a date and a time, worked on as UTC so no zone moves it, or NaN while the date is empty or half typed.
 const instant = (date: string, time: string) => Date.parse(`${date}T${time || '00:00'}Z`)
 
-// The date and the time ms after date and time, or none while either is empty or half typed.
+// The date and the time ms after date and time, or none while the date is empty or half typed.
 function shifted(date: string, time: string, ms: number) {
   const at = instant(date, time) + ms
   return Number.isFinite(at) ? new Date(at).toISOString().slice(0, 16).split('T') : undefined
