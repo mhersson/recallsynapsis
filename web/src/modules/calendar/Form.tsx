@@ -31,15 +31,21 @@ type Fields = {
   description: string
 }
 
-// The wall-clock time hours after at, both YYYY-MM-DDTHH:MM, worked on as UTC so no zone moves it.
-const later = (at: string, hours: number) => new Date(Date.parse(at + 'Z') + hours * 36e5).toISOString().slice(0, 16)
+// The instant of a date and a time, worked on as UTC so no zone moves it, or NaN while the date is empty or half typed.
+const instant = (date: string, time: string) => Date.parse(`${date}T${time || '00:00'}Z`)
+
+// The date and the time ms after date and time, or none while either is empty or half typed.
+function shifted(date: string, time: string, ms: number) {
+  const at = instant(date, time) + ms
+  return Number.isFinite(at) ? new Date(at).toISOString().slice(0, 16).split('T') : undefined
+}
 
 // A new event: on the server's today at the next whole hour, but its last hour late in the day, an hour long, in the
 // personal area, whose slug its fixed name makes.
 function fresh(now: Now): Fields {
-  const starts = `${now.date}T${String(Math.min(Number(now.time.slice(0, 2)) + 1, 23)).padStart(2, '0')}:00`
-  const [start_date, start_time] = starts.split('T')
-  const [end_date, end_time] = later(starts, 1).split('T')
+  const start_date = now.date
+  const start_time = `${String(Math.min(Number(now.time.slice(0, 2)) + 1, 23)).padStart(2, '0')}:00`
+  const [end_date, end_time] = shifted(start_date, start_time, 36e5)!
   return { title: '', all_day: false, start_date, start_time, end_date, end_time, repeats: '', ending: '', until: '', times: '', area: 'personal', where: '', description: '' }
 }
 
@@ -86,12 +92,9 @@ const RULES = [
 // What is entered, f, what the editing began from, start, and the instant of the last start that parsed, from.
 type Entry = { start: Fields; f: Fields; from: number }
 
-// The instant of a date and a time, worked on as UTC so no zone moves it, or NaN while the date is empty or half typed.
-const instant = (date: string, time: string) => Date.parse(`${date}T${time || '00:00'}Z`)
-
 const entryOf = (given: Fields): Entry => ({ start: given, f: given, from: instant(given.start_date, given.start_time) })
 
-type FormProps = { entry: Entry; onEntry: (e: Entry) => void; zone: string; of?: string; one?: Full; onSaved: (e: Full) => void; onCancel: () => void }
+type FormProps = { entry: Entry; onEntry: (e: Entry) => void; zone: string; of: string; one?: Full; onSaved: (e: Full) => void; onCancel: () => void }
 
 // Makes an event, or changes the one at the path of, sending only what differs from where the editing began. one is the
 // day of a series the form changes alone, which keeps its series' project and rule. What is entered is its owner's.
@@ -119,7 +122,7 @@ function EventForm({ entry, onEntry, zone, of, one, onSaved, onCancel }: FormPro
     // A new event sends what it holds; the server takes an empty text and no end of a series as none.
     const body = of ? change : Object.fromEntries(Object.entries(wire(f)).filter(([, v]) => v !== '' && v !== 0))
     try {
-      const saved = await api<Full>(of ? 'PATCH' : 'POST', of ?? '/calendar', body)
+      const saved = await api<Full>(of ? 'PATCH' : 'POST', of || '/calendar', body)
       return setOut({ go: () => onSaved(saved) })
     } catch (err) {
       setRefused(message(err))
@@ -134,8 +137,8 @@ function EventForm({ entry, onEntry, zone, of, one, onSaved, onCancel }: FormPro
     const next = { ...f, ...p }
     const from = instant(next.start_date, next.start_time)
     if (!Number.isFinite(from)) return onEntry({ ...entry, f: next })
-    const ends = instant(f.end_date, f.end_time) + from - entry.from
-    if (Number.isFinite(ends)) [next.end_date, next.end_time] = new Date(ends).toISOString().slice(0, 16).split('T')
+    const ends = shifted(f.end_date, f.end_time, from - entry.from)
+    if (ends) [next.end_date, next.end_time] = ends
     onEntry({ start, f: next, from })
   }
   const when = (k: 'start' | 'end', label: string, to: (p: Partial<Fields>) => void) => (
@@ -278,7 +281,7 @@ export default function Editor({ id, onChanged }: { id?: number; onChanged: () =
   const given = now && (!id || event.got) && (event.got ? fieldsOf(event.got) : fresh(now))
   if (given && !entry) setEntry(entryOf(given))
   const form = now && entry && (
-    <EventForm entry={entry} onEntry={setEntry} zone={now.timezone} of={of || undefined} one={one ? event.got : undefined} onSaved={saved} onCancel={cancel} />
+    <EventForm entry={entry} onEntry={setEntry} zone={now.timezone} of={of} one={one ? event.got : undefined} onSaved={saved} onCancel={cancel} />
   )
   const alert = failed && (
     <p role="alert" className="err">

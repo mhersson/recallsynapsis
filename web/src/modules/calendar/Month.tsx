@@ -11,10 +11,10 @@ export function Item({ p, week }: { p: Placed; week: string[] }) {
   const e = p.entry
   const starts = e.first === week[p.col]
   const cut = (!starts ? ' cut-l' : '') + (e.last !== week[p.col + p.span - 1] ? ' cut-r' : '')
-  const look = e.event ? (isBar(e) ? 'cal-bar' : 'cal-ev') : isBar(e) ? 'cal-plan' : 'cal-task'
+  const look = e.event ? (isBar(e) ? ' cal-bar' : ' cal-ev') : isBar(e) ? ' cal-plan' : ''
   return (
     <Link
-      className={`cal-item ${look}${cut}${e.done ? ' done' : ''}`}
+      className={`cal-item${look}${cut}${e.done ? ' done' : ''}`}
       style={{ gridColumn: `${p.col + 2} / span ${p.span}`, gridRow: p.lane + 2 }}
       title={e.title}
       data-day={week[p.col]}

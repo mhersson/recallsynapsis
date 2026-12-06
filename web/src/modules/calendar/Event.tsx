@@ -80,7 +80,7 @@ export default function Event({ id, onChanged }: { id: number; onChanged: () => 
   )
   if (!e)
     return narrow ? (
-      <div className="page narrow ev">
+      <div className="page narrow">
         <div className="crumb">
           <Link to={calendar}>Calendar</Link> /
         </div>
@@ -161,7 +161,7 @@ export default function Event({ id, onChanged }: { id: number; onChanged: () => 
     ))
   if (narrow)
     return (
-      <div className="page narrow ev">
+      <div className="page narrow">
         <div className="crumb">
           <Link to={calendar}>Calendar</Link> /
         </div>

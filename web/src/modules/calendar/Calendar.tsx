@@ -55,7 +55,7 @@ function Shown({ again }: { again: number }) {
   const narrow = useNarrow()
   const [params, setParams] = useSearchParams()
   const areas = useAreas()
-  const others = useModules().filter((m) => m.dated && m.name !== 'calendar')
+  const others = useModules().filter((m) => m.dated)
   const [hidden, setHidden] = useState(() => stored(HIDDEN) !== null)
   // The server's today, asked again once a minute while the page is open, so its line of now moves and, past midnight,
   // the day shown with no ?day= is the new one.

@@ -12,7 +12,7 @@ export type Now = { date: string; weekday: string; time: string; timezone: strin
 export type Kinds = { before: boolean; before_minutes: number; morning: boolean; morning_at: string }
 
 // Another occurrence whose time meets an occurrence's own.
-export type Overlap = { ref: string; occurrence: string; title: string; starts: string; ends: string }
+type Overlap = { ref: string; occurrence: string; title: string; starts: string; ends: string }
 
 // An occurrence as GET /api/calendar lists it: an event on one day of its series. starts and ends are dates, both counted,
 // of an event that lasts all day, else YYYY-MM-DDTHH:MM; occurrence is the date it has in its series, which a day moved
@@ -67,7 +67,7 @@ export type Page = { occurrences?: Occurrence[]; now: Now; has_events: boolean }
 
 // What the page shows of a span: its occurrences, the items of the other modules asked and whether there is any event at
 // all.
-export type Span = { occurrences: Occurrence[]; items: Dated[]; has_events: boolean }
+type Span = { occurrences: Occurrence[]; items: Dated[]; has_events: boolean }
 
 // The occurrences of the span from from to to, of the area when one is named, and the dated items of others, read when
 // from is given, and again on every change of an event, an area or an item of others, and of again, which the page's own

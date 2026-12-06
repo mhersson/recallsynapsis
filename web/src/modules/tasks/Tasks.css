@@ -245,7 +245,6 @@
   color: var(--red);
 }
 
-/* What a project's tasks end with. */
 /* On desktop the task beside the list stays in view as the list scrolls, and scrolls within itself when it is taller. */
 .tasks .panes > .box {
   position: sticky;
@@ -543,4 +542,3 @@
   justify-content: flex-start;
   margin: 0;
 }
-

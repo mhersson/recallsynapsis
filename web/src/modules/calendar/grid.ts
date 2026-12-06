@@ -16,7 +16,7 @@ export function month(date: string, months = 0) {
 }
 
 // The Monday on or before date.
-export const monday = (date: string) => add(date, -((at(date).getUTCDay() + 6) % 7))
+const monday = (date: string) => add(date, -((at(date).getUTCDay() + 6) % 7))
 
 // The seven dates of the week date is in, from Monday.
 export const week = (date: string) => Array.from({ length: 7 }, (_, i) => add(monday(date), i))
@@ -65,7 +65,7 @@ const rank = (e: Entry) => (isBar(e) ? 0 : e.deadline ? 3 : e.time ? 1 : 2)
 
 // The order of a day: what covers whole days, the earlier and the longer first, then what has a time, by time, then the
 // items with none, then the deadlines; an event before an item that ties.
-export const order = (a: Entry, b: Entry) =>
+const order = (a: Entry, b: Entry) =>
   rank(a) - rank(b) || a.first.localeCompare(b.first) || b.last.localeCompare(a.last) || a.time.localeCompare(b.time) || Number(!a.event) - Number(!b.event)
 
 // The entries of a day, in its order.
