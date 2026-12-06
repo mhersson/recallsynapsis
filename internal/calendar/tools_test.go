@@ -246,11 +246,14 @@ func TestGetEventGivesWhatRESTGives(t *testing.T) {
 	assert.Equal(t, []any{"Bring the **card**", "Main street 1", "", []any{crown["ref"]}, []any{"Standup", "Call"}},
 		[]any{got["description"], got["where"], got["repeats"], values(objects(got["linked_from"]), "ref"), titles(got["overlaps"])})
 
+	f.add(t, `{"title":"Coffee","starts":"2026-11-23T09:50","ends":"2026-11-23T10:10"}`, web)
+	require.Len(t, use(t, cs, "get_event", object{"ref": standup["ref"], "occurrence": "2026-11-23"})["overlaps"], 1, "coffee meets its first day")
+
 	whole := use(t, cs, "get_event", object{"ref": standup["ref"]})
 	assert.Equal(t, f.read(t, standup, f.phone), whole)
 	assert.Equal(t, []any{"2026-11-23", "daily", float64(10), "2026-11-24", "2026-12-02", []any{}},
 		[]any{whole["occurrence"], whole["repeats"], whole["times"], whole["next"], whole["last"], whole["overlaps"]},
-		"a series from its first day, with its rule, next and last, and no overlaps")
+		"a series from its first day, with its rule, next and last, and no overlaps, though coffee meets that day")
 
 	f.changeDay(t, standup, "2026-11-26", `{"title":"Retro","starts":"2026-11-26T10:30","ends":"2026-11-26T11:30"}`, web)
 	f.cancel(t, standup, "2026-11-27", web)

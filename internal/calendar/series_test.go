@@ -425,6 +425,8 @@ func TestAnEventInFullHasOneShape(t *testing.T) {
 
 	dentist := f.add(t, `{"title":"Dentist","starts":"2026-11-30T09:00"}`, web)
 	standup := f.add(t, `{"title":"Standup","starts":"2026-11-23T09:00","ends":"2026-11-23T09:15","repeats":"weekly"}`, web)
+	call := f.add(t, `{"title":"Call","starts":"2026-11-23T09:05"}`, web)
+	require.Equal(t, []any{call["ref"]}, values(objects(f.readDay(t, standup, "2026-11-23")["overlaps"]), "ref"), "the call meets its first day")
 
 	whole := f.read(t, standup, f.phone)
 	assert.Equal(t, []any{"2026-11-23", "2026-11-23T09:00", "Monday", "2026-11-23T09:15", "Monday", false},
@@ -432,7 +434,7 @@ func TestAnEventInFullHasOneShape(t *testing.T) {
 		"a series read whole is as it has it, from its first day")
 	assert.Equal(t, []any{"weekly", "2026-11-23T09:00", "2026-11-23T09:15", "2026-11-30", "", []any{}},
 		[]any{whole["repeats"], whole["series_starts"], whole["series_ends"], whole["next"], whole["last"], whole["overlaps"]},
-		"with no overlaps, though the dentist meets its day of 30 November")
+		"with no overlaps, though the call meets its first day and the dentist its day of 30 November")
 
 	keys := func(o object) []string {
 		return slices.Sorted(func(yield func(string) bool) {
@@ -695,7 +697,10 @@ func TestOverlapsAreTheTimedOccurrencesThatShareTime(t *testing.T) {
 	assert.Equal(t, []any{meets(standup, "2026-11-26"), meets(call, "2026-11-26")}, f.read(t, dentist, f.phone)["overlaps"])
 	assert.Equal(t, []any{meets(dentist, "2026-11-26")}, f.readDay(t, standup, "2026-11-26")["overlaps"])
 	assert.Equal(t, []any{}, f.readDay(t, standup, "2026-11-25")["overlaps"])
-	assert.Equal(t, []any{}, f.read(t, standup, f.phone)["overlaps"], "an overlap is of one day")
+
+	coffee := f.add(t, `{"title":"Coffee","starts":"2026-11-23T09:50","ends":"2026-11-23T10:10"}`, ada)
+	require.Equal(t, []any{meets(coffee, "2026-11-23")}, f.readDay(t, standup, "2026-11-23")["overlaps"])
+	assert.Equal(t, []any{}, f.read(t, standup, f.phone)["overlaps"], "an overlap is of one day, though coffee meets its first")
 	assert.Equal(t, []any{}, f.read(t, harvest, f.phone)["overlaps"])
 	assert.Equal(t, []any{}, f.read(t, lunch, f.phone)["overlaps"])
 
