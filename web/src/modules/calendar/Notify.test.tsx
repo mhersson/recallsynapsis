@@ -83,7 +83,8 @@ test.each([false, true])('the wait and the hour wait for Save, which sends what 
   choose(15)
   expect(acts(calendar())).toBeNull()
 
-  choose(60)
+  choose(0)
+  expect(wait()).toHaveValue('0')
   type(hour(), '06:30')
   expect(acts(blocks()[0])).toBeNull()
   expect(form(calendar()).order).toEqual(phone ? ['save', 'cancel'] : ['cancel', 'save'])
@@ -91,8 +92,8 @@ test.each([false, true])('the wait and the hour wait for Save, which sends what 
 
   await userEvent.click(form(calendar()).save)
   await waitFor(() => expect(acts(calendar())).toBeNull())
-  expect(sent(calls)).toEqual([['/api/calendar/notify', { before_minutes: 60, morning_at: '06:30' }]])
-  expect(wait()).toHaveValue('60')
+  expect(sent(calls)).toEqual([['/api/calendar/notify', { before_minutes: 0, morning_at: '06:30' }]])
+  expect(wait()).toHaveValue('0')
   expect(hour()).toHaveValue('06:30')
 })
 
