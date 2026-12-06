@@ -915,7 +915,7 @@ export function eventOf(events: Series[], id: number, occurrence: string, now: C
   const days = seriesDays(e, e.until || e.times ? '9999-12-31' : add(now.date, 400)).filter((d) => !e.cancelled?.includes(d))
   if (occurrence && !days.includes(occurrence)) return [404, { error: `event calendar:${id} has no day "${occurrence}": not found` }]
   const date = occurrence || e.starts.slice(0, 10)
-  const from = (e.own?.[date]?.starts ?? date).slice(0, 10)
+  const from = ((occurrence && e.own?.[date]?.starts) || date).slice(0, 10)
   const pool = occurrence || !e.repeats ? events : [{ ...e, own: undefined, cancelled: undefined }]
   const row = listEvents(pool, new URLSearchParams({ from, to: from }), now).occurrences!.find((o) => o.id === id && o.occurrence === date)!
   const full: CalendarEvent = {

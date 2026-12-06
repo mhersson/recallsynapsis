@@ -411,3 +411,12 @@ test.each([
     view.unmount()
   }
 })
+
+test('a series whose first day was moved is read with no day named', async () => {
+  narrow(false)
+  const own = { '2026-11-05': { starts: '2026-11-04T17:00', ends: '2026-11-04T18:00' } }
+  calendarServer([ev(3, 'swim', '2026-11-05T18:00', '2026-11-05T19:00', { repeats: 'weekly', own })])
+  await open('/calendar/3')
+  await waitFor(() => expect(title()).toBe('swim'))
+  expect(screen.queryByRole('alert')).toBeNull()
+})
