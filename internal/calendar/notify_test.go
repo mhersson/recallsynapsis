@@ -128,10 +128,13 @@ func TestAReminderComesOnceBeforeAnEventStarts(t *testing.T) {
 	f.cancel(t, choir, "2026-11-24", web)
 	yoga := f.add(t, `{"title":"Yoga","area":"orchard","starts":"2026-11-23T09:00","repeats":"daily"}`, web)
 	f.changeDay(t, yoga, "2026-11-24", `{"starts":"2026-11-24T14:00","ends":"2026-11-24T15:00"}`, web)
+	swim := f.add(t, `{"title":"Swim","starts":"2026-11-17T10:00","repeats":"weekly"}`, web)
+	f.changeDay(t, swim, "2026-11-24", `{"starts":"2026-11-25T11:00","ends":"2026-11-25T12:00"}`, web)
 	vet := f.add(t, `{"title":"Vet","starts":"2026-11-24T14:00"}`, hers)
 
 	f.at(t, "2026-11-24 08:00")
 	assert.Empty(t, f.at(t, "2026-11-24 08:45"), "a day changed on its own is not reminded at its series' time")
+	assert.Empty(t, f.at(t, "2026-11-24 09:45"), "nor on the date a day moved from")
 	assert.Empty(t, f.at(t, "2026-11-24 13:44:30"))
 
 	got := f.at(t, "2026-11-24 13:45")
@@ -149,6 +152,10 @@ func TestAReminderComesOnceBeforeAnEventStarts(t *testing.T) {
 	require.Len(t, next, 1, "the series at its own time the next day")
 	reminds(t, next[0], ada, yoga, "2026-11-25", []int{9, 0, 10, 0}, "", "Orchard")
 	assert.NotEqual(t, got[1].Tag, next[0].Tag, "each day has a tag of its own")
+
+	moved := f.at(t, "2026-11-25 10:45")
+	require.Len(t, moved, 1, "a day moved is reminded where it now is")
+	reminds(t, moved[0], ada, swim, "2026-11-24", []int{11, 0, 12, 0}, "", "")
 }
 
 func TestEachWaitRemindsThatLongBefore(t *testing.T) {
