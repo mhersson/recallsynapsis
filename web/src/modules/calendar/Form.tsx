@@ -83,8 +83,13 @@ const RULES = [
   ['yearly', 'Every year'],
 ]
 
-// What is entered, f, and what the editing began from, start.
-type Entry = { start: Fields; f: Fields }
+// What is entered, f, what the editing began from, start, and the instant of the last start that parsed, from.
+type Entry = { start: Fields; f: Fields; from: number }
+
+// The instant of a date and a time, worked on as UTC so no zone moves it, or NaN while the date is empty or half typed.
+const instant = (date: string, time: string) => Date.parse(`${date}T${time || '00:00'}Z`)
+
+const entryOf = (given: Fields): Entry => ({ start: given, f: given, from: instant(given.start_date, given.start_time) })
 
 type FormProps = { entry: Entry; onEntry: (e: Entry) => void; zone: string; of?: string; one?: Full; onSaved: (e: Full) => void; onCancel: () => void }
 
@@ -123,13 +128,15 @@ function EventForm({ entry, onEntry, zone, of, one, onSaved, onCancel }: FormPro
   }
 
   const set = (p: Partial<Fields>) => onEntry({ ...entry, f: { ...f, ...p } })
-  // Moving the start moves the end with it, so the event keeps its length.
+  // Moving the start moves the end with it, so the event keeps its length, as far as the last start that parsed: a date
+  // field gives '' on the way to the next date.
   function move(p: Partial<Fields>) {
     const next = { ...f, ...p }
-    const at = (date: string, time: string) => Date.parse(`${date}T${time || '00:00'}Z`)
-    const ends = at(f.end_date, f.end_time) + at(next.start_date, next.start_time) - at(f.start_date, f.start_time)
+    const from = instant(next.start_date, next.start_time)
+    if (!Number.isFinite(from)) return onEntry({ ...entry, f: next })
+    const ends = instant(f.end_date, f.end_time) + from - entry.from
     if (Number.isFinite(ends)) [next.end_date, next.end_time] = new Date(ends).toISOString().slice(0, 16).split('T')
-    onEntry({ ...entry, f: next })
+    onEntry({ start, f: next, from })
   }
   const when = (k: 'start' | 'end', label: string, to: (p: Partial<Fields>) => void) => (
     <div className="field">
@@ -269,7 +276,7 @@ export default function Editor({ id, onChanged }: { id?: number; onChanged: () =
   // it, and is taken once, so no read replaces it.
   const [entry, setEntry] = useState<Entry>()
   const given = now && (!id || event.got) && (event.got ? fieldsOf(event.got) : fresh(now))
-  if (given && !entry) setEntry({ start: given, f: given })
+  if (given && !entry) setEntry(entryOf(given))
   const form = now && entry && (
     <EventForm entry={entry} onEntry={setEntry} zone={now.timezone} of={of || undefined} one={one ? event.got : undefined} onSaved={saved} onCancel={cancel} />
   )

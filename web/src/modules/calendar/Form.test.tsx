@@ -277,3 +277,22 @@ test.each([
   await waitFor(() => expect(writes(calls)).toHaveLength(1))
   expect(writes(calls)).toEqual([sent])
 })
+
+test('the end follows the start, as far, when the start date was empty on the way to the next', async () => {
+  narrow(false)
+  calendarServer([])
+  await open('/calendar/new')
+  await waitFor(() => expect(form()).not.toBeNull())
+  set('end_date', '2026-12-03')
+
+  for (const [date, end] of [
+    ['2026-11-28', '2026-11-29'],
+    ['2026-12-05', '2026-12-06'],
+  ]) {
+    const was = field('end_date')!.value
+    set('start_date', '')
+    expect(field('end_date')).toHaveValue(was)
+    set('start_date', date)
+    expect([field('end_date')!.value, field('end_time')!.value]).toEqual([end, '12:00'])
+  }
+})
