@@ -1,6 +1,6 @@
 module github.com/mhersson/recallsynapsis
 
-go 1.27.4
+go 1.27.5
 
 // An npm package ships Go files there, which ./... would build, vet, test and lint.
 ignore ./web/node_modules
