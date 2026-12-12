@@ -126,10 +126,13 @@ func TestSendGoneSubscription(t *testing.T) {
 	})
 
 	t.Run("no answer in time", func(t *testing.T) {
-		// The body read, the server learns when the client leaves.
+		// Held until the test ends: a handler that returned as the client left would
+		// answer 200 to the client's TLS close_notify, which the client may still read.
+		done := t.Context().Done()
 		srv := httptest.NewTLSServer(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
 			_, _ = io.Copy(io.Discard, r.Body)
-			<-r.Context().Done()
+
+			<-done
 		}))
 		t.Cleanup(srv.Close)
 
