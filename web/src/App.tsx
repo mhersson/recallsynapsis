@@ -26,7 +26,7 @@ function ActionPage({ action, home }: { action: Action; home: string }) {
   const [params] = useSearchParams()
   return (
     <div className="page">
-      <PageHead title={action.label} />
+      <PageHead title={action.label} label="Workspace" />
       <action.form area={Number(params.get('area')) || undefined} onClose={close} />
     </div>
   )

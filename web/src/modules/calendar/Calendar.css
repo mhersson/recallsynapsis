@@ -9,12 +9,8 @@
 }
 
 .cal-area {
+  width: clamp(110px, 16vw, 180px);
   background: var(--bg0);
-  color: var(--fg);
-  border: 1px solid var(--bg3);
-  border-radius: 6px;
-  padding: 4px 9px;
-  font-size: 12.5px;
 }
 
 .btn.cal-new {
@@ -27,8 +23,11 @@
 .cal-tools {
   display: flex;
   align-items: center;
-  gap: 14px;
-  margin-bottom: 12px;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+  margin-bottom: 16px;
+  padding: 6px 0;
+  border-bottom: 1px solid var(--bg3);
 }
 
 .ptabs.cal-views {
@@ -45,13 +44,13 @@
 .cal-nav .btn {
   display: inline-flex;
   align-items: center;
-  min-height: 28px;
+  min-height: 34px;
 }
 
 .cal-title {
-  flex: 1;
+  flex: 1 1 180px;
   margin: 0;
-  font-size: 16px;
+  font-size: 18px;
   font-weight: 600;
   letter-spacing: -0.01em;
 }
@@ -81,7 +80,7 @@
    first row and its entries in lanes under it, placed by their style. */
 .cal-month {
   border: 1px solid var(--bg2);
-  border-radius: 8px;
+  border-radius: 12px;
   background: var(--bg0);
   overflow: hidden;
 }
@@ -94,12 +93,15 @@
 
 .cal-names {
   border-bottom: 1px solid var(--bg2);
-  font-size: 12px;
-  color: var(--grey1);
+  font: 500 11px/1.5 var(--font-mono);
+  text-transform: uppercase;
+  letter-spacing: 0.09em;
+  background: var(--bg1);
+  color: var(--grey2);
 }
 
 .cal-names > span {
-  padding: 5px 8px;
+  padding: 9px 8px;
 }
 
 .cal-week {
@@ -137,7 +139,7 @@
 
 .cal-day.out .cal-num {
   color: var(--grey0);
-  opacity: 0.6;
+  font-weight: 400;
 }
 
 .cal-day.today,
@@ -146,7 +148,12 @@
 }
 
 .cal-day.today .cal-num {
-  color: var(--aqua);
+  display: inline-block;
+  min-width: 24px;
+  text-align: center;
+  border-radius: 9px;
+  background: var(--accent-text);
+  color: var(--bg0);
   font-weight: 600;
 }
 
@@ -199,7 +206,8 @@ a.cal-at:hover {
 /* An event with a time: its line with the blue edge. */
 .cal-ev {
   border-left: 3px solid var(--blue);
-  border-radius: 2px;
+  background: color-mix(in oklab, var(--blue) 9%, var(--bg0));
+  border-radius: 4px;
   padding-left: 5px;
 }
 
@@ -213,6 +221,7 @@ a.cal-at:hover {
 
 .cal-plan {
   border: 1px solid var(--bg4);
+  background: var(--bg1);
 }
 
 /* A bar or a block that leads to its event keeps its fill under the pointer, and is outlined. */
@@ -273,7 +282,7 @@ a.cal-more:hover {
   display: flex;
   flex-direction: column;
   border: 1px solid var(--bg2);
-  border-radius: 8px;
+  border-radius: 12px;
   background: var(--bg0);
   overflow: hidden;
 }
@@ -291,6 +300,7 @@ a.cal-more:hover {
 
 .cal-top {
   flex: none;
+  background: var(--bg1);
   overflow: hidden;
   scrollbar-gutter: stable;
   border-bottom: 1px solid var(--bg2);
@@ -405,6 +415,10 @@ a.cal-more:hover {
 .cal-mini {
   display: grid;
   grid-template-columns: 26px repeat(7, minmax(0, 1fr));
+  background: var(--bg0);
+  border: 1px solid var(--bg2);
+  border-radius: 12px;
+  padding: 12px 6px 6px;
   row-gap: 2px;
   text-align: center;
 }
@@ -426,7 +440,7 @@ a.cal-more:hover {
   position: relative;
   height: 40px;
   border: 0;
-  border-radius: 8px;
+  border-radius: 12px;
   background: none;
   color: var(--fg);
   font-size: 14px;
@@ -438,12 +452,18 @@ a.cal-more:hover {
 }
 
 .cal-mini button.today {
-  color: var(--aqua);
+  color: var(--accent-text);
+  box-shadow: inset 0 0 0 1px var(--accent-text);
   font-weight: 600;
 }
 
 .cal-mini button[aria-pressed='true'] {
-  background: color-mix(in oklab, var(--aqua) 18%, var(--bg0));
+  background: var(--accent-text);
+  color: var(--bg0);
+}
+
+.cal-mini button[aria-pressed='true'] .cal-dot {
+  background: currentColor;
 }
 
 .cal-dot {
@@ -468,7 +488,12 @@ a.cal-more:hover {
 }
 
 .ev-lines {
-  margin-top: 12px;
+  margin-top: 16px;
+  padding: 14px 16px;
+  border-radius: 10px;
+  background: var(--bg-dim);
+  border-left: 3px solid var(--blue);
+  overflow-wrap: anywhere;
   font-size: 13.5px;
   color: var(--grey2);
 }
@@ -479,6 +504,7 @@ a.cal-more:hover {
 
 .ev-lines p:first-child {
   color: var(--fg);
+  font-weight: 600;
 }
 
 .ev-read .md {
@@ -507,7 +533,7 @@ a.cal-more:hover {
 /* The form of an event, in a dialog wider than an event is read in, with Starts beside Ends and Repeats beside how it
    ends, each date beside its time. */
 .dialog.evf {
-  width: 720px;
+  width: 750px;
 }
 
 .evf-two {
@@ -526,6 +552,11 @@ a.cal-more:hover {
 .field .evf-at select {
   flex: 1 1 0;
   min-width: 0;
+  padding-inline: 7px;
+}
+
+.field .evf-at input[type='date'] {
+  flex-grow: 1.35;
 }
 
 .field .evf-at .evf-times {
@@ -558,10 +589,18 @@ a.cal-more:hover {
 
 /* On a phone the views and the switch are the bar's first row, and Back, Forward, Today and the title its second. */
 @media (max-width: 720px) {
+  .cal .masthead > .page-head {
+    flex: 1 0 100%;
+  }
+
+  .cal-area {
+    flex: 1;
+  }
+
   .cal-tools {
     display: grid;
     grid-template-columns: auto 1fr auto;
-    gap: 10px 12px;
+    gap: 10px 8px;
   }
 
   .cal-views {
@@ -576,12 +615,25 @@ a.cal-more:hover {
 
   .cal-nav {
     grid-row: 2;
+    gap: 4px;
   }
 
   .cal-title {
     grid-row: 2;
     grid-column: 2 / 4;
     font-size: 15px;
+  }
+
+  .evf-at {
+    flex-wrap: wrap;
+  }
+
+  .field .evf-at input[type='date'] {
+    flex-basis: 144px;
+  }
+
+  .field .evf-at input[type='time'] {
+    flex-basis: 112px;
   }
 
   .evf-two {

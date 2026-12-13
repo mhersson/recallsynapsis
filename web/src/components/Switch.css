@@ -4,7 +4,7 @@
   width: 32px;
   height: 18px;
   padding: 0;
-  border: 1px solid var(--bg5);
+  border: 1px solid var(--grey0);
   border-radius: 99px;
   background: var(--bg1);
 }
@@ -28,8 +28,8 @@
 }
 
 .switch[aria-checked='true'] {
-  background: var(--green);
-  border-color: var(--green);
+  background: var(--accent-text);
+  border-color: var(--accent-text);
 }
 
 .switch[aria-checked='true']::after {

@@ -55,7 +55,7 @@ export default function Projects({ making = false }: { making?: boolean }) {
         <div className="crumb">
           <Link to="/projects">Projects</Link> /
         </div>
-        <PageHead title="New project" />
+        <PageHead title="New project" label="Areas" />
         <AreaForm onSaved={made} onCancel={close} />
       </div>
     )
@@ -85,8 +85,8 @@ export default function Projects({ making = false }: { making?: boolean }) {
           <Link to="/more">More</Link> /
         </div>
       )}
-      <PageHead title="Projects">
-        <Link className="btn" to="/areas/new" state={back}>
+      <PageHead title="Projects" label="Areas">
+        <Link className="btn primary" to="/areas/new" state={back}>
           New project
         </Link>
       </PageHead>

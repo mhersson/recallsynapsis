@@ -19,7 +19,8 @@
   align-items: center;
   gap: 9px;
   padding: 0 3px 22px;
-  text-transform: none;
+  font-weight: 650;
+  white-space: nowrap;
   letter-spacing: -0.035em;
   font-size: 17px;
 }
@@ -45,12 +46,6 @@
   padding: 9px;
   gap: 8px;
   border-radius: 9px;
-  background: var(--accent-text);
-  border-color: var(--accent-text);
-}
-
-.btn.side-act:hover {
-  background: color-mix(in oklab, var(--accent-text) 86%, var(--fg));
 }
 
 .side a:hover {

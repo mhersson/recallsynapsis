@@ -9,7 +9,7 @@
   position: relative;
   width: 132px;
   border: 1px solid var(--bg2);
-  border-radius: 8px;
+  border-radius: 12px;
   overflow: hidden;
   background: var(--bg0);
 }
@@ -22,6 +22,11 @@
   background: none;
   color: inherit;
   text-align: left;
+}
+
+.tile:focus-within,
+.tile:hover {
+  border-color: var(--accent-text);
 }
 
 .tile-open:hover {
@@ -48,7 +53,7 @@
 
 .tile .nm {
   display: block;
-  padding: 5px 8px;
+  padding: 8px 10px;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -175,10 +180,10 @@
   flex-direction: column;
   align-items: center;
   gap: 6px;
-  width: 300px;
+  width: min(300px, 90%);
   margin: 0 auto;
   padding: 18px;
-  border-radius: 10px;
+  border-radius: 12px;
   background: var(--bg0);
   border: 1px solid var(--bg3);
   font-weight: 500;
@@ -219,12 +224,12 @@
 .vbar {
   margin: 0;
   background: var(--bg0);
-  border-bottom: 1px solid var(--bg2);
+  border-bottom: 2px solid var(--accent-text);
 }
 
 .viewer h2 {
-  font-size: 14px;
-  font-weight: 500;
+  font-size: 15px;
+  font-weight: 600;
   padding: 0 10px 0 18px;
   align-content: center;
   overflow: hidden;

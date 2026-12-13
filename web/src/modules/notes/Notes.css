@@ -27,12 +27,23 @@
 }
 
 .filters select {
+  flex: 1 1 90px;
   background: var(--bg0);
-  color: var(--fg);
-  border: 1px solid var(--bg3);
-  border-radius: 6px;
-  padding: 4px 9px;
-  font-size: 12.5px;
+  font-size: 13px;
+  padding-inline: 7px;
+}
+
+.note-read > .page-head {
+  flex-wrap: wrap;
+  margin-bottom: 10px;
+}
+
+.note-read > .page-head h1 {
+  flex-basis: 100%;
+}
+
+.note-read > .page-head .spacer {
+  display: none;
 }
 
 .row > .item {
@@ -50,7 +61,8 @@
 }
 
 .note-read .md {
-  margin: 14px 0;
+  margin: 18px 0;
+  line-height: 1.65;
 }
 
 .note-read .notice {
@@ -71,7 +83,7 @@
 }
 
 .note-tags .tag-field input::placeholder {
-  color: var(--aqua);
+  color: var(--accent-text);
 }
 
 .note-foot {
@@ -100,21 +112,21 @@
   white-space: pre-wrap;
   overflow-wrap: anywhere;
   padding: 10px 12px;
-  border: 1px solid var(--bg3);
-  border-radius: 6px;
+  border: 1px solid var(--bg4);
+  border-radius: 8px;
 }
 
 .note-edit textarea.ta {
   min-height: 320px;
   field-sizing: content;
   resize: vertical;
-  background: var(--bg0);
+  background: var(--bg-dim);
   color: var(--fg);
 }
 
 /* The note as it now is, after a refused save: read only, and clearly not the text being typed. */
 .note-edit .ta.now {
-  background: var(--bg-dim);
+  background: var(--bg1);
   color: var(--grey2);
 }
 

@@ -28,10 +28,14 @@ details.sect {
 }
 
 details.sect > summary {
-  padding: 11px 2px;
+  padding: 14px 2px;
   font-weight: 600;
   font-size: 13px;
   cursor: pointer;
+}
+
+details.sect > summary::marker {
+  color: var(--accent-text);
 }
 
 details.sect[open] {

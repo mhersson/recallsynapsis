@@ -6,11 +6,12 @@
 
 .search-top select {
   background: var(--bg0);
-  color: var(--fg);
-  border: 1px solid var(--bg3);
-  border-radius: 6px;
-  padding: 0 10px;
-  font-size: 14px;
+  max-width: 38%;
+}
+
+.search-top .search-field {
+  border-color: var(--bg4);
+  min-height: 48px;
 }
 
 .search-top + .note {
@@ -26,10 +27,6 @@
 
 .err.search-failed {
   margin-top: 16px;
-}
-
-.hits-head {
-  text-transform: capitalize;
 }
 
 .hit {
@@ -50,6 +47,8 @@
   }
 
   .search-top select {
+    max-width: 100%;
+    width: 100%;
     padding: 10px 12px;
   }
 }

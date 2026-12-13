@@ -14,21 +14,7 @@
 }
 
 .masthead ~ .ptabs {
-  padding-top: 0;
   gap: 12px;
-  border-bottom: 1px solid var(--bg3);
-}
-
-.masthead ~ .ptabs a {
-  min-height: 44px;
-  font-size: 14px;
-  border-radius: 0;
-}
-
-.masthead ~ .ptabs a[aria-current] {
-  box-shadow: inset 0 -3px var(--aqua);
-  background: transparent;
-  font-weight: 600;
 }
 
 /* The brief is Markdown, written in the type of a note's editor. */
@@ -117,12 +103,11 @@
   margin-top: 14px;
 }
 
-/* The modules' sections of an area's page, side by side on desktop, each part under its heading, and folded on a phone. */
+/* The modules' sections of an area's page, in columns on desktop, each part under its heading, and folded on a phone. */
 .area-parts {
   display: grid;
-  grid-auto-flow: column;
-  grid-auto-columns: minmax(0, 1fr);
-  gap: 28px;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 245px), 1fr));
+  gap: 20px;
   align-items: start;
 }
 
@@ -133,7 +118,11 @@
 }
 
 .area-parts details {
-  border-top: 1px solid var(--bg2);
+  margin-bottom: 8px;
+  background: var(--bg0);
+  padding: 0 12px;
+  border: 1px solid var(--bg2);
+  border-radius: 12px;
 }
 
 .area-parts summary {

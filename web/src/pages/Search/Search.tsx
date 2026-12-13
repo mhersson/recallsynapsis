@@ -130,7 +130,7 @@ export default function Search() {
           <Link to="/more">More</Link> /
         </div>
       )}
-      <PageHead title="Search" />
+      <PageHead title="Search" label="Workspace" />
       <div className="search-top">
         <label className="search-field">
           <SearchIcon />

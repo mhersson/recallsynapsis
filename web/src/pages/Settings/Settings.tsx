@@ -94,7 +94,7 @@ export default function Settings() {
         <div className="crumb">
           <Link to="/more">More</Link> /
         </div>
-        <PageHead title="Settings" />
+        <PageHead title="Settings" label="Account" />
         <div className="set">
           {parts.map((p, i) => (
             <details key={p.id} className="acc" open={i === 0}>
@@ -110,7 +110,7 @@ export default function Settings() {
   return (
     <div className="page set-page">
       <div className="col">
-        <PageHead title="Settings" />
+        <PageHead title="Settings" label="Account" />
         <div className="set-grid">
           <nav className="set-nav" aria-label="Sections">
             {parts.map((p) => (

@@ -1,35 +1,36 @@
 .capture textarea {
   display: block;
   width: 100%;
-  min-height: 150px;
-  margin: 12px 0 14px;
-  padding: 10px 12px;
+  min-height: 160px;
+  margin-bottom: 14px;
+  padding: 14px;
   resize: vertical;
-  background: var(--bg0);
-  color: var(--fg);
-  border: 1px solid var(--bg3);
-  border-radius: 6px;
+  line-height: 1.6;
 }
 
 .capture textarea::placeholder {
   color: var(--grey0);
 }
 
-.capture select {
-  width: auto;
-}
-
-/* In the dialog the controls sit in one row, the select as small as the buttons beside it. */
-.dialog .capture textarea {
-  min-height: 96px;
-  margin: 0 0 6px;
-}
-
 .dialog .capture select {
-  padding: 4px 9px;
-  font-size: 12.5px;
-  background: var(--bg0);
-  color: var(--fg);
-  border: 1px solid var(--bg3);
-  border-radius: 6px;
+  min-width: 100px;
+  font-size: 13px;
+}
+
+.dialog .capture > .acts {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  gap: 12px;
+}
+
+.dialog .capture > .acts > .seg {
+  grid-column: 2 / -1;
+}
+
+.dialog .capture > .acts > button[type='button'] {
+  grid-column: 2;
+}
+
+.dialog .capture > .acts > .spacer {
+  display: none;
 }

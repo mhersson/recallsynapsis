@@ -1,14 +1,30 @@
 .list.more {
-  margin-top: 12px;
+  margin-top: 18px;
 }
 
 .mrow {
   display: flex;
   gap: 12px;
   align-items: flex-start;
-  padding: 11px 4px;
+  padding: 15px 14px;
   border-bottom: 1px solid var(--bg2);
   color: var(--fg);
+}
+
+.mrow > span {
+  min-width: 0;
+}
+
+.mrow::after {
+  content: '';
+  flex: none;
+  align-self: center;
+  width: 7px;
+  height: 7px;
+  margin-left: auto;
+  border-top: 1.5px solid var(--grey1);
+  border-right: 1.5px solid var(--grey1);
+  transform: rotate(45deg);
 }
 
 .mrow:hover {
@@ -17,7 +33,9 @@
 
 .mrow .ic {
   margin-top: 3px;
-  color: var(--grey1);
+  color: var(--accent-text);
+  width: 19px;
+  height: 19px;
 }
 
 .mrow-note {

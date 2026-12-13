@@ -3,6 +3,7 @@ import type { FormEvent } from 'react'
 import { useLocation, useNavigate } from 'react-router'
 import { ApiError, api } from '../../api/client.ts'
 import Field from '../../components/Field.tsx'
+import Masthead from '../../components/Masthead.tsx'
 import { useVersion } from '../../components/useVersion.ts'
 import './Login.css'
 
@@ -44,13 +45,9 @@ export default function Login() {
   const alert = wait > 0 ? `Too many failed sign-ins. Try again in ${wait} ${wait === 1 ? 'second' : 'seconds'}.` : error
 
   return (
-    <>
-      <div className="brand-bar">
-        <span className="brand">Recall Synapsis</span>
-        <span>{version}</span>
-      </div>
-      <form className="login" onSubmit={(e) => void submit(e)}>
-        <h1>Sign in</h1>
+    <main className="login">
+      <Masthead title="Sign in" label="Recall Synapsis" />
+      <form onSubmit={(e) => void submit(e)}>
         <Field label="Name">
           <input name="name" autoComplete="username" autoFocus value={name} onChange={(e) => setName(e.target.value)} />
         </Field>
@@ -77,6 +74,7 @@ export default function Login() {
           with <code>recallsynapsis password</code>.
         </p>
       </form>
-    </>
+      <p className="ver">{version}</p>
+    </main>
   )
 }

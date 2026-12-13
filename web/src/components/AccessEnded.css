@@ -3,8 +3,9 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: 16px;
-  padding: 8px 16px;
+  gap: 12px;
+  padding: 12px 16px;
+  font-weight: 500;
   background: var(--bg-yellow);
   border-bottom: 1px solid color-mix(in oklab, var(--wait-yellow) 45%, transparent);
   font-size: 13px;

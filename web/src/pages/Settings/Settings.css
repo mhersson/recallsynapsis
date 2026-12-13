@@ -3,36 +3,55 @@
   margin: 0 auto;
 }
 
-.set-page .page-head {
-  margin-bottom: 16px;
+.set-page .masthead {
+  margin-bottom: 20px;
 }
 
 .set-grid {
   display: grid;
   grid-template-columns: 150px minmax(0, 1fr);
-  gap: 40px;
+  gap: 20px;
   align-items: start;
 }
 
 .set-nav {
   position: sticky;
   top: 12px;
-  padding-top: 18px;
+  padding-top: 6px;
 }
 
 .set-nav a {
   display: block;
-  padding: 4px 0;
+  padding: 9px 10px;
+  border-radius: 8px;
   color: var(--grey2);
 }
 
-.set > section {
-  border-top: 1px solid var(--bg2);
-  padding: 18px 0 22px;
+.set-nav a:hover,
+.set-nav a:focus-visible {
+  background: var(--bg-aqua);
+  color: var(--fg);
+  text-decoration: none;
+}
+
+.set > section,
+.acc {
+  background: var(--bg0);
+  border-radius: 12px;
+  border: 1px solid var(--bg2);
+  padding: clamp(14px, 1.6vw, 24px);
+  margin-bottom: 14px;
+  scroll-margin-top: 16px;
+}
+
+.set > section:target,
+.acc[open] {
+  box-shadow: inset 3px 0 var(--accent-text);
 }
 
 .set h2 {
-  font-size: 15px;
+  font-size: 18px;
+  letter-spacing: -0.025em;
   font-weight: 600;
   margin: 0 0 12px;
 }
@@ -63,32 +82,25 @@
   margin: 0;
 }
 
-.set-page .in {
-  background: var(--bg0);
-  color: var(--fg);
-  border: 1px solid var(--bg3);
-  border-radius: 6px;
-  padding: 6px 10px;
-  width: 100%;
-}
-
 /* Tokens */
 .tok {
   width: 100%;
   border-collapse: collapse;
+  overflow-wrap: anywhere;
   margin: 12px 0 14px;
 }
 
 .tok th {
   text-align: left;
-  font-weight: 400;
-  font-size: 12.5px;
+  font: 500 11px var(--font-mono);
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
   color: var(--grey1);
   padding: 0 12px 6px 0;
 }
 
 .tok td {
-  padding: 7px 12px 7px 0;
+  padding: 11px 12px 11px 0;
   border-top: 1px solid var(--bg2);
   color: var(--grey2);
   font-size: 13px;
@@ -147,8 +159,8 @@
 
 .once {
   border: 1px solid var(--bg3);
-  background: var(--bg0);
-  border-radius: 8px;
+  background: var(--bg-aqua);
+  border-radius: 12px;
   padding: 14px 16px;
 }
 
@@ -204,9 +216,8 @@
 }
 
 /* On a phone each section folds. */
-.acc {
-  border-top: 1px solid var(--bg2);
-  padding: 10px 0;
+.acc > summary::marker {
+  color: var(--accent-text);
 }
 
 .acc > summary {
@@ -215,7 +226,19 @@
 }
 
 .acc > section {
-  padding-top: 10px;
+  padding-top: 14px;
+}
+
+@media (min-width: 721px) and (max-width: 1020px) {
+  .set-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .set-nav {
+    position: static;
+    display: flex;
+    flex-wrap: wrap;
+  }
 }
 
 @media (max-width: 720px) {

@@ -1,11 +1,13 @@
-export default function Masthead({ title, label }: { title: string; label: string }) {
+import type { ReactNode } from 'react'
+
+export default function Masthead({ title, label, children }: { title: string; label: string; children?: ReactNode }) {
   return (
     <header className="masthead">
       <div>
         <p>{label}</p>
         <h1>{title}</h1>
       </div>
-      <Ridge />
+      {children ? <div className="page-head">{children}</div> : <Ridge />}
     </header>
   )
 }
