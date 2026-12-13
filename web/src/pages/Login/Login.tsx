@@ -45,7 +45,7 @@ export default function Login() {
   const alert = wait > 0 ? `Too many failed sign-ins. Try again in ${wait} ${wait === 1 ? 'second' : 'seconds'}.` : error
 
   return (
-    <main className="login">
+    <div className="login">
       <Masthead title="Sign in" label="Recall Synapsis" />
       <form onSubmit={(e) => void submit(e)}>
         <Field label="Name">
@@ -75,6 +75,6 @@ export default function Login() {
         </p>
       </form>
       <p className="ver">{version}</p>
-    </main>
+    </div>
   )
 }
