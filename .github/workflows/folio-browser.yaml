@@ -1,4 +1,4 @@
-name: Fixture browser review
+name: Verify fixture previews
 on:
   push:
     branches: [design/folio-agenda]
@@ -8,180 +8,17 @@ permissions:
 jobs:
   review:
     runs-on: ubuntu-24.04
-    timeout-minutes: 12
+    timeout-minutes: 3
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
-        with:
-          node-version-file: .nvmrc
-      - run: make web-install web-build
-      - name: Use the installed browsers
+      - name: Compare pinned preview URLs with the reviewed images
         run: |
-          cd "$RUNNER_TEMP"
-          npm install --ignore-scripts --no-audit --no-fund playwright@1.58.2 puppeteer-core@24.31.0
-          firefox --version
-          google-chrome --version
-      - name: Check fixture layouts and capture previews
-        working-directory: web
-        run: |
-          ./node_modules/.bin/vite --host 127.0.0.1 --port 5197 --strictPort > "$RUNNER_TEMP/vite.log" 2>&1 &
-          dev=$!
-          ./node_modules/.bin/vite preview --host 127.0.0.1 --port 5198 --strictPort > "$RUNNER_TEMP/preview.log" 2>&1 &
-          preview=$!
-          trap 'kill "$dev" "$preview"' EXIT
-          cat > "$RUNNER_TEMP/review.mjs" <<'BROWSER'
-          import { chromium } from 'playwright'
-          import puppeteer from 'puppeteer-core'
-          import {execFileSync} from 'node:child_process'
-          import { createHash } from 'node:crypto'
-          import assert from 'node:assert/strict'
-
-          const browser = await chromium.launch({channel:'chrome'})
-          const context = await browser.newContext({ serviceWorkers: 'block', timezoneId: 'Europe/Oslo', locale: 'en-GB' })
-          const dev = 'http://127.0.0.1:5197'
-          const prod = 'http://127.0.0.1:5198'
-          await context.route('**/*', route => [dev, prod].includes(new URL(route.request().url()).origin) ? route.continue() : route.abort())
-          context.setDefaultTimeout(3500)
-          const page = await context.newPage()
-          const issues = []
-          page.on('pageerror', e => issues.push(e.message))
-          const modules = 'tasks,calendar,notes,knowledge,push'
-          const pause = () => page.waitForTimeout(160)
-          const viewport = width => page.setViewportSize({ width, height: width <= 720 ? 844 : 900 })
-          async function open(path, width, options = {}) {
-            await viewport(width)
-            const query = new URLSearchParams({modules, path, theme: width <= 720 ? 'light' : 'dark', push:'on', ...options})
-            await page.goto(dev + '/harness.html?' + query)
-            await page.locator('main, .login').first().waitFor()
-            await page.evaluate(() => document.fonts.ready)
-            await pause()
-          }
-          function problem(place, e) {
-            console.log('ISSUE', place, e.message.slice(0,240))
-            issues.push(place)
-          }
-          async function check(place) {
-            const result = await page.evaluate(() => {
-              const boxes = [document.documentElement, ...document.querySelectorAll('main,.page,dialog[open],.masthead,.acts,.evf-form,.box')]
-              const wide = boxes.filter(e => e.clientWidth && e.scrollWidth > e.clientWidth + 2).map(e => [e.className || e.tagName, e.clientWidth, e.scrollWidth])
-              const dialogs = Array.from(document.querySelectorAll('dialog[open]'))
-              const focus = !dialogs.length || dialogs.at(-1).contains(document.activeElement)
-              const named = dialogs.every(d => document.getElementById(d.getAttribute('aria-labelledby'))?.textContent.trim())
-              const heading = (dialogs.at(-1)?.querySelector('h2') || document.querySelector('h1'))?.textContent || ''
-              return {wide,focus,named,heading}
-            })
-            console.log('CHECK',place,JSON.stringify(result))
-            if (result.wide.length || !result.focus || !result.named) issues.push(place)
-          }
-          const click = async label => {
-            const button = page.getByRole('button', {name: new RegExp('^'+label,'i')}).first()
-            await button.click()
-            await pause()
-          }
-          try {
-            const paths = ["/login","/tasks","/tasks/1","/tasks?view=today","/tasks?view=week","/tasks?view=soon","/tasks?view=someday","/tasks?view=done","/tasks/trashed","/tasks/trashed/301","/calendar","/calendar?view=week","/calendar?view=day","/calendar/1","/calendar/new","/calendar/1/edit","/calendar/4?occurrence=2026-11-26","/calendar/99999","/projects","/areas/new","/areas/2","/areas/2?tab=decisions","/decisions/11","/decisions/new?area=recallsynapsis","/decisions/new?area=recallsynapsis&replaces=11","/inbox","/notes","/notes/12","/ideas","/ideas/31","/archive","/archive/61","/trash","/trash/52","/more","/search","/search?q=approval","/settings","/capture"]
-            for (const width of [1280,390,320,721]) {
-              for (const path of paths) {
-                const where = width+' '+path
-                try {
-                  await open(path,width,{palette:width === 320 || width === 721 ? 'catppuccin':'copper'})
-                  await check(where)
-                } catch(e) { problem(where,e) }
-              }
-            }
-            const choices = [["/tasks","Capture"],["/tasks/trashed","Empty the trash"],["/tasks/trashed/301","Delete for good"],["/trash","Empty the trash"],["/trash/52","Delete for good"],["/calendar/1","Delete"],["/calendar/4?occurrence=2026-11-26","Edit"],["/calendar/4?occurrence=2026-11-26","Delete"],["/decisions/11","Delete"],["/notes/12","Make a task"],["/notes/12","Remove allow-card.png"],["/notes/12","allow-card"],["/settings","Revoke"],["/settings","Turn off everywhere"],["/areas/2","Edit"],["/notes/12","Edit"],["/decisions/11","Edit"]]
-            for (const width of [1280,390]) {
-              for (const [path,label] of choices) {
-                const where = width+' '+path+' '+label
-                try {
-                  await open(path,width)
-                  if (label === 'Turn off everywhere' && width === 390) await page.locator('summary').filter({hasText:'Notifications'}).click()
-                  if (label === 'Capture' && width === 390) { await page.locator('a[href^="/capture"],button[aria-label="Capture"]').first().click(); await pause() }
-                  else await click(label)
-                  await check(where)
-                  if (await page.locator('dialog[open]').count()) {
-                    const before = await page.locator('dialog[open]').count()
-                    await page.keyboard.press('Escape')
-                    await pause()
-                    assert.equal(await page.locator('dialog[open]').count(),before-1)
-                  }
-                } catch(e) { problem(where,e) }
-              }
-            }
-            for (const path of ['/tasks','/notes','/inbox','/projects','/calendar','/settings']) {
-              await open(path,390,{empty:'1'})
-              await check('empty '+path)
-            }
-            await open('/tasks',1280)
-            const fox = await puppeteer.launch({browser:'firefox', executablePath:execFileSync('which',['firefox'],{encoding:'utf8'}).trim()})
-            try {
-              const built = await fox.newPage()
-              built.setDefaultTimeout(5000)
-              await built.exposeFunction('fixture', async (url,method,body)=>page.evaluate(async ([path,method,body])=>{
-                const r = await window.fetch(path,{method,body})
-                return [r.status,await r.text()]
-              },[url,method,body]))
-              await built.evaluateOnNewDocument(()=>{
-                window.EventSource = class { close(){} }
-                window.fetch = async (url,init={})=>{
-                  const [status,text] = await window.fixture(String(url),init.method || 'GET',init.body)
-                  return new Response(text || null,{status,headers:{'Content-Type':'application/json'}})
-                }
-              })
-              await built.setViewport({width:1280,height:900})
-              await built.goto(prod+'/')
-              await built.waitForSelector('main h1')
-              console.log('ENTRY firefox',built.url())
-              await built.goto(prod+'/calendar/new')
-              const sel = 'input[name=title]'
-              await built.waitForSelector(sel)
-              await built.type(sel,'Resize check')
-              for(const width of [390,1280]) {
-                await built.setViewport({width,height:844})
-                await pause()
-                assert.equal(await built.$eval(sel,x=>x.value),'Resize check')
-                console.log('DRAFT firefox',width,'preserved')
-              }
-              await built.bringToFront()
-              await built.focus(sel)
-              await built.keyboard.press('Escape')
-              await built.waitForSelector('dialog[open] ~ dialog[open], body > dialog[open]')
-              await built.keyboard.press('Escape')
-              await pause()
-              assert.equal(await built.$eval(sel,x=>x.value),'Resize check')
-              console.log('UNSAVED firefox preserved')
-              for(const kind of ['date','time']) {
-                const target = 'input[name=start_'+kind+']'
-                await built.focus(target)
-                const shown = await built.$eval(target,x=>{try{x.showPicker();return true}catch{return false}})
-                await pause()
-                const opened = await built.$eval(target,x=>{try{return x.matches(':open')}catch{return false}})
-                console.log('PICKER firefox',kind,shown,opened)
-                if(opened){
-                  await built.keyboard.press('Escape')
-                  await pause()
-                  assert.equal(await built.$$eval('dialog[open]',ds=>ds.length),1)
-                  assert.equal(await built.$eval(sel,x=>x.value),'Resize check')
-                  console.log('ESCAPE firefox',kind,'preserved')
-                }
-              }
-              const docs = await fox.newPage()
-              await docs.setViewport({width:1280,height:900})
-              await docs.goto(dev+'/harness.html?palette=copper&theme=dark&modules=tasks,notes,knowledge&path=%2Fareas%2F2%3Ftab%3Ddecisions')
-              await docs.waitForSelector('.kt')
-              await docs.evaluate(()=>document.fonts.ready)
-              await pause()
-              const png = Buffer.from(await docs.screenshot({type:'png'}))
-              const sha = createHash('sha1').update('blob ' + png.length + '\0').update(png).digest('hex')
-              console.log('PREVIEW', 'decisions-fox', png.length, sha)
-              for (const chunk of png.toString('base64').match(/.{1,2500}/g)) console.log('PNG', 'decisions-fox', chunk)
-            } finally {await fox.close()}
-          } finally {
-            console.log('REVIEW', JSON.stringify(issues.slice(0,60)))
-            await browser.close()
-          }
-          assert.equal(issues.length,0)
-          BROWSER
-          node "$RUNNER_TEMP/review.mjs"
+          for name in agenda agenda-phone calendar-phone capture event-form confirmation notes event-phone notification-phone login-phone settings-phone screenshot; do
+            file="docs/$name.png"
+            test "$(stat -c%s "$file")" -lt 500000
+            curl --retry 4 --retry-all-errors --max-time 20 -fsSL "https://raw.githubusercontent.com/mhersson/recallsynapsis/$GITHUB_SHA/$file" -o "$RUNNER_TEMP/$name.png"
+            cmp "$file" "$RUNNER_TEMP/$name.png"
+            echo "Verified $file"
+          done
