@@ -1,0 +1,187 @@
+name: Fixture browser review
+on:
+  push:
+    branches: [design/folio-agenda]
+    paths: [.github/workflows/folio-browser.yaml]
+permissions:
+  contents: read
+jobs:
+  review:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version-file: .nvmrc
+      - run: make web-install web-build
+      - name: Install isolated browser
+        run: |
+          cd "$RUNNER_TEMP"
+          npm install --ignore-scripts --no-audit --no-fund playwright@1.58.2
+          ./node_modules/.bin/playwright install firefox
+      - name: Check fixture layouts and capture previews
+        working-directory: web
+        run: |
+          ./node_modules/.bin/vite --host 127.0.0.1 --port 5197 --strictPort > "$RUNNER_TEMP/vite.log" 2>&1 &
+          dev=$!
+          ./node_modules/.bin/vite preview --host 127.0.0.1 --port 5198 --strictPort > "$RUNNER_TEMP/preview.log" 2>&1 &
+          preview=$!
+          trap 'kill "$dev" "$preview"' EXIT
+          cat > "$RUNNER_TEMP/review.mjs" <<'BROWSER'
+          import { firefox } from 'playwright'
+          import { createHash } from 'node:crypto'
+          import assert from 'node:assert/strict'
+
+          const browser = await firefox.launch()
+          const context = await browser.newContext({ serviceWorkers: 'block', timezoneId: 'Europe/Oslo', locale: 'en-GB' })
+          const dev = 'http://127.0.0.1:5197'
+          const prod = 'http://127.0.0.1:5198'
+          await context.route('**/*', route => [dev, prod].includes(new URL(route.request().url()).origin) ? route.continue() : route.abort())
+          context.setDefaultTimeout(3500)
+          const page = await context.newPage()
+          const issues = []
+          page.on('pageerror', e => issues.push(e.message))
+          const modules = 'tasks,calendar,notes,knowledge,push'
+          const pause = () => page.waitForTimeout(160)
+          const viewport = width => page.setViewportSize({ width, height: width <= 720 ? 844 : 900 })
+          async function open(path, width, options = {}) {
+            await viewport(width)
+            const query = new URLSearchParams({modules, path, theme: width <= 720 ? 'light' : 'dark', push:'on', ...options})
+            await page.goto(dev + '/harness.html?' + query)
+            await page.locator('main, .login').first().waitFor()
+            await page.evaluate(() => document.fonts.ready)
+            await pause()
+          }
+          function problem(place, e) {
+            console.log('ISSUE', place, e.message.slice(0,240))
+            issues.push(place)
+          }
+          async function check(place) {
+            const result = await page.evaluate(() => {
+              const boxes = [document.documentElement, ...document.querySelectorAll('main,.page,dialog[open],.masthead,.acts,.evf-form,.box')]
+              const wide = boxes.filter(e => e.clientWidth && e.scrollWidth > e.clientWidth + 2).map(e => [e.className || e.tagName, e.clientWidth, e.scrollWidth])
+              const dialogs = Array.from(document.querySelectorAll('dialog[open]'))
+              const focus = !dialogs.length || dialogs.at(-1).contains(document.activeElement)
+              const named = dialogs.every(d => document.getElementById(d.getAttribute('aria-labelledby'))?.textContent.trim())
+              const heading = (dialogs.at(-1)?.querySelector('h2') || document.querySelector('h1'))?.textContent || ''
+              return {wide,focus,named,heading}
+            })
+            console.log('CHECK',place,JSON.stringify(result))
+            if (result.wide.length || !result.focus || !result.named) issues.push(place)
+          }
+          const click = async label => {
+            const button = page.getByRole('button', {name: new RegExp('^'+label,'i')}).first()
+            await button.click()
+            await pause()
+          }
+          async function preview(name, path, width, options = {}, action) {
+            try {
+              await open(path,width,options)
+              if (action) await action()
+              await page.waitForTimeout(340)
+              await check(name)
+              const png = await page.screenshot({animations:'disabled', caret:'hide'})
+              assert(png.length < 500000)
+              const sha = createHash('sha1').update('blob ' + png.length + '\0').update(png).digest('hex')
+              console.log('PREVIEW', name, png.length, sha)
+              for (const chunk of png.toString('base64').match(/.{1,6000}/g)) console.log('PNG', name, chunk)
+            } catch(e) { problem(name,e) }
+          }
+          try {
+            await preview('agenda','/tasks/5',1360)
+            await preview('agenda-phone','/tasks',390)
+            await preview('screenshot','/areas/2?tab=decisions',1280,{modules:'tasks,notes,knowledge'})
+            await preview('event-form','/calendar/1/edit',1360,{theme:'light'})
+            await preview('calendar-phone','/calendar?view=week',390,{theme:'dark',palette:'catppuccin'})
+            await preview('capture','/tasks',1280,{},()=>click('Capture'))
+            await preview('notes','/notes/12',1360,{theme:'light'})
+            await preview('settings-phone','/settings',390)
+            await preview('confirmation','/calendar/1',1280,{},()=>click('Delete'))
+            const paths = ["/login","/tasks","/tasks/1","/tasks?view=today","/tasks?view=week","/tasks?view=soon","/tasks?view=someday","/tasks?view=done","/tasks/trashed","/tasks/trashed/301","/calendar","/calendar?view=week","/calendar?view=day","/calendar/1","/calendar/new","/calendar/1/edit","/calendar/4?occurrence=2026-11-26","/calendar/99999","/projects","/areas/new","/areas/2","/areas/2?tab=decisions","/decisions/11","/decisions/new?area=recallsynapsis","/decisions/new?area=recallsynapsis&replaces=11","/inbox","/notes","/notes/12","/ideas","/ideas/31","/archive","/archive/61","/trash","/trash/52","/more","/search","/search?q=approval","/settings","/capture"]
+            for (const width of [1280,390,320,721]) {
+              for (const path of paths) {
+                const where = width+' '+path
+                try {
+                  await open(path,width,{palette:width === 320 || width === 721 ? 'catppuccin':'copper'})
+                  await check(where)
+                } catch(e) { problem(where,e) }
+              }
+            }
+            const choices = [["/tasks","Capture"],["/tasks/trashed","Empty the trash"],["/tasks/trashed/301","Delete for good"],["/trash","Empty the trash"],["/trash/52","Delete for good"],["/calendar/1","Delete"],["/calendar/4?occurrence=2026-11-26","Edit"],["/calendar/4?occurrence=2026-11-26","Delete"],["/decisions/11","Delete"],["/notes/12","Make a task"],["/notes/12","Remove allow-card.png"],["/notes/12","allow-card"],["/settings","Revoke"],["/settings","Turn off everywhere"],["/areas/2","Edit"],["/notes/12","Edit"],["/decisions/11","Edit"]]
+            for (const width of [1280,390]) {
+              for (const [path,label] of choices) {
+                const where = width+' '+path+' '+label
+                try {
+                  await open(path,width)
+                  if (label === 'Capture' && width === 390) { await page.locator('a[href^="/capture"],button[aria-label="Capture"]').first().click(); await pause() }
+                  else await click(label)
+                  await check(where)
+                  if (await page.locator('dialog[open]').count()) {
+                    const before = await page.locator('dialog[open]').count()
+                    await page.keyboard.press('Escape')
+                    await pause()
+                    assert.equal(await page.locator('dialog[open]').count(),before-1)
+                  }
+                } catch(e) { problem(where,e) }
+              }
+            }
+            for (const path of ['/tasks','/notes','/inbox','/projects','/calendar','/settings']) {
+              await open(path,390,{empty:'1'})
+              await check('empty '+path)
+            }
+            await open('/tasks',1280)
+            const app = await context.newPage()
+            await app.addInitScript(() => {
+              window.EventSource = class { close() {} }
+            })
+            await app.route(prod+'/api/**',async route=>{
+              const r = route.request()
+              const data = await page.evaluate(async ([path,method,body])=>{
+                const res=await window.fetch(path,{method,body})
+                return {status:res.status,body:await res.text()}
+              },[r.url().slice(prod.length),r.method(),r.postData()])
+              await route.fulfill({...data,contentType:'application/json'})
+            })
+            await app.goto(prod+'/')
+            await app.locator('main h1').first().waitFor()
+            console.log('ENTRY',app.url())
+            await app.goto(prod+'/calendar/new')
+            const title = app.locator('input[name=title]')
+            await title.fill('Resize check')
+            for (const width of [390,1280]) {
+              await app.setViewportSize({width,height:844})
+              await pause()
+              assert.equal(await title.inputValue(),'Resize check')
+              console.log('DRAFT',width,'preserved')
+            }
+            await app.keyboard.press('Escape')
+            await app.locator('dialog[open]').filter({hasText:'Give up'}).waitFor()
+            await app.keyboard.press('Escape')
+            await pause()
+            assert.equal(await title.inputValue(),'Resize check')
+            console.log('UNSAVED preserved')
+            for (const kind of ['date','time']) {
+              const field=app.locator('input[name=start_'+kind+']')
+              await field.focus()
+              const showing=await field.evaluate(el=>{try {el.showPicker();return true} catch {return false}})
+              await pause()
+              const popped=await field.evaluate(el=>{try{return el.matches(':open')}catch{return false}})
+              console.log('PICKER',kind,showing,popped)
+              if(popped) {
+                await app.keyboard.press('Escape')
+                await pause()
+                assert.equal(await app.locator('dialog[open]').count(),1)
+                assert.equal(await title.inputValue(),'Resize check')
+                console.log('ESCAPE',kind,'preserved')
+              }
+            }
+          } finally {
+            console.log('REVIEW', JSON.stringify(issues.slice(0,60)))
+            await browser.close()
+          }
+          assert.equal(issues.length,0)
+          BROWSER
+          node "$RUNNER_TEMP/review.mjs"
