@@ -103,6 +103,14 @@ jobs:
             await preview('notes','/notes/12',1360,{theme:'light'})
             await preview('settings-phone','/settings',390)
             await preview('confirmation','/calendar/1',1280,{},()=>click('Delete'))
+            await preview('project-form','/areas/new',1280,{theme:'light'})
+            await preview('event-phone','/calendar/1/edit',390,{theme:'light'})
+            await preview('notification-phone','/settings',390,{theme:'dark'},async()=>{
+              await page.locator('summary').filter({hasText:'Notifications'}).click()
+              await click('Turn off everywhere')
+            })
+            await preview('login-phone','/login',390,{theme:'dark'})
+            await preview('search','/search?q=approval',1280,{theme:'light',palette:'catppuccin'})
             const paths = ["/login","/tasks","/tasks/1","/tasks?view=today","/tasks?view=week","/tasks?view=soon","/tasks?view=someday","/tasks?view=done","/tasks/trashed","/tasks/trashed/301","/calendar","/calendar?view=week","/calendar?view=day","/calendar/1","/calendar/new","/calendar/1/edit","/calendar/4?occurrence=2026-11-26","/calendar/99999","/projects","/areas/new","/areas/2","/areas/2?tab=decisions","/decisions/11","/decisions/new?area=recallsynapsis","/decisions/new?area=recallsynapsis&replaces=11","/inbox","/notes","/notes/12","/ideas","/ideas/31","/archive","/archive/61","/trash","/trash/52","/more","/search","/search?q=approval","/settings","/capture"]
             for (const width of [1280,390,320,721]) {
               for (const path of paths) {
@@ -119,6 +127,7 @@ jobs:
                 const where = width+' '+path+' '+label
                 try {
                   await open(path,width)
+                  if (label === 'Turn off everywhere' && width === 390) await page.locator('summary').filter({hasText:'Notifications'}).click()
                   if (label === 'Capture' && width === 390) { await page.locator('a[href^="/capture"],button[aria-label="Capture"]').first().click(); await pause() }
                   else await click(label)
                   await check(where)
@@ -152,6 +161,16 @@ jobs:
                 }
               })
               await built.setViewport({width:1280,height:900})
+              const docs = await fox.newPage()
+              await docs.setViewport({width:1280,height:900})
+              await docs.goto(dev+'/harness.html?palette=copper&theme=dark&modules=tasks,notes,knowledge&path=%2Fareas%2F2%3Ftab%3Ddecisions')
+              await docs.waitForSelector('.kt')
+              await docs.evaluate(()=>document.fonts.ready)
+              await pause()
+              const png = Buffer.from(await docs.screenshot({type:'png'}))
+              const sha = createHash('sha1').update('blob ' + png.length + '\0').update(png).digest('hex')
+              console.log('PREVIEW', 'decisions-fox', png.length, sha)
+              for (const chunk of png.toString('base64').match(/.{1,6000}/g)) console.log('PNG', 'decisions-fox', chunk)
               await built.goto(prod+'/')
               await built.waitForSelector('main h1')
               console.log('ENTRY firefox',built.url())
