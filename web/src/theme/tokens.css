@@ -54,6 +54,9 @@
   /* The mark of something that waits on the owner. */
   --wait-yellow: var(--yellow);
 
+  /* The accent against a page, and behind a button's label. */
+  --accent-text: var(--aqua);
+
   /* The mark of a decision: green while it stands, grey once it is replaced. */
   --decision-stands: var(--green);
   --decision-replaced: var(--grey0);
@@ -172,6 +175,7 @@
   --yellow: #df8e1d; /* yellow */
   --green: #40a02b; /* green */
   --aqua: #179299; /* teal */
+  --accent-text: color-mix(in oklab, var(--aqua) 65%, black);
   --blue: #1e66f5; /* blue */
   --purple: #8839ef; /* mauve */
 }

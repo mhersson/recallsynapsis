@@ -120,7 +120,7 @@ export default function Notes({ bank = false, archive = false }: { bank?: boolea
               <Link to="/more">More</Link> /
             </div>
           )}
-          <PageHead title={title} />
+          <PageHead title={title} label="Library" />
           <p className="sub">{sub}</p>
           {restored && (
             <div className="notice">

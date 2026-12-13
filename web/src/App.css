@@ -35,11 +35,11 @@
 }
 
 .page-head h1 {
-  font-size: 22px;
+  font-size: 23px;
   font-weight: 600;
   line-height: 1.25;
   margin: 0;
-  letter-spacing: -0.02em;
+  letter-spacing: -0.03em;
   overflow-wrap: anywhere;
 }
 
@@ -62,7 +62,86 @@
 }
 
 .crumb a {
-  color: inherit;
+  color: var(--accent-text);
+}
+
+.masthead {
+  display: flex;
+  align-items: end;
+  justify-content: space-between;
+  gap: 12px;
+  border-bottom: 1px solid var(--bg3);
+}
+
+.masthead > .page-head {
+  align-self: center;
+  min-width: 0;
+  margin: 0;
+}
+
+.masthead + .sub {
+  margin-top: 10px;
+}
+
+.masthead > div:first-child {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 8px 0 16px;
+  overflow-wrap: anywhere;
+}
+
+.masthead h1 {
+  margin: 0;
+  font-weight: 620;
+  font-size: clamp(30px, 3.2vw, 42px);
+  letter-spacing: -0.045em;
+  line-height: 1.1;
+}
+
+.masthead p,
+.ghd,
+.tgrp,
+.kpart > .label,
+.kt th {
+  margin: 0;
+  font: 500 11px/1.5 var(--font-mono);
+  text-transform: uppercase;
+  letter-spacing: 0.09em;
+}
+
+.masthead p {
+  color: var(--accent-text);
+}
+
+.ridge {
+  flex: none;
+  width: min(53%, 540px);
+  color: var(--aqua);
+}
+
+@media (max-width: 720px) {
+  .ridge {
+    width: 42%;
+    height: 14vw;
+    max-height: 82px;
+    mask-image: linear-gradient(to right, transparent, currentColor 20%);
+  }
+
+  .masthead:has(.page-head) {
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+    padding-bottom: 12px;
+  }
+
+  .masthead:has(.page-head) > div:first-child {
+    padding-bottom: 6px;
+  }
+
+  .masthead h1 {
+    font-size: clamp(22px, 7.3vw, 30px);
+  }
 }
 
 /* Tabs: the parts of a project's page under its brief, in the shape of the views of Tasks, and the calendar's views. */
@@ -70,8 +149,7 @@
   display: flex;
   gap: 2px;
   margin: 0 0 14px;
-  padding-top: 12px;
-  border-top: 1px solid var(--bg2);
+  border-block: 1px solid var(--bg3);
 }
 
 .ptabs a {
@@ -79,11 +157,10 @@
   align-items: center;
   justify-content: center;
   gap: 4px;
-  min-height: 30px;
+  min-height: 44px;
   padding: 4px 12px;
-  border-radius: 6px;
   color: var(--grey2);
-  font-size: 13px;
+  font-size: 14px;
   white-space: nowrap;
 }
 
@@ -93,9 +170,9 @@
 }
 
 .ptabs a[aria-current] {
-  background: var(--bg2);
+  box-shadow: inset 0 -3px var(--aqua);
   color: var(--fg);
-  font-weight: 500;
+  font-weight: 600;
 }
 
 @media (max-width: 720px) {
@@ -119,17 +196,16 @@
 }
 
 /* A quiet head over a group of rows. */
-.tgrp {
-  font-size: 12.5px;
-  font-weight: 400;
-  color: var(--grey1);
-  margin: 0;
-  padding: 16px 0 6px;
+.tgrp,
+.ghd {
+  color: var(--grey2);
+  padding: 18px 0 10px;
 }
 
 .empty {
+  background: var(--bg0);
   border: 1px dashed var(--bg4);
-  border-radius: 8px;
+  border-radius: 12px;
   padding: 22px;
   color: var(--grey2);
   text-align: center;
@@ -147,8 +223,9 @@
 /* A notice at the head of an item or a list: what state it is in, and what can be done. */
 .notice {
   border: 1px solid var(--bg3);
-  background: var(--bg-dim);
-  border-radius: 8px;
+  background: var(--bg1);
+  border-left: 3px solid var(--accent-text);
+  border-radius: 10px;
   padding: 11px 14px;
   margin: 0 0 16px;
 }
@@ -181,7 +258,7 @@
 
 /* What the owner said to a client that made a change. */
 .said {
-  border-left: 2px solid var(--bg4);
+  border-left: 2px solid var(--accent-text);
   padding: 1px 0 1px 12px;
   color: var(--grey2);
   font-size: 13px;
@@ -213,8 +290,8 @@
   padding: 0 12px;
   background: var(--bg0);
   border: 1px solid var(--bg3);
-  border-radius: 6px;
-  color: var(--grey1);
+  border-radius: 10px;
+  color: var(--accent-text);
 }
 
 .search-field:focus-within {
@@ -250,8 +327,8 @@
 .box {
   background: var(--bg0);
   border: 1px solid var(--bg2);
-  border-radius: 8px;
-  padding: 18px 20px;
+  border-radius: 12px;
+  padding: clamp(14px, 1.7vw, 26px);
 }
 
 .acts {
@@ -270,14 +347,27 @@
 }
 
 .list {
-  border-top: 1px solid var(--bg2);
+  background: var(--bg0);
+  border: 1px solid var(--bg2);
+  border-radius: 12px;
+}
+
+.list > :first-child {
+  border-top-left-radius: 11px;
+  border-top-right-radius: 11px;
+}
+
+.list > :last-child {
+  border-bottom: 0;
+  border-bottom-left-radius: 11px;
+  border-bottom-right-radius: 11px;
 }
 
 .row {
   display: flex;
   gap: 10px;
   align-items: flex-start;
-  padding: 9px 10px;
+  padding: 12px 14px;
   border-bottom: 1px solid var(--bg2);
 }
 
@@ -306,9 +396,17 @@ a.row {
 }
 
 a.row:hover,
-a.row[aria-current] {
+.pick:hover,
+.mrow:hover {
   background: var(--bg1);
   text-decoration: none;
+}
+
+a.row[aria-current],
+.pick[aria-current],
+.tasks .task-row.on {
+  background: var(--bg-aqua);
+  box-shadow: inset 3px 0 var(--accent-text);
 }
 
 .t1 {
@@ -323,6 +421,7 @@ a.row[aria-current] {
   display: flex;
   flex-wrap: wrap;
   column-gap: 10px;
+  overflow-wrap: anywhere;
   font-family: var(--font-mono);
   font-size: 11.5px;
   color: var(--grey1);
@@ -339,9 +438,9 @@ a.row[aria-current] {
 .tag {
   font-family: var(--font-mono);
   font-size: 11.5px;
-  color: var(--grey1);
+  color: var(--grey2);
   border: 1px solid var(--bg3);
-  border-radius: 4px;
+  border-radius: 6px;
   padding: 0 5px;
   letter-spacing: 0;
   white-space: nowrap;
@@ -385,28 +484,13 @@ a.row[aria-current] {
   font-weight: 400;
 }
 
-.ghd {
-  font-size: 12.5px;
-  font-weight: 400;
-  color: var(--grey1);
-  margin: 0;
-  padding: 22px 0 6px;
-}
-
-/* The bar over a page outside the shell. */
-.brand-bar {
+.page > :is(.kform, .page-form, .evf-form, .capture),
+.page.narrow > .note-edit {
+  margin-top: 16px;
+  padding: clamp(14px, 2vw, 24px);
+  border-radius: 12px;
+  border: 1px solid var(--bg2);
   background: var(--bg0);
-  border-bottom: 1px solid var(--bg2);
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  padding: 8px 20px;
-  color: var(--grey1);
-  font-size: 12px;
-}
-
-.brand-bar .brand {
-  color: var(--fg);
 }
 
 @media (max-width: 720px) {

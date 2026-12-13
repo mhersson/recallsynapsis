@@ -17,7 +17,7 @@ export default function More() {
   ]
   return (
     <div className="page">
-      <PageHead title="More" />
+      <PageHead title="More" label="Workspace" />
       <div className="list more">
         {rows.map((r) => (
           <Link key={r.to} className="mrow" to={r.to}>

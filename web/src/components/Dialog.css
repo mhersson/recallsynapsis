@@ -1,37 +1,55 @@
-/* The browser centres a modal dialog in its own colours; this one sits near the top in the app's, and scrolls within
-   when it is taller than the window. */
 .dialog {
-  width: 540px;
-  max-width: calc(100% - 32px);
-  max-height: calc(100% - 108px);
-  margin: 84px auto auto;
+  width: 580px;
+  max-width: calc(100% - 28px);
+  max-height: calc(100dvh - 40px);
+  margin: auto;
   color: inherit;
   background: var(--bg0);
   border: 1px solid var(--bg3);
-  border-radius: 10px;
-  padding: 20px 22px 18px;
-  box-shadow: 0 10px 30px color-mix(in oklab, var(--bg-dim) 70%, transparent);
+  border-radius: 16px;
+  padding: clamp(16px, 2.2vw, 28px);
+  box-shadow: 0 24px 72px color-mix(in oklab, var(--fg) 12%, transparent);
 }
 
 .dialog::backdrop {
-  background: color-mix(in oklab, var(--bg-dim) 74%, transparent);
+  background: color-mix(in oklab, var(--bg-dim) 78%, transparent);
+  backdrop-filter: blur(4px);
 }
 
-.dialog h2 {
-  font-size: 17px;
-  font-weight: 600;
-  margin: 0 0 14px;
+.dialog:not(.viewer) > h2,
+.dialog-head h2 {
+  font-size: 22px;
+  line-height: 1.25;
+  font-weight: 620;
+  letter-spacing: -0.025em;
+  margin: 0 0 18px;
   overflow-wrap: anywhere;
+}
+
+.dialog:not(.viewer) > h2::before,
+.dialog-head h2::before {
+  content: '';
+  display: block;
+  width: 32px;
+  height: 3px;
+  margin-bottom: 12px;
+  border-radius: 2px;
+  background: var(--accent-text);
+}
+
+.dialog:has(> .acts .danger) > h2::before {
+  background: var(--red);
 }
 
 .dialog-head {
   display: flex;
-  align-items: flex-start;
+  align-items: center;
+  flex-wrap: wrap;
   gap: 8px;
 }
 
 .dialog-head h2 {
-  flex: 1;
+  flex: 1 1 180px;
 }
 
 .dialog .acts {
@@ -39,6 +57,13 @@
   gap: 8px;
   justify-content: flex-end;
   margin-top: 6px;
+}
+
+.dialog > .acts,
+:is(.dialog, .page) form > .acts:last-of-type {
+  padding-top: 16px;
+  margin-top: 16px;
+  border-top: 1px solid var(--bg2);
 }
 
 .dialog .note {

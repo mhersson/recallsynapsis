@@ -75,7 +75,7 @@ export default function Trash() {
           <Link to="/more">More</Link> /
         </div>
       )}
-      <PageHead title="Trash">{!narrow && emptyIt}</PageHead>
+      <PageHead title="Trash" label="Library">{!narrow && emptyIt}</PageHead>
       {list && (
         <p className="sub">
           {total > 0

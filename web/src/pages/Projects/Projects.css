@@ -3,6 +3,20 @@
   margin: 16px 0 22px;
 }
 
+.area-actions {
+  float: right;
+  margin: 16px 0 12px 24px;
+}
+
+.masthead ~ .ptabs,
+.masthead ~ .area-parts {
+  clear: both;
+}
+
+.masthead ~ .ptabs {
+  gap: 12px;
+}
+
 /* The brief is Markdown, written in the type of a note's editor. */
 .area-form .ta {
   display: block;
@@ -43,7 +57,8 @@
 /* The brief at the head of an area's page, no wider than reads well, with its quiet line and its History under it. */
 .brief {
   max-width: 760px;
-  margin: 6px 0 18px;
+  margin: 16px 0 20px;
+  line-height: 1.65;
 }
 
 .brief > .sub {
@@ -88,12 +103,11 @@
   margin-top: 14px;
 }
 
-/* The modules' sections of an area's page, side by side on desktop, each part under its heading, and folded on a phone. */
+/* The modules' sections of an area's page, in columns on desktop, each part under its heading, and folded on a phone. */
 .area-parts {
   display: grid;
-  grid-auto-flow: column;
-  grid-auto-columns: minmax(0, 1fr);
-  gap: 28px;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 245px), 1fr));
+  gap: 20px;
   align-items: start;
 }
 
@@ -104,7 +118,11 @@
 }
 
 .area-parts details {
-  border-top: 1px solid var(--bg2);
+  margin-bottom: 8px;
+  background: var(--bg0);
+  padding: 0 12px;
+  border: 1px solid var(--bg2);
+  border-radius: 12px;
 }
 
 .area-parts summary {

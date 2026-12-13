@@ -72,6 +72,21 @@ test('each view shows the open tasks its question gives by the server’s today,
   expect(calls.filter((c) => c.path.includes('done=true'))).toEqual([])
 })
 
+test('Agenda shows the plan span, time and separate deadline, or the deadline alone', async () => {
+  narrow(true)
+  const tasks = week()
+  Object.assign(tasks[4], { planned_time: '09:45', deadline: '2026-11-30' })
+  tasksServer(tasks)
+  await open('/tasks')
+  const dates = (title: string) => [...rowOf(title).querySelectorAll('time')].map((time) => time.dateTime)
+  expect(dates('the weekend')).toEqual(['2026-11-28', '2026-11-29'])
+  expect(rowOf('the weekend')).toHaveTextContent('09:45')
+  expect(rowOf('the weekend').querySelector('.t2')).toHaveTextContent('Mon 30 Nov')
+  expect(dates('overdue')).toEqual(['2026-11-20'])
+  expect(rowOf('overdue').querySelector('.late')).not.toBeNull()
+  expect(dates('to sort')).toEqual([])
+})
+
 test('on that Sunday the weekend is on Today, with its span on the row', async () => {
   narrow(false)
   tasksServer(week(), sunday)

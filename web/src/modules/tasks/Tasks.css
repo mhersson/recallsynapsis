@@ -61,20 +61,32 @@
   height: 14px;
 }
 
-.task-area {
-  background: var(--bg0);
-  color: var(--fg);
-  border: 1px solid var(--bg3);
-  border-radius: 6px;
-  padding: 4px 9px;
-  font-size: 12.5px;
-}
-
 .tasks .empty {
   margin-top: 0;
 }
 
-.tasks .page-head .btn {
+.task-bar {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  border-bottom: 1px solid var(--bg3);
+  margin-bottom: 22px;
+}
+
+.task-bar .page-head {
+  flex: none;
+  max-width: 38%;
+  margin: 0;
+}
+
+.task-bar .task-area {
+  padding: 4px 9px;
+  background: var(--bg0);
+  height: 34px;
+}
+
+.task-bar .btn {
+  height: 34px;
   display: inline-flex;
   align-items: center;
   gap: 6px;
@@ -82,8 +94,11 @@
 
 .views {
   display: flex;
-  gap: 2px;
-  margin-bottom: 10px;
+  gap: 6px;
+  flex: 1;
+  min-width: 0;
+  max-width: 640px;
+  margin-right: auto;
 }
 
 .views a,
@@ -92,11 +107,10 @@
   align-items: center;
   justify-content: center;
   gap: 4px;
-  min-height: 30px;
+  min-height: 50px;
   padding: 4px 1px;
-  border-radius: 6px;
   color: var(--grey2);
-  font-size: 13px;
+  font-size: 14px;
   white-space: nowrap;
 }
 
@@ -123,9 +137,9 @@
 }
 
 .views a[aria-current] {
-  background: var(--bg2);
+  box-shadow: inset 0 -3px var(--aqua);
   color: var(--fg);
-  font-weight: 500;
+  font-weight: 600;
 }
 
 .views details {
@@ -171,6 +185,56 @@
   padding-inline: 10px;
 }
 
+.tasks .panes {
+  grid-template-columns: minmax(0, 46fr) minmax(0, 54fr);
+  gap: clamp(16px, 2vw, 36px);
+}
+
+.tasks .task-row {
+  align-items: center;
+  min-height: 60px;
+  padding: 10px 14px;
+}
+
+.tasks .task-row .chk {
+  margin: 0;
+  width: 24px;
+  height: 24px;
+}
+
+.tasks .task-row > a {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  column-gap: 8px;
+  overflow-wrap: anywhere;
+}
+
+.tasks .task-row .t1:not(:has(+ .t2)) {
+  grid-row: 1 / 3;
+}
+
+.tasks .task-row .t2 {
+  grid-column: 1;
+}
+
+.task-row .schedule {
+  grid-column: 2;
+  grid-row: 1 / 3;
+  color: var(--grey2);
+  text-align: right;
+  font: 11.5px/1.5 var(--font-mono);
+}
+
+.task-row .schedule.today {
+  color: var(--accent-text);
+  font-weight: 600;
+}
+
+.task-row .schedule span {
+  display: block;
+}
+
 .addl {
   display: flex;
   flex-wrap: wrap;
@@ -187,7 +251,7 @@
   padding: 0 10px;
   background: var(--bg0);
   border: 1px solid var(--bg3);
-  border-radius: 6px;
+  border-radius: 8px;
   color: var(--grey1);
 }
 
@@ -209,7 +273,7 @@
   background: transparent;
   color: var(--fg);
   font-size: 13.5px;
-  padding: 6px 0;
+  padding: 10px 0;
 }
 
 .addl-field input::placeholder {
@@ -268,11 +332,11 @@
   font-size: 20px;
   font-weight: 600;
   letter-spacing: -0.02em;
-  padding: 2px 8px;
-  background: var(--bg0);
+  padding: 4px 8px;
+  background: var(--bg-dim);
   color: var(--fg);
   border: 1px solid var(--bg3);
-  border-radius: 6px;
+  border-radius: 8px;
 }
 
 .task-meta {
@@ -284,15 +348,29 @@
   margin-top: 0;
 }
 
-/* The plan, the deadline and the list of a task read, as two quiet lines. */
 .task-lines {
-  margin-top: 10px;
-  color: var(--grey2);
+  display: flex;
+  gap: 16px;
+  flex-wrap: wrap;
+  margin: 20px 0;
+  padding: 14px 16px;
+  border-radius: 9px;
+  background: var(--bg-dim);
   font-size: 13px;
 }
 
-.task-lines p {
-  margin: 0;
+.task-lines > div {
+  flex: auto;
+}
+
+.task-lines dt {
+  font-size: 12px;
+  color: var(--grey1);
+}
+
+.task-lines dd {
+  margin: 3px 0 0;
+  font-weight: 550;
 }
 
 .task-lines .late {
@@ -360,17 +438,6 @@
   margin-bottom: 10px;
 }
 
-.task-fields input,
-.task-fields select {
-  background: var(--bg0);
-  color: var(--fg);
-  border: 1px solid var(--bg3);
-  border-radius: 6px;
-  padding: 5px 9px;
-  font-size: 13px;
-  min-height: 32px;
-}
-
 .task-fields input:disabled {
   opacity: 0.55;
 }
@@ -387,9 +454,9 @@
   flex-direction: column;
   align-items: flex-start;
   line-height: 1.35;
-  padding: 3px 7px 4px;
+  padding: 5px 9px;
   border: 1px solid var(--bg3);
-  border-radius: 6px;
+  border-radius: 8px;
   background: var(--bg1);
   color: var(--fg);
 }
@@ -408,8 +475,8 @@
 }
 
 .sc.on {
-  background: var(--bg-blue);
-  border-color: var(--blue);
+  background: var(--bg-aqua);
+  border-color: var(--accent-text);
 }
 
 .dts {
@@ -483,10 +550,61 @@
   margin-top: 18px;
 }
 
+@media (min-width: 721px) and (max-width: 980px) {
+  .tasks .task-row > a {
+    display: block;
+  }
+
+  .task-row .schedule {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0 8px;
+  }
+
+  .tasks .task-head {
+    flex-wrap: wrap;
+  }
+
+  .tasks .task-head h1 {
+    flex-basis: 75%;
+  }
+
+  .tasks .tf {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
 @media (max-width: 720px) {
+  .task-bar {
+    gap: 5px;
+    margin-bottom: 14px;
+  }
+
+  .task-bar .page-head {
+    max-width: clamp(142px, 40%, 176px);
+    gap: 5px;
+  }
+
+  .task-bar .task-area {
+    padding-inline: 5px;
+  }
+
+  .task-bar .btn {
+    padding: 8px;
+  }
+
+  .task-bar .btn,
+  .task-bar .task-area {
+    height: 40px;
+  }
+
+  .views {
+    gap: 2px;
+  }
+
   .views > a,
   .views summary {
-    min-height: 44px;
+    font-size: 13px;
   }
 
   .tf {
@@ -505,10 +623,17 @@
     grid-template-columns: 1fr 1fr;
   }
 
-  .dts input {
-    width: 100%;
+  .dts > label {
+    min-width: 0;
   }
 
+  .dts input {
+    padding-inline: 4px;
+    width: 100%;
+  }
+}
+
+@media (max-width: 1060px) {
   .lg {
     grid-template-columns: auto minmax(0, 1fr);
   }

@@ -3,7 +3,7 @@
   display: grid;
   grid-template-columns: 32px minmax(0, 1fr);
   gap: 0 12px;
-  padding: 6px 0;
+  padding: 10px 0;
 }
 
 .notify-kind > .switch {
@@ -21,11 +21,7 @@
 
 .notify-line input,
 .notify-line select {
-  background: var(--bg0);
-  color: var(--fg);
-  border: 1px solid var(--bg3);
-  border-radius: 6px;
-  padding: 5px 9px;
+  padding: 6px 9px;
   font-size: 13px;
   font-weight: 400;
   min-height: 32px;
@@ -45,4 +41,8 @@
 
 .notify > .acts {
   margin-top: 12px;
+}
+
+.notify-kind + .notify-kind {
+  border-top: 1px solid var(--bg2);
 }

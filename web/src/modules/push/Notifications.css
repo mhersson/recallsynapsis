@@ -4,6 +4,9 @@
 }
 
 .set .push-failed {
+  padding: 10px 12px;
+  background: var(--bg-yellow);
+  border-radius: 8px;
   font-size: 13px;
   margin-top: 8px;
 }
@@ -29,8 +32,8 @@
 
 .push-kinds {
   border-top: 1px solid var(--bg2);
-  margin-top: 14px;
-  padding-top: 14px;
+  margin-top: 18px;
+  padding-top: 18px;
 }
 
 .set .push-kinds > .note {

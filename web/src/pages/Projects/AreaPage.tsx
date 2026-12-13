@@ -4,6 +4,7 @@ import { areaOf } from '../../api/areas.ts'
 import { api, message } from '../../api/client.ts'
 import { touchesAreas, useStream } from '../../api/stream.ts'
 import type { Area } from '../../api/types.ts'
+import Masthead from '../../components/Masthead.tsx'
 import { useNarrow } from '../../components/useNarrow.ts'
 import { useAction, useModules, useSession } from '../../session.ts'
 import AreaForm from './AreaForm.tsx'
@@ -107,17 +108,13 @@ function View({ id }: { id: number }) {
           <Link to="/projects">Projects</Link> /
         </div>
       )}
-      <div className="page-head">
-        <h1>{area.name}</h1>
-        {area.archived && <span className="tag">archived</span>}
-        {!narrow && !editing && (
-          <>
-            <span className="spacer" />
-            {here}
-            {buttons}
-          </>
-        )}
-      </div>
+      <Masthead title={area.name} label={area.archived ? 'Archived project' : area.kind === 'project' ? 'Project' : 'Personal area'} />
+      {!narrow && !editing && (
+        <div className="page-head area-actions">
+          {here}
+          {buttons}
+        </div>
+      )}
       {editing ? (
         <AreaForm
           area={area}

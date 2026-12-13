@@ -36,7 +36,7 @@
 }
 
 .md li::marker {
-  color: var(--grey1);
+  color: var(--accent-text);
 }
 
 .md strong {
@@ -54,9 +54,9 @@
 }
 
 .md pre {
-  background: var(--bg0);
+  background: var(--bg-dim);
   border: 1px solid var(--bg2);
-  border-radius: 6px;
+  border-radius: 9px;
   padding: 10px 12px;
   color: var(--fg);
   font-family: var(--font-mono);

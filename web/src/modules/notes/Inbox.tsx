@@ -68,7 +68,7 @@ export default function Inbox() {
 
   return (
     <div className="page inbox">
-      <PageHead title="Inbox" />
+      <PageHead title="Inbox" label="Library" />
       <p className="sub">{count(list.total, narrow)}</p>
       {made && <MadeNotice made={made}>The capture is in the trash.</MadeNotice>}
       {narrow ? (

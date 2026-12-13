@@ -21,7 +21,7 @@ function show(answer: Parameters<typeof fakeServer>[0]) {
   return { calls, name, password, button: screen.getByRole('button') }
 }
 
-test('the brand bar shows the version', async () => {
+test('the sign-in page shows the version', async () => {
   show(() => undefined)
   expect(await screen.findByText('1.2.3')).toBeInTheDocument()
 })

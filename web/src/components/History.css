@@ -3,14 +3,15 @@
   flex-wrap: wrap;
   gap: 0 10px;
   align-items: baseline;
-  padding: 6px 8px;
+  padding: 9px 8px;
   margin: 0 -8px;
   border-radius: 6px;
   font-size: 13px;
 }
 
 .hrow.fresh {
-  background: var(--bg-visual);
+  background: var(--bg-aqua);
+  box-shadow: inset 3px 0 var(--accent-text);
 }
 
 .hrow .n {
@@ -39,8 +40,8 @@
 .rev {
   margin-top: 16px;
   padding: 14px 18px 12px;
-  border: 1px dashed var(--bg5);
-  border-radius: 8px;
+  border: 1px solid var(--bg3);
+  border-radius: 12px;
   background: var(--bg-dim);
 }
 

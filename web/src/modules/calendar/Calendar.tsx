@@ -96,7 +96,7 @@ function Shown({ again }: { again: number }) {
           <Link to="/more">More</Link> /
         </div>
       )}
-      <PageHead title="Calendar">
+      <PageHead title="Calendar" label={`Today · ${day(now.date)} · Week ${now.week}`}>
         <select className="cal-area" aria-label="Area" value={area} onChange={(e) => go({ area: e.target.value })}>
           <option value="">All areas</option>
           {areas.map((a) => (
@@ -105,15 +105,12 @@ function Shown({ again }: { again: number }) {
             </option>
           ))}
         </select>
-        <Link className="btn sm cal-new" to={to({}, '/calendar/new')} state={back}>
+        <Link className="btn primary cal-new" to={to({}, '/calendar/new')} state={back}>
           <AddIcon />
           New event
         </Link>
       </PageHead>
-      <p className="sub">
-        Today is {day(now.date)}, week {now.week}.
-        {!(span.got ?? clock.got)?.has_events && <span className="cal-none"> Nothing is in the calendar yet: New event makes the first.</span>}
-      </p>
+      {!(span.got ?? clock.got)?.has_events && <p className="sub"><span className="cal-none">Nothing is in the calendar yet. New event makes the first.</span></p>}
       <div className="cal-tools">
         <nav className="ptabs cal-views" aria-label="Views">
           {Object.entries(VIEWS).map(([v, label]) => (

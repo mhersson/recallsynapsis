@@ -106,7 +106,7 @@ export default function Trashed() {
       <div className="crumb">
         <Link to="/tasks">Tasks</Link> /
       </div>
-      <PageHead title="Trashed">{!narrow && emptyIt}</PageHead>
+      <PageHead title="Trashed" label="Tasks">{!narrow && emptyIt}</PageHead>
       {trash.list && (
         <p className="sub">
           {total > 0 ? `${tasks(total)}, the most recently trashed first. Nothing empties the trash on its own.` : 'A trashed task waits here until you restore it or delete it for good.'}
