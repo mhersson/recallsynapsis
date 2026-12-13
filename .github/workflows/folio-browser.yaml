@@ -80,37 +80,7 @@ jobs:
             await button.click()
             await pause()
           }
-          async function preview(name, path, width, options = {}, action) {
-            try {
-              await open(path,width,options)
-              if (action) await action()
-              await page.waitForTimeout(340)
-              await check(name)
-              const png = await page.screenshot({animations:'disabled', caret:'hide'})
-              assert(png.length < 500000)
-              const sha = createHash('sha1').update('blob ' + png.length + '\0').update(png).digest('hex')
-              console.log('PREVIEW', name, png.length, sha)
-              for (const chunk of png.toString('base64').match(/.{1,6000}/g)) console.log('PNG', name, chunk)
-            } catch(e) { problem(name,e) }
-          }
           try {
-            await preview('agenda','/tasks/5',1360)
-            await preview('agenda-phone','/tasks',390)
-            await preview('screenshot','/areas/2?tab=decisions',1280,{modules:'tasks,notes,knowledge'})
-            await preview('event-form','/calendar/1/edit',1360,{theme:'light'})
-            await preview('calendar-phone','/calendar?view=week',390,{theme:'dark',palette:'catppuccin'})
-            await preview('capture','/tasks',1280,{},()=>click('Capture'))
-            await preview('notes','/notes/12',1360,{theme:'light'})
-            await preview('settings-phone','/settings',390)
-            await preview('confirmation','/calendar/1',1280,{},()=>click('Delete'))
-            await preview('project-form','/areas/new',1280,{theme:'light'})
-            await preview('event-phone','/calendar/1/edit',390,{theme:'light'})
-            await preview('notification-phone','/settings',390,{theme:'dark'},async()=>{
-              await page.locator('summary').filter({hasText:'Notifications'}).click()
-              await click('Turn off everywhere')
-            })
-            await preview('login-phone','/login',390,{theme:'dark'})
-            await preview('search','/search?q=approval',1280,{theme:'light',palette:'catppuccin'})
             const paths = ["/login","/tasks","/tasks/1","/tasks?view=today","/tasks?view=week","/tasks?view=soon","/tasks?view=someday","/tasks?view=done","/tasks/trashed","/tasks/trashed/301","/calendar","/calendar?view=week","/calendar?view=day","/calendar/1","/calendar/new","/calendar/1/edit","/calendar/4?occurrence=2026-11-26","/calendar/99999","/projects","/areas/new","/areas/2","/areas/2?tab=decisions","/decisions/11","/decisions/new?area=recallsynapsis","/decisions/new?area=recallsynapsis&replaces=11","/inbox","/notes","/notes/12","/ideas","/ideas/31","/archive","/archive/61","/trash","/trash/52","/more","/search","/search?q=approval","/settings","/capture"]
             for (const width of [1280,390,320,721]) {
               for (const path of paths) {
@@ -161,16 +131,6 @@ jobs:
                 }
               })
               await built.setViewport({width:1280,height:900})
-              const docs = await fox.newPage()
-              await docs.setViewport({width:1280,height:900})
-              await docs.goto(dev+'/harness.html?palette=copper&theme=dark&modules=tasks,notes,knowledge&path=%2Fareas%2F2%3Ftab%3Ddecisions')
-              await docs.waitForSelector('.kt')
-              await docs.evaluate(()=>document.fonts.ready)
-              await pause()
-              const png = Buffer.from(await docs.screenshot({type:'png'}))
-              const sha = createHash('sha1').update('blob ' + png.length + '\0').update(png).digest('hex')
-              console.log('PREVIEW', 'decisions-fox', png.length, sha)
-              for (const chunk of png.toString('base64').match(/.{1,6000}/g)) console.log('PNG', 'decisions-fox', chunk)
               await built.goto(prod+'/')
               await built.waitForSelector('main h1')
               console.log('ENTRY firefox',built.url())
@@ -184,6 +144,8 @@ jobs:
                 assert.equal(await built.$eval(sel,x=>x.value),'Resize check')
                 console.log('DRAFT firefox',width,'preserved')
               }
+              await built.bringToFront()
+              await built.focus(sel)
               await built.keyboard.press('Escape')
               await built.waitForSelector('dialog[open] ~ dialog[open], body > dialog[open]')
               await built.keyboard.press('Escape')
@@ -205,6 +167,16 @@ jobs:
                   console.log('ESCAPE firefox',kind,'preserved')
                 }
               }
+              const docs = await fox.newPage()
+              await docs.setViewport({width:1280,height:900})
+              await docs.goto(dev+'/harness.html?palette=copper&theme=dark&modules=tasks,notes,knowledge&path=%2Fareas%2F2%3Ftab%3Ddecisions')
+              await docs.waitForSelector('.kt')
+              await docs.evaluate(()=>document.fonts.ready)
+              await pause()
+              const png = Buffer.from(await docs.screenshot({type:'png'}))
+              const sha = createHash('sha1').update('blob ' + png.length + '\0').update(png).digest('hex')
+              console.log('PREVIEW', 'decisions-fox', png.length, sha)
+              for (const chunk of png.toString('base64').match(/.{1,2500}/g)) console.log('PNG', 'decisions-fox', chunk)
             } finally {await fox.close()}
           } finally {
             console.log('REVIEW', JSON.stringify(issues.slice(0,60)))
