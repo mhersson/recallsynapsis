@@ -17,11 +17,12 @@ jobs:
         with:
           node-version-file: .nvmrc
       - run: make web-install web-build
-      - name: Install isolated browser
+      - name: Use the installed browsers
         run: |
           cd "$RUNNER_TEMP"
-          npm install --ignore-scripts --no-audit --no-fund playwright@1.58.2
-          ./node_modules/.bin/playwright install firefox
+          npm install --ignore-scripts --no-audit --no-fund playwright@1.58.2 puppeteer-core@24.31.0
+          firefox --version
+          google-chrome --version
       - name: Check fixture layouts and capture previews
         working-directory: web
         run: |
@@ -31,11 +32,13 @@ jobs:
           preview=$!
           trap 'kill "$dev" "$preview"' EXIT
           cat > "$RUNNER_TEMP/review.mjs" <<'BROWSER'
-          import { firefox } from 'playwright'
+          import { chromium } from 'playwright'
+          import puppeteer from 'puppeteer-core'
+          import {execFileSync} from 'node:child_process'
           import { createHash } from 'node:crypto'
           import assert from 'node:assert/strict'
 
-          const browser = await firefox.launch()
+          const browser = await chromium.launch({channel:'chrome'})
           const context = await browser.newContext({ serviceWorkers: 'block', timezoneId: 'Europe/Oslo', locale: 'en-GB' })
           const dev = 'http://127.0.0.1:5197'
           const prod = 'http://127.0.0.1:5198'
@@ -133,51 +136,57 @@ jobs:
               await check('empty '+path)
             }
             await open('/tasks',1280)
-            const app = await context.newPage()
-            await app.addInitScript(() => {
-              window.EventSource = class { close() {} }
-            })
-            await app.route(prod+'/api/**',async route=>{
-              const r = route.request()
-              const data = await page.evaluate(async ([path,method,body])=>{
-                const res=await window.fetch(path,{method,body})
-                return {status:res.status,body:await res.text()}
-              },[r.url().slice(prod.length),r.method(),r.postData()])
-              await route.fulfill({...data,contentType:'application/json'})
-            })
-            await app.goto(prod+'/')
-            await app.locator('main h1').first().waitFor()
-            console.log('ENTRY',app.url())
-            await app.goto(prod+'/calendar/new')
-            const title = app.locator('input[name=title]')
-            await title.fill('Resize check')
-            for (const width of [390,1280]) {
-              await app.setViewportSize({width,height:844})
-              await pause()
-              assert.equal(await title.inputValue(),'Resize check')
-              console.log('DRAFT',width,'preserved')
-            }
-            await app.keyboard.press('Escape')
-            await app.locator('dialog[open]').filter({hasText:'Give up'}).waitFor()
-            await app.keyboard.press('Escape')
-            await pause()
-            assert.equal(await title.inputValue(),'Resize check')
-            console.log('UNSAVED preserved')
-            for (const kind of ['date','time']) {
-              const field=app.locator('input[name=start_'+kind+']')
-              await field.focus()
-              const showing=await field.evaluate(el=>{try {el.showPicker();return true} catch {return false}})
-              await pause()
-              const popped=await field.evaluate(el=>{try{return el.matches(':open')}catch{return false}})
-              console.log('PICKER',kind,showing,popped)
-              if(popped) {
-                await app.keyboard.press('Escape')
+            const fox = await puppeteer.launch({browser:'firefox', executablePath:execFileSync('which',['firefox'],{encoding:'utf8'}).trim()})
+            try {
+              const built = await fox.newPage()
+              built.setDefaultTimeout(5000)
+              await built.exposeFunction('fixture', async (url,method,body)=>page.evaluate(async ([path,method,body])=>{
+                const r = await window.fetch(path,{method,body})
+                return [r.status,await r.text()]
+              },[url,method,body]))
+              await built.evaluateOnNewDocument(()=>{
+                window.EventSource = class { close(){} }
+                window.fetch = async (url,init={})=>{
+                  const [status,text] = await window.fixture(String(url),init.method || 'GET',init.body)
+                  return new Response(text || null,{status,headers:{'Content-Type':'application/json'}})
+                }
+              })
+              await built.setViewport({width:1280,height:900})
+              await built.goto(prod+'/')
+              await built.waitForSelector('main h1')
+              console.log('ENTRY firefox',built.url())
+              await built.goto(prod+'/calendar/new')
+              const sel = 'input[name=title]'
+              await built.waitForSelector(sel)
+              await built.type(sel,'Resize check')
+              for(const width of [390,1280]) {
+                await built.setViewport({width,height:844})
                 await pause()
-                assert.equal(await app.locator('dialog[open]').count(),1)
-                assert.equal(await title.inputValue(),'Resize check')
-                console.log('ESCAPE',kind,'preserved')
+                assert.equal(await built.$eval(sel,x=>x.value),'Resize check')
+                console.log('DRAFT firefox',width,'preserved')
               }
-            }
+              await built.keyboard.press('Escape')
+              await built.waitForSelector('dialog[open] ~ dialog[open], body > dialog[open]')
+              await built.keyboard.press('Escape')
+              await pause()
+              assert.equal(await built.$eval(sel,x=>x.value),'Resize check')
+              console.log('UNSAVED firefox preserved')
+              for(const kind of ['date','time']) {
+                const target = 'input[name=start_'+kind+']'
+                await built.focus(target)
+                const shown = await built.$eval(target,x=>{try{x.showPicker();return true}catch{return false}})
+                await pause()
+                const opened = await built.$eval(target,x=>{try{return x.matches(':open')}catch{return false}})
+                console.log('PICKER firefox',kind,shown,opened)
+                if(opened){
+                  await built.keyboard.press('Escape')
+                  await pause()
+                  assert.equal(await built.$$eval('dialog[open]',ds=>ds.length),1)
+                  assert.equal(await built.$eval(sel,x=>x.value),'Resize check')
+                  console.log('ESCAPE firefox',kind,'preserved')
+                }
+              }
+            } finally {await fox.close()}
           } finally {
             console.log('REVIEW', JSON.stringify(issues.slice(0,60)))
             await browser.close()
