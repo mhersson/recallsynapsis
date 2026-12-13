@@ -21,7 +21,7 @@ export default function PhoneTabs({ modules, action, area }: Props) {
     '/more': ['/search', '/settings', ...(tabbed ? [] : ['/projects', ...project]), ...modules.flatMap((m) => m.more.map((r) => r.to))],
   }
   const current = (to: string) => [to, ...(also[to] ?? [])].some((p) => pathname === p || pathname.startsWith(p + '/'))
-  // The action's tab is green whether its page is open or not.
+  // The action's tab keeps its accent whether its page is open or not.
   const tab = (t: Entry, to = t.to, carried?: unknown) => (
     <Link key={t.to} to={to} state={carried} className={t === action ? 'act' : current(t.to) ? 'on' : undefined} aria-current={current(t.to) ? 'page' : undefined}>
       {t.icon}

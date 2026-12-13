@@ -65,6 +65,62 @@
   color: inherit;
 }
 
+.masthead {
+  display: flex;
+  align-items: end;
+  justify-content: space-between;
+  gap: 12px;
+  border-bottom: 1px solid var(--bg3);
+}
+
+.masthead > div {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 8px 0 16px;
+  overflow-wrap: anywhere;
+}
+
+.masthead h1 {
+  margin: 0;
+  font-weight: 620;
+  font-size: clamp(30px, 3.2vw, 42px);
+  letter-spacing: -0.045em;
+  line-height: 1.1;
+}
+
+.masthead p,
+.tasks .tgrp,
+.kt th {
+  margin: 0;
+  font: 500 11px/1.5 var(--font-mono);
+  text-transform: uppercase;
+  letter-spacing: 0.09em;
+}
+
+.masthead p {
+  color: var(--accent-text);
+}
+
+.ridge {
+  flex: none;
+  width: min(53%, 540px);
+  color: var(--aqua);
+}
+
+@media (max-width: 720px) {
+  .ridge {
+    width: 42%;
+    height: 14vw;
+    max-height: 82px;
+    mask-image: linear-gradient(to right, transparent, currentColor 20%);
+  }
+
+  .masthead h1 {
+    font-size: clamp(22px, 7.3vw, 30px);
+  }
+}
+
 /* Tabs: the parts of a project's page under its brief, in the shape of the views of Tasks, and the calendar's views. */
 .ptabs {
   display: flex;

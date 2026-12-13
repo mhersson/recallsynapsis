@@ -18,13 +18,20 @@ export default function SideBar({ modules, action, onAction, live, area }: Props
 
   return (
     <nav className="side">
-      <span className="brand">Recall Synapsis</span>
+      <span className="brand">
+        <svg viewBox="0 0 32 32" aria-hidden="true">
+          <circle cx="16" cy="16" r="15" fill="currentColor" />
+          <path d="M1 21 12 10l5 5 4-4 10 10M3 26l9-9 5 5 4-4 8 8" fill="none" stroke="var(--bg0)" strokeWidth="2.5" />
+        </svg>
+        Recall Synapsis
+      </span>
       {action && (
         <button className="btn primary side-act" onClick={onAction}>
           {action.icon}
           {action.label}
         </button>
       )}
+      <span className="side-label">Workspace</span>
       {modules.flatMap((m) => m.nav).map((e) => (
         <NavLink key={e.to} to={e.to} className={item}>
           {e.icon}
@@ -40,7 +47,7 @@ export default function SideBar({ modules, action, onAction, live, area }: Props
         <SearchIcon />
         Search
       </NavLink>
-      <div className="side-head">
+      <div className="side-head side-label">
         <Link to="/projects" className={projects ? 'on' : undefined} aria-current={projects ? 'page' : undefined}>
           Areas
         </Link>

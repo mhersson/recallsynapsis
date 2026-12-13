@@ -31,7 +31,7 @@ type Props = {
 // What the form holds, and the task as the editing began.
 type Draft = Pick<Task, 'title' | 'notes' | 'planned_from' | 'planned_to' | 'planned_time' | 'deadline' | 'list' | 'area'> & { from: Task }
 
-const onList = { '': 'on no list', soon: 'on Soon', someday: 'on Someday' }
+const onList = { '': 'None', soon: 'Soon', someday: 'Someday' }
 
 // A plan as the server keeps it: none, or a from, a to that is the from for one day, and a time.
 const plan = (x: Draft | Task): [string, string, string] => (x.planned_from ? [x.planned_from, x.planned_to || x.planned_from, x.planned_time] : ['', '', ''])
@@ -160,19 +160,20 @@ export default function TaskView({ task, now, areas, onChange, onOutsideView, on
     body = (
       <>
         {alert}
-        <div className="task-lines">
-          <p>{task.planned_from ? `Planned for ${period(task.planned_from, task.planned_to)}${task.planned_time && ` at ${task.planned_time}`}` : 'Not planned'}</p>
-          <p>
-            {task.deadline ? (
-              <>
-                Due <span className={task.deadline < now.date && !done ? 'late' : undefined}>{day(task.deadline)}</span>
-              </>
-            ) : (
-              'No deadline'
-            )}
-            , {onList[task.list]}
-          </p>
-        </div>
+        <dl className="task-lines">
+          <div>
+            <dt>Planned</dt>
+            <dd>{task.planned_from ? `${period(task.planned_from, task.planned_to)}${task.planned_time && ` at ${task.planned_time}`}` : 'Not planned'}</dd>
+          </div>
+          <div>
+            <dt>Deadline</dt>
+            <dd className={task.deadline && task.deadline < now.date && !done ? 'late' : undefined}>{task.deadline ? day(task.deadline) : 'None'}</dd>
+          </div>
+          <div>
+            <dt>List</dt>
+            <dd>{onList[task.list]}</dd>
+          </div>
+        </dl>
         {task.notes ? <Markdown text={task.notes} /> : <p className="task-none">No notes</p>}
       </>
     )

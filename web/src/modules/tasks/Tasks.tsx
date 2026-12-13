@@ -3,10 +3,10 @@ import { Link, useNavigate, useParams, useSearchParams } from 'react-router'
 import { api, message } from '../../api/client.ts'
 import { nameOf, useAreas } from '../../api/areas.ts'
 import Count from '../../components/Count.tsx'
-import { add, clock, day } from '../../components/dates.ts'
+import { add, at, clock, day } from '../../components/dates.ts'
 import { TrashIcon } from '../../components/icons.tsx'
 import ListEnd from '../../components/ListEnd.tsx'
-import PageHead from '../../components/PageHead.tsx'
+import Masthead from '../../components/Masthead.tsx'
 import { back, useClose } from '../../components/useClose.ts'
 import { useNarrow } from '../../components/useNarrow.ts'
 import AddLine from './AddLine.tsx'
@@ -21,7 +21,7 @@ import './Tasks.css'
 
 // What the head of a view says of it.
 function about(view: View, now: Now) {
-  if (view === 'agenda' || view === 'today') return `Today is ${day(now.date)}.`
+  if (view === 'agenda' || view === 'today') return null
   if (view === 'week') return `The rest of this week, to ${day(week(now)[1])}, and what lies beyond it.`
   if (view === 'done') return 'The most recently done first, by the day each was done.'
   return 'By the first date each has, then those with none, the oldest first.'
@@ -117,7 +117,7 @@ export default function Tasks() {
     setRefused(await change(t, fields))
   }
   const row = (t: Row, bits: ReturnType<typeof line>) => (
-    <TaskRow key={t.id} t={t} to={`/tasks/${t.id}${search}`} bits={bits} on={t.id === id} done={t.state === 'done'} added={t.id === added} onRing={() => void tap(t, { done: t.state !== 'done' })} />
+    <TaskRow key={t.id} t={t} to={`/tasks/${t.id}${search}`} bits={bits} agendaToday={view === 'agenda' ? now.date : undefined} on={t.id === id} done={t.state === 'done'} added={t.id === added} onRing={() => void tap(t, { done: t.state !== 'done' })} />
   )
 
   let listed
@@ -174,6 +174,7 @@ export default function Tasks() {
       ),
     )
 
+  const hint = about(view, now)
   const select = (
     <select className="task-area" aria-label="Area" value={area} onChange={(e) => setParams(Object.entries({ view: params.get('view') ?? '', area: e.target.value }).filter(([, x]) => x), { replace: true })}>
       <option value="">All areas</option>
@@ -215,19 +216,8 @@ export default function Tasks() {
         </div>
       ) : (
         <>
-          <PageHead title="Tasks">
-            {select}
-            <Link className="btn sm" to="/tasks/trashed" state={back}>
-              <TrashIcon />
-              Trashed
-            </Link>
-          </PageHead>
-          <p className="sub">{about(view, now)}</p>
-        </>
-      )}
-      <div className={narrow ? undefined : 'panes'}>
-        {!alone && (
-          <div>
+          <Masthead title="Tasks" label={at(now.date).toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'UTC' })} />
+          <div className="task-bar">
             <TaskViews current={view} items={views.map(([v, label]) => {
               // Done carries no count.
               let count = 0
@@ -235,6 +225,20 @@ export default function Tasks() {
               else if (v !== 'done') count = sortInto(v, open, now).reduce((sum, [, ts]) => sum + ts.length, 0)
               return { view: v, label, to: to(v), count }
             })} />
+            <div className="page-head">
+              {select}
+              <Link className="btn sm" to="/tasks/trashed" state={back} aria-label="Trashed" title="Trashed">
+                <TrashIcon />
+                {!narrow && 'Trashed'}
+              </Link>
+            </div>
+          </div>
+        </>
+      )}
+      <div className={narrow ? undefined : 'panes'}>
+        {!alone && (
+          <div>
+            {hint && <p className="sub">{hint}</p>}
             {view !== 'week' && view !== 'done' && (
               <AddLine
                 key={view}
