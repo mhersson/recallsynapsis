@@ -140,3 +140,40 @@ func TestAnAskedToolCarriesClaudeCodesMarker(t *testing.T) {
 		assert.Equal(t, tt.meta, list.Tools[0].Meta)
 	}
 }
+
+type optionalIn struct {
+	Tags  *[]string `json:"tags,omitempty"`
+	Inbox *bool     `json:"inbox,omitempty"`
+}
+
+func TestAnOptionalFieldHasOneType(t *testing.T) {
+	t.Parallel()
+
+	tool := module.NewTool("tag", "Tag a note.", module.Write, func(_ context.Context, in optionalIn) (echoOut, error) {
+		return echoOut{Text: fmt.Sprint(in.Tags != nil, in.Inbox != nil)}, nil
+	})
+	cs := session(t, tool, func(ctx context.Context, _ *mcp.CallToolRequest, _ module.Access, run func(context.Context) error) error {
+		return run(ctx)
+	})
+
+	list, err := cs.ListTools(t.Context(), nil)
+	require.NoError(t, err)
+	require.Len(t, list.Tools, 1)
+
+	props := list.Tools[0].InputSchema.(map[string]any)["properties"].(map[string]any)
+	assert.Equal(t, "array", props["tags"].(map[string]any)["type"])
+	assert.Equal(t, "boolean", props["inbox"].(map[string]any)["type"])
+
+	for _, tt := range []struct {
+		args map[string]any
+		want string
+	}{
+		{map[string]any{"tags": []string{"garden"}}, "true false"},
+		{map[string]any{}, "false false"},
+	} {
+		res, err := cs.CallTool(t.Context(), &mcp.CallToolParams{Name: "tag", Arguments: tt.args})
+		require.NoError(t, err)
+		require.False(t, res.IsError, res.Content)
+		assert.Equal(t, tt.want, res.StructuredContent.(map[string]any)["text"])
+	}
+}

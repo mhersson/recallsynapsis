@@ -3,8 +3,11 @@ package module
 import (
 	"context"
 	"fmt"
+	"reflect"
+	"slices"
 	"unicode/utf8"
 
+	"github.com/google/jsonschema-go/jsonschema"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"github.com/mhersson/recallsynapsis/internal/store"
@@ -26,9 +29,10 @@ type Tool struct {
 type Guard func(ctx context.Context, req *mcp.CallToolRequest, access Access, run func(context.Context) error) error
 
 // NewTool returns the tool that do serves, whose input and output schemas
-// the SDK infers from In and Out, so a module never touches the SDK.
+// are inferred from In and Out, so a module never touches the SDK.
 func NewTool[In, Out any](name, description string, access Access, do func(context.Context, In) (Out, error)) Tool {
 	return Tool{Name: name, Description: description, Access: access, add: func(srv *mcp.Server, tool *mcp.Tool, guard Guard) {
+		tool.InputSchema = inputSchema[In]()
 		mcp.AddTool(srv, tool,
 			func(ctx context.Context, req *mcp.CallToolRequest, in In) (*mcp.CallToolResult, Out, error) {
 				var out Out
@@ -42,6 +46,38 @@ func NewTool[In, Out any](name, description string, access Access, do func(conte
 				return nil, out, err
 			})
 	}}
+}
+
+// inputSchema is the schema the SDK would infer from In, with "null" dropped
+// from every type list: Gemini refuses a list such as ["null", "array"], and
+// with it the whole request. A field left out still means it was not given.
+func inputSchema[In any]() *jsonschema.Schema {
+	schema, err := jsonschema.ForType(reflect.TypeFor[In](), &jsonschema.ForOptions{})
+	if err != nil {
+		panic(err)
+	}
+
+	dropNull(schema)
+
+	return schema
+}
+
+func dropNull(s *jsonschema.Schema) {
+	if s == nil {
+		return
+	}
+
+	s.Types = slices.DeleteFunc(s.Types, func(t string) bool { return t == "null" })
+	if len(s.Types) == 1 {
+		s.Type, s.Types = s.Types[0], nil
+	}
+
+	for _, p := range s.Properties {
+		dropNull(p)
+	}
+
+	dropNull(s.Items)
+	dropNull(s.AdditionalProperties)
 }
 
 // Asked returns t as a tool Claude Code asks its user about before every call.
