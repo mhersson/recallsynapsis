@@ -96,29 +96,9 @@ function Shown({ again }: { again: number }) {
           <Link to="/more">More</Link> /
         </div>
       )}
-      <PageHead title="Calendar" label={`Today · ${day(now.date)} · Week ${now.week}`}>
-        <select className="cal-area" aria-label="Area" value={area} onChange={(e) => go({ area: e.target.value })}>
-          <option value="">All areas</option>
-          {areas.map((a) => (
-            <option key={a.id} value={a.slug}>
-              {a.name}
-            </option>
-          ))}
-        </select>
-        <Link className="btn primary cal-new" to={to({}, '/calendar/new')} state={back}>
-          <AddIcon />
-          New event
-        </Link>
-      </PageHead>
+      <PageHead title="Calendar" label={`Today · ${day(now.date)} · Week ${now.week}`} />
       {!(span.got ?? clock.got)?.has_events && <p className="sub"><span className="cal-none">Nothing is in the calendar yet. New event makes the first.</span></p>}
       <div className="cal-tools">
-        <nav className="ptabs cal-views" aria-label="Views">
-          {Object.entries(VIEWS).map(([v, label]) => (
-            <Link key={v} to={to({ view: v === 'month' ? '' : v })} aria-current={v === view ? 'page' : undefined}>
-              {label}
-            </Link>
-          ))}
-        </nav>
         <div className="cal-nav">
           <button type="button" className="btn sm" aria-label="Back" title="Back" onClick={() => step(-1)}>
             <BackIcon />
@@ -134,6 +114,13 @@ function Shown({ again }: { again: number }) {
           {view === 'month' ? `${MONTHS[Number(shown.slice(5, 7)) - 1]} ${shown.slice(0, 4)}` : view === 'week' ? range(grid[0][0], grid[0][6]) : `${day(shown)} ${shown.slice(0, 4)}`}
           {view !== 'month' && <span className="cal-of">week {isoWeek(shown)}</span>}
         </h2>
+        <nav className="ptabs cal-views" aria-label="Views">
+          {Object.entries(VIEWS).map(([v, label]) => (
+            <Link key={v} to={to({ view: v === 'month' ? '' : v })} aria-current={v === view ? 'page' : undefined}>
+              {label}
+            </Link>
+          ))}
+        </nav>
         {others.length > 0 && (
           <label className="cal-switch">
             Tasks
@@ -146,6 +133,18 @@ function Shown({ again }: { again: number }) {
             />
           </label>
         )}
+        <select className="cal-area" aria-label="Area" value={area} onChange={(e) => go({ area: e.target.value })}>
+          <option value="">All areas</option>
+          {areas.map((a) => (
+            <option key={a.id} value={a.slug}>
+              {a.name}
+            </option>
+          ))}
+        </select>
+        <Link className="btn primary cal-new" to={to({}, '/calendar/new')} state={back}>
+          <AddIcon />
+          New event
+        </Link>
       </div>
       {alert}
       {hours ? (

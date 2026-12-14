@@ -26,7 +26,7 @@ test('the look follows the system until the switch is used', async () => {
   const setSystem = fakeSystem(true)
   const { useLook } = await load()
   expect(root.dataset.theme).toBe('dark')
-  expect(root.dataset.palette).toBe('copper')
+  expect(root.dataset.palette).toBe('exlibris')
 
   act(() => setSystem(false))
   expect(root.dataset.theme).toBe('light')
@@ -67,6 +67,6 @@ test('a stored value that is not a look counts as absent', async () => {
   localStorage.setItem('theme', 'purple')
   localStorage.setItem('palette', 'everforest')
   const { useLook } = await load()
-  expect(renderHook(() => useLook()).result.current[0]).toEqual({ theme: 'system', palette: 'copper' })
+  expect(renderHook(() => useLook()).result.current[0]).toEqual({ theme: 'system', palette: 'exlibris' })
   expect(root.dataset.theme).toBe('dark')
 })

@@ -6,10 +6,13 @@ import { day } from '../../components/dates.ts'
 import { AddIcon } from '../../components/icons.tsx'
 import { Markdown, MarkdownInline } from '../../components/Markdown.tsx'
 import { back } from '../../components/useClose.ts'
-import { useNarrow } from '../../components/useNarrow.ts'
+import { atMost } from '../../components/useNarrow.ts'
 import { mark, pathOf, useDecisions, type Decision } from './api.ts'
 import { Source } from './Decision.tsx'
 import './Knowledge.css'
+
+// Allow room for the five columns beside the side bar.
+const useBlocks = atMost(980)
 
 // The number of the project's decisions that stand.
 export function Standing({ area }: { area: Area }) {
@@ -26,9 +29,9 @@ const replacedBy = (d: Decision) =>
   )
 
 // A project's decisions: those that stand, the newest first, each why whole, and beneath them the replaced, folded under
-// their count. On desktop each is a row of a table, on a phone a block; a click anywhere on one but on a link opens it.
+// their count. On desktop each is a row of a table, in a narrow window a block; a click anywhere on one but on a link opens it.
 export default function Decisions({ area }: { area: Area }) {
-  const narrow = useNarrow()
+  const narrow = useBlocks()
   const navigate = useNavigate()
   const { got, failed } = useDecisions(area.slug)
   if (!got)
@@ -41,7 +44,7 @@ export default function Decisions({ area }: { area: Area }) {
     )
   // An archived project takes no decision here, as it takes no task.
   const add = !area.archived && (
-    <Link className="btn kadd" to={'/decisions/new?' + new URLSearchParams({ area: area.slug })} state={back}>
+    <Link className="btn primary kadd" to={'/decisions/new?' + new URLSearchParams({ area: area.slug })} state={back}>
       <AddIcon />
       Add a decision
     </Link>
@@ -92,7 +95,9 @@ export default function Decisions({ area }: { area: Area }) {
   )
   const head = (d: Decision) => (
     <>
-      <td className="w">{day(d.decided)}</td>
+      <td className="w">
+        <time dateTime={d.decided}>{day(d.decided).replace(' ', '\n')}</time>
+      </td>
       <td className="l">
         <div>
           <i className={`mk ${mark(d.state)}`} />

@@ -173,9 +173,9 @@ code,
   background: var(--bg1);
   color: var(--fg);
   border-radius: 8px;
-  padding: 6px 13px;
+  padding: 7px 14px;
   font-size: 13px;
-  font-weight: 500;
+  font-weight: 550;
   white-space: nowrap;
   display: inline-block;
 }
@@ -212,7 +212,7 @@ code,
 }
 
 .btn.sm {
-  padding: 3px 10px;
+  padding: 5px 11px;
   font-size: 12.5px;
 }
 
@@ -244,6 +244,7 @@ code,
 .capture select,
 .task-fields input,
 .task-fields select,
+.task-fields textarea,
 .notify-line input,
 .notify-line select,
 .set-page .in,
@@ -255,7 +256,7 @@ code,
   max-width: 100%;
   background: var(--bg-dim);
   color: var(--fg);
-  border: 1px solid var(--bg4);
+  border: 1px solid var(--control);
   border-radius: 8px;
   padding: 8px 11px;
   font-size: 14px;
@@ -269,6 +270,7 @@ code,
 }
 
 .field input::placeholder,
+.task-fields textarea::placeholder,
 .field textarea::placeholder {
   color: var(--grey0);
 }
@@ -280,18 +282,18 @@ code,
 }
 
 .seg button {
-  border: 1px solid var(--bg3);
+  border: 1px solid var(--bg4);
   background: var(--bg1);
   color: var(--grey2);
   border-radius: 8px;
-  padding: 6px 11px;
+  padding: 8px 12px;
   max-width: 100%;
   overflow-wrap: anywhere;
   font-size: 12.5px;
 }
 
 .seg button.on {
-  background: var(--bg-aqua);
+  background: var(--selected);
   border-color: var(--accent-text);
   color: var(--fg);
   font-weight: 600;
@@ -300,7 +302,7 @@ code,
 @media (prefers-reduced-motion: no-preference) {
   .btn,
   .seg button {
-    transition: background-color 0.12s;
+    transition: background-color 0.12s, border-color 0.12s;
   }
 }
 

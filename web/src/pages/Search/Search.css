@@ -52,3 +52,38 @@
     padding: 10px 12px;
   }
 }
+
+.ghd.hits-head {
+  display: inline-block;
+  color: var(--accent-text);
+}
+
+.hits-head + .count {
+  margin-left: 9px;
+  font: 12px var(--font-mono);
+}
+
+.hit .t1 {
+  font-size: 16px;
+  letter-spacing: -.015em;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.hit .t3 {
+  font-size: 14px;
+  line-height: 1.6;
+  margin-top: 3px;
+}
+
+.hit .t2 {
+  align-items: center;
+  margin-top: 8px;
+}
+
+.hit .t2 > :first-child {
+  background: var(--selected);
+  padding: 1px 7px;
+  border-radius: 5px;
+  color: var(--accent-text);
+}

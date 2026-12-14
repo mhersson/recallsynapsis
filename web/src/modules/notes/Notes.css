@@ -35,11 +35,15 @@
 
 .note-read > .page-head {
   flex-wrap: wrap;
-  margin-bottom: 10px;
+  gap: 8px;
+  margin: 10px 0 20px;
 }
 
 .note-read > .page-head h1 {
   flex-basis: 100%;
+  font-size: clamp(24px, 2vw, 30px);
+  letter-spacing: -.035em;
+  margin-bottom: 6px;
 }
 
 .note-read > .page-head .spacer {
@@ -61,8 +65,10 @@
 }
 
 .note-read .md {
-  margin: 18px 0;
-  line-height: 1.65;
+  max-width: 70ch;
+  margin: 20px 0;
+  font-size: 15.5px;
+  line-height: 1.72;
 }
 
 .note-read .notice {
@@ -91,7 +97,7 @@
 }
 
 .note-edit .title {
-  font-size: 16px;
+  font-size: 20px;
   font-weight: 600;
 }
 
@@ -106,18 +112,18 @@
   width: 100%;
   margin: 0;
   font-family: var(--font-mono);
-  font-size: 12.5px;
+  font-size: 14px;
   line-height: 1.6;
   letter-spacing: 0;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
-  padding: 10px 12px;
+  padding: 16px;
   border: 1px solid var(--bg4);
   border-radius: 8px;
 }
 
 .note-edit textarea.ta {
-  min-height: 320px;
+  min-height: 375px;
   field-sizing: content;
   resize: vertical;
   background: var(--bg-dim);
@@ -149,4 +155,56 @@
 /* An area's notes and ideas on its page, two parts among the modules' sections. */
 .area-notes {
   display: contents;
+}
+
+.row .excerpt {
+  display: block;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-size: 13px;
+  color: var(--grey2);
+  margin: 3px 0 7px;
+}
+
+.row .hash {
+  color: var(--accent-text);
+}
+
+.row .item .t2 {
+  margin-top: 4px;
+}
+
+.note-read > .page-head .btn,
+.note-foot .btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+}
+
+.note-read > .page-head .btn {
+  padding: 5px 10px;
+}
+
+.note-read > .page-head .ic {
+  width: 15px;
+  height: 15px;
+}
+
+.note-meta > span:first-of-type,
+.task-meta > span:first-of-type,
+.ev-meta > span:first-of-type {
+  text-transform: uppercase;
+  letter-spacing: .07em;
+}
+
+@media (max-width: 720px) {
+  .note-read > .md {
+    font-size: 16px;
+  }
+
+  .note-read > .page-head h1 {
+    margin-bottom: 0;
+  }
 }

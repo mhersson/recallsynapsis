@@ -16,15 +16,15 @@
 }
 
 .page {
-  padding: 22px 28px 44px;
+  padding: 24px clamp(20px, 2.4vw, 40px) 44px;
   min-width: 0;
   width: 100%;
-  max-width: 1240px;
+  max-width: 1370px;
   margin: 0 auto;
 }
 
 .page.narrow {
-  max-width: 860px;
+  max-width: 920px;
 }
 
 .page-head {
@@ -35,7 +35,7 @@
 }
 
 .page-head h1 {
-  font-size: 23px;
+  font-size: 25px;
   font-weight: 600;
   line-height: 1.25;
   margin: 0;
@@ -55,10 +55,21 @@
 }
 
 /* What the pages share. */
+.projects .row > .ic,
+.mrow .ic {
+  color: var(--accent-text);
+  background: var(--selected);
+  width: 34px;
+  height: 34px;
+  border-radius: 10px;
+  padding: 7px;
+}
+
 .crumb {
-  font-size: 12.5px;
+  font-size: 13px;
   color: var(--grey1);
-  margin-bottom: 6px;
+  margin-bottom: 12px;
+  overflow-wrap: anywhere;
 }
 
 .crumb a {
@@ -66,81 +77,102 @@
 }
 
 .masthead {
+  flex: none;
+}
+
+.cover {
+  position: relative;
+  isolation: isolate;
   display: flex;
-  align-items: end;
-  justify-content: space-between;
-  gap: 12px;
-  border-bottom: 1px solid var(--bg3);
+  align-items: center;
+  min-height: clamp(108px, 10.6vw, 154px);
+  padding: 20px clamp(22px, 2.6vw, 40px);
+  background: var(--sky);
+  border-radius: 18px;
+  overflow: hidden;
+  box-shadow: var(--shadow);
 }
 
-.masthead > .page-head {
-  align-self: center;
-  min-width: 0;
-  margin: 0;
+.landscape {
+  position: absolute;
+  z-index: -1;
+  inset: 0 0 0 auto;
+  height: 100%;
+  width: 79%;
+  mask-image: linear-gradient(to right, transparent, var(--soft-fade) 32%, currentColor 50%);
 }
 
-.masthead + .sub {
-  margin-top: 10px;
-}
-
-.masthead > div:first-child {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  padding: 8px 0 16px;
+.cover-title {
+  width: 49%;
   overflow-wrap: anywhere;
+  color: var(--stars);
+  text-shadow: 0 2px 12px var(--sky);
 }
 
-.masthead h1 {
+.cover h1 {
   margin: 0;
-  font-weight: 620;
-  font-size: clamp(30px, 3.2vw, 42px);
-  letter-spacing: -0.045em;
-  line-height: 1.1;
+  font-weight: 650;
+  font-size: clamp(32px, 3.3vw, 46px);
+  letter-spacing: -0.042em;
+  line-height: 1.12;
 }
 
-.masthead p,
+.cover p,
 .ghd,
 .tgrp,
 .kpart > .label,
 .kt th {
   margin: 0;
-  font: 500 11px/1.5 var(--font-mono);
+  font: 600 11px/1.5 var(--font-mono);
   text-transform: uppercase;
-  letter-spacing: 0.09em;
+  letter-spacing: 0.1em;
 }
 
-.masthead p {
-  color: var(--accent-text);
+.cover p {
+  margin-bottom: 6px;
+  text-wrap: balance;
+  color: var(--snow);
 }
 
-.ridge {
-  flex: none;
-  width: min(53%, 540px);
-  color: var(--aqua);
+.masthead > .page-head {
+  margin: 16px 0 0;
+  flex-wrap: wrap;
+}
+
+.masthead + .sub {
+  margin-top: 14px;
+}
+
+@media (max-width: 1040px) {
+  .landscape {
+    width: 100%;
+    mask-image: linear-gradient(to right, transparent 30%, var(--soft-fade) 56%, currentColor 72%);
+  }
+
+  .cover-title {
+    width: 58%;
+  }
 }
 
 @media (max-width: 720px) {
-  .ridge {
-    width: 42%;
-    height: 14vw;
-    max-height: 82px;
-    mask-image: linear-gradient(to right, transparent, currentColor 20%);
+  .cover {
+    min-height: 96px;
+    padding: 16px;
+    border-radius: 14px;
   }
 
-  .masthead:has(.page-head) {
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 6px;
-    padding-bottom: 12px;
+  .landscape {
+    right: -9%;
+    mask-image: linear-gradient(to right, transparent 21%, var(--soft-fade) 46%, currentColor 61%);
   }
 
-  .masthead:has(.page-head) > div:first-child {
-    padding-bottom: 6px;
+  .cover h1 {
+    font-size: clamp(21px, 6.55vw, 32px);
   }
 
-  .masthead h1 {
-    font-size: clamp(22px, 7.3vw, 30px);
+  .cover p {
+    font-size: 10px;
+    margin-bottom: 4px;
   }
 }
 
@@ -149,16 +181,16 @@
   display: flex;
   gap: 2px;
   margin: 0 0 14px;
-  border-block: 1px solid var(--bg3);
+  border-bottom: 1px solid var(--line);
 }
 
 .ptabs a {
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: 4px;
+  gap: 7px;
   min-height: 44px;
-  padding: 4px 12px;
+  padding: 4px 14px;
   color: var(--grey2);
   font-size: 14px;
   white-space: nowrap;
@@ -170,7 +202,7 @@
 }
 
 .ptabs a[aria-current] {
-  box-shadow: inset 0 -3px var(--aqua);
+  box-shadow: inset 0 -3px var(--accent-text);
   color: var(--fg);
   font-weight: 600;
 }
@@ -199,14 +231,14 @@
 .tgrp,
 .ghd {
   color: var(--grey2);
-  padding: 18px 0 10px;
+  padding: 20px 0 10px;
 }
 
 .empty {
   background: var(--bg0);
-  border: 1px dashed var(--bg4);
+  border: 1px dashed var(--bg5);
   border-radius: 12px;
-  padding: 22px;
+  padding: 32px 22px;
   color: var(--grey2);
   text-align: center;
   margin-top: 16px;
@@ -319,14 +351,15 @@
    list gives way rather than the page scrolling sideways. */
 .panes {
   display: grid;
-  grid-template-columns: minmax(0, 372px) minmax(50%, 1fr);
+  grid-template-columns: minmax(0, 38fr) minmax(0, 62fr);
   gap: 20px;
   align-items: start;
 }
 
 .box {
   background: var(--bg0);
-  border: 1px solid var(--bg2);
+  border: 1px solid var(--line);
+  box-shadow: var(--shadow);
   border-radius: 12px;
   padding: clamp(14px, 1.7vw, 26px);
 }
@@ -348,7 +381,8 @@
 
 .list {
   background: var(--bg0);
-  border: 1px solid var(--bg2);
+  border: 1px solid var(--line);
+  box-shadow: var(--shadow);
   border-radius: 12px;
 }
 
@@ -367,8 +401,8 @@
   display: flex;
   gap: 10px;
   align-items: flex-start;
-  padding: 12px 14px;
-  border-bottom: 1px solid var(--bg2);
+  padding: 14px 16px;
+  border-bottom: 1px solid var(--line);
 }
 
 .row > .ic {
@@ -405,13 +439,13 @@ a.row:hover,
 a.row[aria-current],
 .pick[aria-current],
 .tasks .task-row.on {
-  background: var(--bg-aqua);
+  background: var(--selected);
   box-shadow: inset 3px 0 var(--accent-text);
 }
 
 .t1 {
   display: block;
-  font-weight: 500;
+  font-weight: 575;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -420,7 +454,7 @@ a.row[aria-current],
 .t2 {
   display: flex;
   flex-wrap: wrap;
-  column-gap: 10px;
+  gap: 3px 10px;
   overflow-wrap: anywhere;
   font-family: var(--font-mono);
   font-size: 11.5px;
@@ -438,12 +472,14 @@ a.row[aria-current],
 .tag {
   font-family: var(--font-mono);
   font-size: 11.5px;
-  color: var(--grey2);
-  border: 1px solid var(--bg3);
+  background: var(--selected);
+  color: var(--accent-text);
+  border: 1px solid var(--line);
   border-radius: 6px;
-  padding: 0 5px;
+  padding: 2px 7px;
   letter-spacing: 0;
-  white-space: nowrap;
+  max-width: 100%;
+  overflow-wrap: anywhere;
 }
 
 /* A small square that marks what a row is; yellow marks what waits on the owner. */
@@ -489,17 +525,18 @@ a.row[aria-current],
   margin-top: 16px;
   padding: clamp(14px, 2vw, 24px);
   border-radius: 12px;
-  border: 1px solid var(--bg2);
+  border: 1px solid var(--line);
+  box-shadow: var(--shadow);
   background: var(--bg0);
 }
 
 @media (max-width: 720px) {
   .page {
-    padding: 12px 16px 18px;
+    padding: 14px 14px 22px;
   }
 
   .page-head h1 {
-    font-size: 20px;
+    font-size: 22px;
   }
 
   /* A phone stacks a form's buttons across the whole width. */

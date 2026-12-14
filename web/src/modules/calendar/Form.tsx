@@ -1,4 +1,4 @@
-import { useEffect, useId, useState, type FormEvent } from 'react'
+import { Fragment, useEffect, useId, useState, type FormEvent, type ReactNode } from 'react'
 import { Link, useLocation, useNavigate, useSearchParams } from 'react-router'
 import { useAreas } from '../../api/areas.ts'
 import { api, message, useGet } from '../../api/client.ts'
@@ -94,11 +94,13 @@ type Entry = { start: Fields; f: Fields; from: number }
 
 const entryOf = (given: Fields): Entry => ({ start: given, f: given, from: instant(given.start_date, given.start_time) })
 
-type FormProps = { entry: Entry; onEntry: (e: Entry) => void; zone: string; of: string; one?: Full; onSaved: (e: Full) => void; onCancel: () => void }
+type FormProps = { initial: Fields; frame: (form: ReactNode) => ReactNode; zone: string; of: string; one?: Full; onSaved: (e: Full) => void; onCancel: () => void }
 
 // Makes an event, or changes the one at the path of, sending only what differs from where the editing began. one is the
 // day of a series the form changes alone, which keeps its series' project and rule. What is entered is its owner's.
-function EventForm({ entry, onEntry, zone, of, one, onSaved, onCancel }: FormProps) {
+function EventForm({ initial, frame, zone, of, one, onSaved, onCancel }: FormProps) {
+  // Keep the draft, pending save and navigation guard above the dialog/page that changes at the breakpoint.
+  const [entry, setEntry] = useState(() => entryOf(initial))
   const narrow = useNarrow()
   const ids = { start: useId(), end: useId(), ending: useId() }
   const { start, f } = entry
@@ -130,16 +132,16 @@ function EventForm({ entry, onEntry, zone, of, one, onSaved, onCancel }: FormPro
     setSending(false)
   }
 
-  const set = (p: Partial<Fields>) => onEntry({ ...entry, f: { ...f, ...p } })
+  const set = (p: Partial<Fields>) => setEntry({ ...entry, f: { ...f, ...p } })
   // Moving the start moves the end with it, so the event keeps its length, as far as the last start that parsed: a date
   // field gives '' on the way to the next date.
   function move(p: Partial<Fields>) {
     const next = { ...f, ...p }
     const from = instant(next.start_date, next.start_time)
-    if (!Number.isFinite(from)) return onEntry({ ...entry, f: next })
+    if (!Number.isFinite(from)) return setEntry({ ...entry, f: next })
     const ends = shifted(f.end_date, f.end_time, from - entry.from)
     if (ends) [next.end_date, next.end_time] = ends
-    onEntry({ start, f: next, from })
+    setEntry({ start, f: next, from })
   }
   const when = (k: 'start' | 'end', label: string, to: (p: Partial<Fields>) => void) => (
     <div className="field">
@@ -157,7 +159,7 @@ function EventForm({ entry, onEntry, zone, of, one, onSaved, onCancel }: FormPro
       Save
     </button>
   )
-  return (
+  const form = (
     <form className="evf-form" onSubmit={(e) => void submit(e)}>
       <Field label="Title">
         <input name="title" autoFocus autoComplete="off" placeholder="What it is" value={f.title} onChange={(e) => set({ title: e.target.value })} />
@@ -240,8 +242,14 @@ function EventForm({ entry, onEntry, zone, of, one, onSaved, onCancel }: FormPro
         </button>
         {!narrow && save}
       </div>
-      {leaving}
     </form>
+  )
+  // Reopen a pending question after the new frame, so it keeps focus above the desktop dialog.
+  return (
+    <Fragment key={narrow ? 'page' : 'dialog'}>
+      {frame(form)}
+      {leaving}
+    </Fragment>
   )
 }
 
@@ -275,43 +283,43 @@ export default function Editor({ id, onChanged }: { id?: number; onChanged: () =
     const shown: Kept = { ...kept, shown: one || !e.repeats ? e : undefined }
     void navigate(at(`/calendar/${e.id}`, one), { replace: true, state: shown })
   }
-  // What is entered is held here, above the frames a phone and desktop give the form, so crossing the breakpoint keeps
-  // it, and is taken once, so no read replaces it.
-  const [entry, setEntry] = useState<Entry>()
-  const given = now && (!id || event.got) && (event.got ? fieldsOf(event.got) : fresh(now))
-  if (given && !entry) setEntry(entryOf(given))
-  const form = now && entry && (
-    <EventForm entry={entry} onEntry={setEntry} zone={now.timezone} of={of} one={one ? event.got : undefined} onSaved={saved} onCancel={cancel} />
-  )
   const alert = failed && (
     <p role="alert" className="err">
       {failed}
     </p>
   )
-  if (narrow)
-    return (
-      <div className="page narrow">
-        <div className="crumb">
-          <Link to={calendar}>Calendar</Link> /
-        </div>
-        {!id && <PageHead title="New event" />}
-        {alert}
-        {form}
+  // Escape leaves through the unsaved question, while an explicit Cancel disarms it.
+  const frame = (form: ReactNode) => narrow ? (
+    <div className="page narrow">
+      <div className="crumb">
+        <Link to={calendar}>Calendar</Link> /
       </div>
-    )
-  // Escape leaves as Cancel does, but through the question before a change not saved is left, which Cancel disarms.
+      {!id && <PageHead title="New event" />}
+      {alert}
+      {form}
+    </div>
+  ) : (
+    <Dialog title={id ? 'Edit the event' : 'New event'} className="evf" onClose={cancel}>
+      {alert}
+      {form || (
+        <div className="acts">
+          <button className="btn" onClick={cancel}>
+            Cancel
+          </button>
+        </div>
+      )}
+    </Dialog>
+  )
+  if (!now) return failed || narrow ? frame(null) : null
   return (
-    (form || failed) && (
-      <Dialog title={id ? 'Edit the event' : 'New event'} className="evf" onClose={cancel}>
-        {alert}
-        {form || (
-          <div className="acts">
-            <button className="btn" onClick={cancel}>
-              Cancel
-            </button>
-          </div>
-        )}
-      </Dialog>
-    )
+    <EventForm
+      initial={event.got ? fieldsOf(event.got) : fresh(now)}
+      frame={frame}
+      zone={now.timezone}
+      of={of}
+      one={one ? event.got : undefined}
+      onSaved={saved}
+      onCancel={cancel}
+    />
   )
 }

@@ -91,7 +91,7 @@ After a change to `web/`, look at the screen before you finish.
 - `web/harness.html` shows the app on the fixed data of
   `web/src/dev/fixtures.ts`, whose tasks are on a fixed day, Monday 23
   November 2026, and whose areas each have a brief, `recallsynapsis` one of
-  four paragraphs at its third revision. Its `palette` is `copper` or
+  four paragraphs at its third revision. Its `palette` is `exlibris`, `copper` or
   `catppuccin`, its `theme` is `dark` or `light`, and its `path` picks the
   route, for example `path=/settings`. `click=TEXT` clicks the first button,
   link, summary or label whose text, or label, starts with TEXT, in the
@@ -593,15 +593,15 @@ Every package states its one responsibility in its package comment, and
   after the tasks' four, "Before an event starts", with a select of how long
   before, from "At the start" to "1 hour", and "In the morning, at", with an
   hour, each a switch applied as it is flipped, the select and the hour
-  waiting for Save; and no tab. Its page, at `/calendar`, has the area select
-  and New event at its head; under it the server's today and its ISO week,
-  and, while the list's `has_events` says there is no event at all, that
-  nothing is in the calendar yet; then a bar of the views Month, Week and Day,
-  Back and Forward, which move by a month, a week or a day, Today, the title
-  of what is shown, with its ISO week in Week and Day, and the switch Tasks,
-  kept for the browser, which hides the other modules' dated items and is not
-  there while no module gives any. On a phone "More /" leads back above the
-  head. The view, the day shown and the area live in the address as `?view=`,
+  waiting for Save; and no tab. Its page, at `/calendar`, shows the server's
+  today and its ISO week at its head. A bar holds Back and Forward, which
+  move by a month, a week or a day, Today, the title of what is shown, with
+  its ISO week in Week and Day, the views Month, Week and Day, the area
+  select, New event and the switch Tasks. This switch is kept for the
+  browser and hides the other modules' dated items. It is absent while no
+  module gives any. While the list's `has_events` says there is no event at
+  all, a line says the calendar is empty. On a phone "More /" leads back
+  above the head. The view, day and area live in the address as `?view=`,
   `week` or `day` and none for Month, `?day=` and `?area=`. As it opens, and
   again each minute while it is open, the page asks the list with no span for
   the server's today and its time, which a day not given shows; then it reads
@@ -669,8 +669,8 @@ Every package states its one responsibility in its package comment, and
   Decisions, carries the number of the decisions that stand and lists them,
   the newest first, as a table of When, The decision, Why, Source and
   Replaces, each why whole, and the replaced folded beneath it under their
-  count, as a table of When, The decision and Replaced, or on a phone each
-  as a block. A project with none says so. "Add a decision", at the head of
+  count, as a table of When, The decision and Replaced, or in a narrow window
+  each as a block. A project with none says so. "Add a decision", at the head of
   the tab unless the project is archived, opens the form of a new one at
   `/decisions/new?area=SLUG`: Decision and Why, each with the "Markdown"
   hint, Source, Decided, the browser's own date field, on the day the

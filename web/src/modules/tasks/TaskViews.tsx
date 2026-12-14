@@ -69,10 +69,10 @@ export default function TaskViews({ current, items }: Props) {
       to={item.to}
       hidden={!inMenu && !visible.includes(item)}
       aria-current={item.view === current ? 'page' : undefined}
-      aria-label={item.count ? `${item.label}, ${item.count} ${item.count === 1 ? 'task' : 'tasks'}` : undefined}
+      aria-label={item.count ? `${item.label} ${item.count} ${item.count === 1 ? 'task' : 'tasks'}` : undefined}
       onClick={inMenu ? (e) => { focusView.current = !e.ctrlKey && !e.metaKey && !e.shiftKey && !e.altKey } : undefined}
     >
-      {item.label}
+      {item.label}{' '}
       <Count>{item.count}</Count>
     </Link>
   )

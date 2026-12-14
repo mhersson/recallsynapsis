@@ -1,6 +1,7 @@
 import { Link, useLocation } from 'react-router'
 import { nameOf } from '../../api/areas.ts'
 import type { Area } from '../../api/types.ts'
+import { plain } from '../../components/markdown.ts'
 import { ago } from '../../components/time.ts'
 import { back } from '../../components/useClose.ts'
 import { mark, type Row } from './api.ts'
@@ -19,6 +20,7 @@ export function Rows({ notes, areas, to, open, trashed }: RowsProps) {
           <i className={`mk ${mark(r.kind, r.inbox)}`} />
           <span className="item">
             <span className="t1">{r.title || r.excerpt}</span>
+            {r.title && r.excerpt && r.excerpt !== r.title && <span className="excerpt">{plain(r.excerpt.split('\n', 1)[0])}</span>}
             <span className="t2">
               <span>{nameOf(areas, r.area)}</span>
               {r.inbox && <span>in the inbox</span>}
@@ -30,7 +32,7 @@ export function Rows({ notes, areas, to, open, trashed }: RowsProps) {
               ) : (
                 <>
                   {r.tags.map((t) => (
-                    <span key={t}>#{t}</span>
+                    <span className="hash" key={t}>#{t}</span>
                   ))}
                   <span>{r.archived_at ? `archived ${ago(r.archived_at)}` : ago(r.changed_at)}</span>
                 </>

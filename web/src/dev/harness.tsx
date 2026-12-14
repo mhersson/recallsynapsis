@@ -6,7 +6,7 @@ import '../theme/tokens.css'
 import '../theme/base.css'
 import App from '../App.tsx'
 import { api } from '../api/client.ts'
-import { useLook } from '../theme/theme.ts'
+import { paletteOf, useLook } from '../theme/theme.ts'
 import type { Look } from '../theme/theme.ts'
 import type { Area, Token } from '../api/types.ts'
 import type { Wording } from '../pages/Projects/Brief.tsx'
@@ -485,7 +485,7 @@ window.EventSource = LiveEventSource as unknown as typeof EventSource
 
 const look: Look = {
   theme: ['dark', 'light'].includes(query.get('theme') ?? '') ? (query.get('theme') as Look['theme']) : 'system',
-  palette: query.get('palette') === 'catppuccin' ? 'catppuccin' : 'copper',
+  palette: paletteOf(query.get('palette')),
 }
 
 export function Apply() {

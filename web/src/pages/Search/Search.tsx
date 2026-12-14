@@ -88,6 +88,7 @@ export default function Search() {
     body = result && ranked(result.groups).map((g) => (
       <section key={g.module}>
         <h2 className="ghd hits-head">{g.module}</h2>
+        <span className="count">{g.hits.length}</span>
         <div className="list">
           {g.hits.map((h) => {
             const it = item(h.ref, h.kind, h.state)

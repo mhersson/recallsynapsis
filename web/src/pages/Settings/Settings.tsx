@@ -14,6 +14,7 @@ import Tokens, { type Made } from './Tokens.tsx'
 import './Settings.css'
 
 const palettes: [Look['palette'], string][] = [
+  ['exlibris', 'Ex Libris'],
   ['copper', 'Copper'],
   ['catppuccin', 'Catppuccin'],
 ]

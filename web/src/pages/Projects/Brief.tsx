@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { first } from '../../api/areas.ts'
 import { api, message, useGet } from '../../api/client.ts'
 import type { Area } from '../../api/types.ts'
+import { HistoryIcon } from '../../components/icons.tsx'
 import { from, type Entry } from '../../components/history.ts'
 import { RevisionFrame, Revisions } from '../../components/History.tsx'
 import { Markdown } from '../../components/Markdown.tsx'
@@ -60,7 +61,7 @@ export default function Brief({ area, onRestored }: Props) {
           <span>changed {moment(area.brief_changed_at!)}</span>
           <span>{from(area.brief_changed_by)}</span>
           <button className="btn link" aria-expanded={open} onClick={() => setOpen(!open)}>
-            History
+            <HistoryIcon /> History
           </button>
         </span>
       )}

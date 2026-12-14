@@ -1,0 +1,42 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 132" fill="#161933" stroke="#12142d" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">
+  <defs>
+    <linearGradient id="shell" x2=".25" y2="1">
+      <stop stop-color="#fff"/><stop offset=".6" stop-color="#eeeaff"/><stop offset="1" stop-color="#9893cc"/>
+    </linearGradient>
+    <linearGradient id="brass" x2="0" y2="1">
+      <stop stop-color="#fff3a3"/><stop offset=".5" stop-color="#ffad52"/><stop offset="1" stop-color="#e66441"/>
+    </linearGradient>
+    <linearGradient id="lens" x2=".5" y2="1">
+      <stop stop-color="#6461ab"/><stop offset=".6" stop-color="#171832"/><stop offset="1" stop-color="#193756"/>
+    </linearGradient>
+    <g id="foot">
+      <rect x="33" y="102" width="18" height="19" rx="5"/>
+      <path fill="url(#brass)" d="M52 117q6 11-6 11H28q-8 0-2-9 7-10 26-2Z"/>
+      <path d="M34 119l-3 6m13-5-1 5" stroke-width="2"/>
+    </g>
+    <g id="scope">
+      <circle r="24" fill="url(#brass)"/>
+      <circle r="19.5" fill="url(#lens)"/>
+      <path stroke="#8cfff1" stroke-width="8" d="M0-4v10"/>
+      <path d="M-13-5q1-6 9-8" stroke="#fff"/>
+      <circle cx="11" cy="7" r="2.6" fill="#6acbff" stroke="none"/>
+    </g>
+  </defs>
+  <use href="#foot"/><use href="#foot" transform="translate(128) scale(-1 1)"/>
+  <rect x="24" y="56" width="80" height="58" rx="26" fill="url(#shell)"/>
+  <g transform="rotate(-6 64 50)">
+    <path d="M64 24V11" stroke="#78789f" stroke-width="6"/>
+    <circle cx="64" cy="9" r="7" fill="#80ffec"/>
+    <rect x="4" y="34" width="120" height="31" rx="11" fill="url(#brass)"/>
+    <path fill="url(#shell)" d="M15 36 11 8q0-5 5-2l22 13q25-8 52 0l22-13q5-3 5 2l-4 28c8 36-8 43-49 43S7 72 15 36Z"/>
+    <path fill="#8a78e2" d="m18 14 12 8-9 7zm92 0-12 8 9 7Z" stroke="none"/>
+    <use href="#scope" x="40" y="48"/><use href="#scope" x="88" y="48"/>
+    <path fill="url(#brass)" d="m56 60 8-6 8 6-8 12Z" stroke-width="2"/>
+  </g>
+  <path fill="#fff2cb" d="M27 70q23-2 37 9 17-12 37-9v28H27Z"/>
+  <path fill="#7865d2" d="m23 73 41 10 41-10v33l-41 10-41-10Z"/>
+  <path d="M64 84v28m-6-28v26m12-26v26" stroke="#bba8ff" stroke-width="2"/>
+  <path fill="url(#brass)" d="m76 80 10-2v21l-5-4-5 6Z" stroke="none"/>
+  <path fill="url(#shell)" d="M24 76C8 77 8 108 21 109s23-14 17-20-17 2-14-13zm80 0c16 1 16 32 3 33S84 95 90 89s17 2 14-13z"/>
+  <path d="m32 97-9-5m73 5 9-5" stroke="#8179b3" stroke-width="4"/>
+</svg>

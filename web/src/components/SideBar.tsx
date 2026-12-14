@@ -19,11 +19,8 @@ export default function SideBar({ modules, action, onAction, live, area }: Props
   return (
     <nav className="side">
       <span className="brand">
-        <svg viewBox="0 0 32 32" aria-hidden="true">
-          <circle cx="16" cy="16" r="15" fill="currentColor" />
-          <path d="M1 21 12 10l5 5 4-4 10 10M3 26l9-9 5 5 4-4 8 8" fill="none" stroke="var(--bg0)" strokeWidth="2.5" />
-        </svg>
-        Recall Synapsis
+        <img src="/archivist.svg" alt="" width="54" height="56" />
+        <span>Recall <small>Synapsis</small></span>
       </span>
       {action && (
         <button className="btn primary side-act" onClick={onAction}>
@@ -43,7 +40,7 @@ export default function SideBar({ modules, action, onAction, live, area }: Props
           )}
         </NavLink>
       ))}
-      <NavLink to="/search" className={item}>
+      <NavLink to="/search" className={(state) => item(state) + ' side-search'}>
         <SearchIcon />
         Search
       </NavLink>
@@ -58,7 +55,7 @@ export default function SideBar({ modules, action, onAction, live, area }: Props
       {areas.map((a) => (
         <NavLink key={a.id} to={`/areas/${a.id}`} className={({ isActive }) => item({ isActive: isActive || a.id === area })}>
           <ProjectsIcon />
-          <span className={a.kind === 'project' ? 'mono' : undefined}>{a.name}</span>
+          <span>{a.name}</span>
         </NavLink>
       ))}
       <div className="side-foot">

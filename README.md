@@ -7,6 +7,10 @@ MCP gateway such as Portal. It is one Go binary with the web app embedded.
 
 ![A project's page in the web app: its brief, and under Decisions the decisions that shape it, each with its why, its source and what it replaced.](docs/screenshot.png)
 
+In Settings, choose Ex Libris, Copper (shown above) or Catppuccin. Each palette
+has a light and a dark version. The app starts with Ex Libris and follows the
+system appearance until you choose otherwise. The browser remembers both choices.
+
 Each area has a brief: Markdown of up to 4,000 characters that says what the
 area is, why it exists, what it should do and what shapes it. Every wording of
 it is kept, any can be read and restored through the API, and a change made

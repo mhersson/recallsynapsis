@@ -4,6 +4,7 @@ import { areaOf } from '../../api/areas.ts'
 import { api, message } from '../../api/client.ts'
 import { touchesAreas, useStream } from '../../api/stream.ts'
 import type { Area } from '../../api/types.ts'
+import { AddIcon, Icon, ProjectsIcon } from '../../components/icons.tsx'
 import Masthead from '../../components/Masthead.tsx'
 import { useNarrow } from '../../components/useNarrow.ts'
 import { useAction, useModules, useSession } from '../../session.ts'
@@ -48,7 +49,7 @@ function View({ id }: { id: number }) {
   // Only a project is chosen in advance: what is captured without an area waits in the inbox.
   const here = action && area.kind === 'project' && !area.archived && (
     <button className="btn" onClick={() => action.open(area.id)}>
-      {action.label} here
+      <AddIcon /> {action.label} here
     </button>
   )
   const buttons = area.archived ? (
@@ -84,20 +85,21 @@ function View({ id }: { id: number }) {
     tabs.length === 0 ? (
       holds
     ) : (
-      <>
+      <div className="project-body">
         <nav className="ptabs" aria-label="The parts of the project">
           <Link to={`/areas/${id}`} aria-current={tab ? undefined : 'page'}>
-            Activity
+            <Icon><path d="M1 8h3l2-5 4 10 2-5h3" /></Icon> Activity
           </Link>
           {tabs.map((t) => (
             <Link key={t.name} to={`/areas/${id}?tab=${t.name}`} aria-current={t === tab ? 'page' : undefined}>
+              <Icon><path d="m8 1 7 7-7 7-7-7zM5.5 8l1.6 1.6 3.4-3.4" /></Icon>
               {t.label}
               {t.count && <t.count area={area} />}
             </Link>
           ))}
         </nav>
         {tab ? <tab.body area={area} /> : holds}
-      </>
+      </div>
     )
 
   // The sections of more than one module, and the tabs, take the page's whole width.
@@ -108,38 +110,40 @@ function View({ id }: { id: number }) {
           <Link to="/projects">Projects</Link> /
         </div>
       )}
-      <Masthead title={area.name} label={area.archived ? 'Archived project' : area.kind === 'project' ? 'Project' : 'Personal area'} />
-      {!narrow && !editing && (
-        <div className="page-head area-actions">
-          {here}
-          {buttons}
-        </div>
-      )}
-      {editing ? (
-        <AreaForm
-          area={area}
-          onSaved={(a) => {
-            setArea(a)
-            setEditing(false)
-          }}
-          onCancel={() => setEditing(false)}
-        />
-      ) : (
-        <>
-          <Brief area={area} onRestored={setArea} />
-          {refused && (
-            <p role="alert" className="err">
-              {refused}
-            </p>
-          )}
-          {area.archived && (
-            <p className="banner">
-              This project is archived. It is left out of the side bar and of the areas AI clients are offered, and everything it holds is
-              kept.
-            </p>
-          )}
-        </>
-      )}
+      <div className="overview">
+        <Masthead title={area.name} label={area.archived ? 'Archived project' : area.kind === 'project' ? 'Project' : 'Personal area'} />
+        {!editing && (
+          <div className="page-head area-actions">
+            <strong><ProjectsIcon /> Brief</strong>
+            {!narrow && <>{here}{buttons}</>}
+          </div>
+        )}
+        {editing ? (
+          <AreaForm
+            area={area}
+            onSaved={(a) => {
+              setArea(a)
+              setEditing(false)
+            }}
+            onCancel={() => setEditing(false)}
+          />
+        ) : (
+          <>
+            <Brief area={area} onRestored={setArea} />
+            {refused && (
+              <p role="alert" className="err">
+                {refused}
+              </p>
+            )}
+            {area.archived && (
+              <p className="banner">
+                This project is archived. It is left out of the side bar and of the areas AI clients are offered, and everything it holds is
+                kept.
+              </p>
+            )}
+          </>
+        )}
+      </div>
       {!(narrow && editing) && body}
       {narrow && !editing && (
         <div className="acts stack area-foot">

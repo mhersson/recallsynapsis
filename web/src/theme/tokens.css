@@ -179,3 +179,118 @@
   --blue: #1e66f5; /* blue */
   --purple: #8839ef; /* mauve */
 }
+
+/* Ex Libris. Cool ink, lilac, and the warm light of the reading room. */
+[data-palette="exlibris"] {
+  --bg-dim: #10121e;
+  --bg0: #191c2c;
+  --bg1: #22263b;
+  --bg2: #2d314a;
+  --bg3: #393e59;
+  --bg4: #4a506f;
+  --bg5: #676d8b;
+  --bg-red: #402637;
+  --bg-yellow: #3c3228;
+  --bg-green: #1b3736;
+  --bg-blue: #203455;
+  --bg-purple: #35294e;
+  --bg-aqua: #302d52;
+  --bg-visual: #2c3155;
+  --bg-orange: #412e2c;
+  --fg: #f4f3ff;
+  --grey0: #9ea4c1;
+  --grey1: #afb5d0;
+  --grey2: #c8cce2;
+  --red: #ff97ac;
+  --orange: #ffa789;
+  --yellow: #ffca80;
+  --green: #72dfc1;
+  --aqua: #bba5ff;
+  --blue: #93c6ff;
+  --purple: #ecaae7;
+}
+
+[data-palette="exlibris"][data-theme="light"] {
+  --bg-dim: #f5f5fb;
+  --bg0: #ffffff;
+  --bg1: #f1f0fb;
+  --bg2: #e6e6f2;
+  --bg3: #dcdced;
+  --bg4: #c6c6dd;
+  --bg5: #acabc4;
+  --bg-red: #ffeaee;
+  --bg-yellow: #fff1d9;
+  --bg-green: #e1f5ef;
+  --bg-blue: #e8f1ff;
+  --bg-purple: #fceafb;
+  --bg-aqua: #eee9ff;
+  --bg-visual: #ebeafe;
+  --bg-orange: #ffede5;
+  --fg: #1c1b32;
+  --grey0: #60617b;
+  --grey1: #575a73;
+  --grey2: #454762;
+  --red: #ab254b;
+  --orange: #963f23;
+  --yellow: #88520d;
+  --green: #106550;
+  --aqua: #6342be;
+  --blue: #2b57a2;
+  --purple: #903583;
+}
+
+/* Artwork stays in twilight in either mode. */
+:root {
+  --sky: #382032;
+  --haze: #9c4c52;
+  --ridge: #572d41;
+  --lake: #d56f55;
+  --pines: #25172b;
+  --sun: #ffac72;
+  --snow: #ffe1bf;
+  --stars: #fff9ed;
+  --lit: #ffdc87;
+  --shade: #090c22;
+  --soft-fade: #0005;
+  --shadow: 0 4px 16px color-mix(in srgb, var(--shade) 7%, transparent);
+  --line: color-mix(in srgb, var(--fg) 14%, var(--bg0));
+  --control: color-mix(in srgb, var(--fg) 51%, var(--bg0));
+  --selected: color-mix(in srgb, var(--accent-text) 12%, var(--bg0));
+}
+
+[data-palette="exlibris"] {
+  --sky: #23204f;
+  --haze: #7657c3;
+  --ridge: #483778;
+  --lake: #ca83d0;
+  --pines: #141537;
+  --sun: #ff9979;
+  --snow: #ffd7c0;
+}
+
+[data-palette="catppuccin"] {
+  --sky: #202444;
+  --haze: #4663a5;
+  --ridge: #304371;
+  --lake: #699bbe;
+  --pines: #141b34;
+  --sun: #91ebdf;
+  --snow: #d4fff9;
+  --grey0: #b9beda;
+  --grey1: #bfc6e7;
+  --grey2: #c9d2f0;
+  --red: #ffabc0;
+  --blue: #a2c9ff;
+}
+
+[data-palette="catppuccin"][data-theme="light"] {
+  --grey0: #4d506a;
+  --grey1: #464966;
+  --grey2: #404260;
+  --red: #a10c33;
+  --orange: #934315;
+  --yellow: #7a520d;
+  --green: #26631d;
+  --blue: #234fb4;
+  --purple: #7032b5;
+}

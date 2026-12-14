@@ -4,7 +4,10 @@ import { open } from '../../test-app.tsx'
 import { narrow, type Call } from '../../test-server.ts'
 import { calendarServer, ev, wednesday } from './test-calendar.ts'
 
-afterEach(() => vi.unstubAllGlobals())
+afterEach(() => {
+  vi.restoreAllMocks()
+  vi.unstubAllGlobals()
+})
 
 const page = () => screen.getByRole('main')
 const dialogs = () => screen.queryAllByRole('dialog')
@@ -146,7 +149,7 @@ test('Edit sends only the fields that differ from the event as the editing began
 })
 
 test('a save the server refuses keeps what was entered, with the server’s line above Save, and a second Save sends it again', async () => {
-  narrow(false)
+  const turn = narrow(false)
   const calls = calendarServer([ev(1, 'dentist', '2026-12-03T17:30', '2026-12-03T20:00')])
   const { where } = await open('/calendar/1/edit')
   await waitFor(() => expect(form()).not.toBeNull())
@@ -155,6 +158,8 @@ test('a save the server refuses keeps what was entered, with the server’s line
   await userEvent.click(save())
   const alert = await within(form()!).findByRole('alert')
   expect(alert.compareDocumentPosition(save()) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+  act(() => turn(true))
+  expect(within(form()!).getByRole('alert')).toBeVisible()
   expect(field('title')).toHaveValue('dentist again')
   expect(field('end_date')).toHaveValue('2026-12-01')
   expect(where()).toBe('/calendar/1/edit')
@@ -315,4 +320,44 @@ test('Escape on the question before leaving keeps editing, however many times, w
     expect(field('title')).toHaveValue('dentist again')
     expect(where()).toBe('/calendar/1/edit')
   }
+})
+
+test('the question about an unsaved edit survives a switch to the phone layout and back', async () => {
+  const turn = narrow(false)
+  const calls = calendarServer([])
+  const { where } = await open('/calendar/new')
+  await waitFor(() => expect(form()).not.toBeNull())
+  set('title', 'draft')
+  fireEvent.keyDown(field('title')!, { key: 'Escape' })
+  expect(dialogs()).toHaveLength(2)
+  act(() => turn(true))
+  expect(dialogs()).toHaveLength(1)
+  const show = vi.spyOn(HTMLDialogElement.prototype, 'showModal')
+  act(() => turn(false))
+  expect(dialogs()).toHaveLength(2)
+  expect(show.mock.contexts.at(-1)).toBe(dialogs()[1])
+  await userEvent.click(within(dialogs()[1]).getAllByRole('button')[0])
+  expect(dialogs()).toHaveLength(1)
+  expect(field('title')).toHaveValue('draft')
+  expect(where()).toBe('/calendar/new')
+  expect(writes(calls)).toEqual([])
+})
+
+test('turning a phone during a save keeps Save disabled and opens the saved event when the answer arrives', async () => {
+  const turn = narrow(true)
+  const calls = calendarServer([ev(1, 'dentist', '2026-12-03T17:30', '2026-12-03T20:00')])
+  const { where } = await open('/calendar/1/edit')
+  await waitFor(() => expect(form()).not.toBeNull())
+  set('where', 'new address')
+  const answer = vi.mocked(fetch).getMockImplementation()!
+  let release!: () => void
+  vi.mocked(fetch).mockImplementationOnce((...args) => new Promise<Response>((resolve) => (release = () => resolve(answer(...args)))))
+
+  await userEvent.click(save())
+  expect(save()).toBeDisabled()
+  act(() => turn(false))
+  expect(save()).toBeDisabled()
+  release()
+  await waitFor(() => expect(where()).toBe('/calendar/1'))
+  expect(writes(calls)).toEqual([['PATCH', '/api/calendar/1', { where: 'new address' }]])
 })

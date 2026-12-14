@@ -6,7 +6,8 @@
 .set .push-failed {
   padding: 10px 12px;
   background: var(--bg-yellow);
-  border-radius: 8px;
+  border-radius: 9px;
+  border-left: 3px solid var(--wait-yellow);
   font-size: 13px;
   margin-top: 8px;
 }
@@ -31,7 +32,7 @@
 }
 
 .push-kinds {
-  border-top: 1px solid var(--bg2);
+  border-top: 1px solid var(--line);
   margin-top: 18px;
   padding-top: 18px;
 }

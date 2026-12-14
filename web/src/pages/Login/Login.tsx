@@ -46,6 +46,7 @@ export default function Login() {
 
   return (
     <div className="login">
+      <img src="/archivist.svg" alt="" width="88" height="91" />
       <Masthead title="Sign in" label="Recall Synapsis" />
       <form onSubmit={(e) => void submit(e)}>
         <Field label="Name">

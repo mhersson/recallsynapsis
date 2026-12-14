@@ -6,22 +6,22 @@
   color: inherit;
   background: var(--bg0);
   border: 1px solid var(--bg3);
-  border-radius: 16px;
+  border-radius: 18px;
   padding: clamp(16px, 2.2vw, 28px);
-  box-shadow: 0 24px 72px color-mix(in oklab, var(--fg) 12%, transparent);
+  box-shadow: 0 24px 80px color-mix(in srgb, var(--shade) 36%, transparent);
 }
 
 .dialog::backdrop {
-  background: color-mix(in oklab, var(--bg-dim) 78%, transparent);
-  backdrop-filter: blur(4px);
+  background: color-mix(in srgb, var(--shade) 55%, transparent);
+  backdrop-filter: blur(5px);
 }
 
 .dialog:not(.viewer) > h2,
 .dialog-head h2 {
-  font-size: 22px;
+  font-size: 24px;
   line-height: 1.25;
-  font-weight: 620;
-  letter-spacing: -0.025em;
+  font-weight: 650;
+  letter-spacing: -0.032em;
   margin: 0 0 18px;
   overflow-wrap: anywhere;
 }
@@ -29,11 +29,12 @@
 .dialog:not(.viewer) > h2::before,
 .dialog-head h2::before {
   content: '';
-  display: block;
-  width: 32px;
-  height: 3px;
-  margin-bottom: 12px;
-  border-radius: 2px;
+  display: inline-block;
+  width: 10px;
+  height: 14px;
+  margin: 0 10px 1px 0;
+  border-radius: 2px 2px 0 0;
+  clip-path: polygon(0 0, 100% 0, 100% 100%, 50% 75%, 0 100%);
   background: var(--accent-text);
 }
 
@@ -73,4 +74,20 @@
 /* A wider dialog, for a form of fields beside their labels and for an event read. */
 .dialog.wide {
   width: 640px;
+}
+
+.dialog > .note {
+  font-size: 14px;
+  line-height: 1.65;
+}
+
+@media (max-width: 720px) {
+  .dialog:not(.viewer) > h2,
+  .dialog-head h2 {
+    font-size: 21px;
+  }
+
+  .dialog > .acts .btn {
+    min-height: 42px;
+  }
 }
