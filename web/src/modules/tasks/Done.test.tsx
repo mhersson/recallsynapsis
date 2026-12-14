@@ -10,8 +10,8 @@ afterEach(() => vi.unstubAllGlobals())
 
 const page = () => screen.getByRole('main')
 // Each day shown, in order, with the titles under it.
-const days = () => [...page().querySelectorAll('[data-day]')].map((d) => [d.getAttribute('data-day'), [...d.querySelectorAll('.t1')].map((t) => t.textContent)])
-const rowOf = (title: string) => [...page().querySelectorAll<HTMLElement>('.task-row')].find((r) => r.querySelector('.t1')?.textContent === title)!
+const days = () => [...page().querySelectorAll('[data-day]')].map((d) => [d.getAttribute('data-day'), [...d.querySelectorAll('.t1,.task-title')].map((t) => t.textContent)])
+const rowOf = (title: string) => [...page().querySelectorAll<HTMLElement>('.task-row,.task-unit')].find((r) => r.querySelector('.t1,.task-title')?.textContent === title)!
 const ringOf = (title: string) => within(rowOf(title)).getAllByRole('button')[0]
 const asked = (calls: Call[]) => calls.filter((c) => c.method === 'GET' && c.path.includes('done=true')).map((c) => c.path)
 const writes = (calls: Call[]) => calls.filter((c) => c.method !== 'GET').map((c) => [c.method, c.path, c.body])
@@ -101,7 +101,7 @@ test('Done shown again after a task was done in another view opens that task fir
   await waitFor(() => expect(where()).toBe('/tasks/4?view=done'))
   const views = () => within(page().querySelector<HTMLElement>('.views')!).getAllByRole('link')
   await userEvent.click(views()[0])
-  await waitFor(() => expect(where()).toBe('/tasks/5'))
+  await waitFor(() => expect(where()).toBe('/tasks'))
   await userEvent.click(ringOf('open'))
   await waitFor(() => expect(rowOf('open')).toBeUndefined())
   expect(asked(calls)).toEqual(['/api/tasks?done=true&limit=50'])

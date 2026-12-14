@@ -11,7 +11,7 @@
   --indent: clamp(16px, 2vw, 28px);
 }
 
-.overview .cover {
+.overview .signal-cover {
   border-radius: 18px 18px 0 0;
   box-shadow: none;
   padding-inline: var(--indent);

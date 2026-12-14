@@ -80,58 +80,13 @@
   flex: none;
 }
 
-.cover {
-  position: relative;
-  isolation: isolate;
-  display: flex;
-  align-items: center;
-  min-height: clamp(108px, 10.6vw, 154px);
-  padding: 20px clamp(22px, 2.6vw, 40px);
-  background: var(--sky);
-  border-radius: 18px;
-  overflow: hidden;
-  box-shadow: var(--shadow);
-}
-
-.landscape {
-  position: absolute;
-  z-index: -1;
-  inset: 0 0 0 auto;
-  height: 100%;
-  width: 79%;
-  mask-image: linear-gradient(to right, transparent, var(--soft-fade) 32%, currentColor 50%);
-}
-
-.cover-title {
-  width: 49%;
-  overflow-wrap: anywhere;
-  color: var(--stars);
-  text-shadow: 0 2px 12px var(--sky);
-}
-
-.cover h1 {
-  margin: 0;
-  font-weight: 650;
-  font-size: clamp(32px, 3.3vw, 46px);
-  letter-spacing: -0.042em;
-  line-height: 1.12;
-}
-
-.cover p,
 .ghd,
 .tgrp,
-.kpart > .label,
-.kt th {
+.kpart > .label {
   margin: 0;
   font: 600 11px/1.5 var(--font-mono);
   text-transform: uppercase;
   letter-spacing: 0.1em;
-}
-
-.cover p {
-  margin-bottom: 6px;
-  text-wrap: balance;
-  color: var(--snow);
 }
 
 .masthead > .page-head {
@@ -141,39 +96,6 @@
 
 .masthead + .sub {
   margin-top: 14px;
-}
-
-@media (max-width: 1040px) {
-  .landscape {
-    width: 100%;
-    mask-image: linear-gradient(to right, transparent 30%, var(--soft-fade) 56%, currentColor 72%);
-  }
-
-  .cover-title {
-    width: 58%;
-  }
-}
-
-@media (max-width: 720px) {
-  .cover {
-    min-height: 96px;
-    padding: 16px;
-    border-radius: 14px;
-  }
-
-  .landscape {
-    right: -9%;
-    mask-image: linear-gradient(to right, transparent 21%, var(--soft-fade) 46%, currentColor 61%);
-  }
-
-  .cover h1 {
-    font-size: clamp(21px, 6.55vw, 32px);
-  }
-
-  .cover p {
-    font-size: 10px;
-    margin-bottom: 4px;
-  }
 }
 
 /* Tabs: the parts of a project's page under its brief, in the shape of the views of Tasks, and the calendar's views. */

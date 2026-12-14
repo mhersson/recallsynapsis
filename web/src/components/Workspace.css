@@ -1,0 +1,1554 @@
+.daily {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+  --side-inset: clamp(20px, 2.15vw, 38px);
+  --space: clamp(22px, 2vw, 40px);
+}
+.daily a:hover {
+  text-decoration: none;
+}
+.daily-back,
+.read-focus,
+.return-agenda,
+.run-head a,
+.next-calendar {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+.daily-columns {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: minmax(340px, 34%) minmax(0, 1fr);
+}
+.daily-reader,
+.todo-rack,
+.calendar-run,
+.agenda-rail,
+.catalog-rows {
+  min-width: 0;
+  min-height: 0;
+  overflow: auto;
+  scrollbar-gutter: stable;
+  scrollbar-color: var(--bg3) transparent;
+}
+.daily-reader {
+  position: relative;
+  padding: var(--space) clamp(23px, 3.05vw, 58px) 38px;
+  background: var(--plane);
+  scroll-padding-top: 12px;
+}
+.daily-reader > *:not(button) {
+  max-width: 790px;
+  margin-inline: auto;
+}
+.note-catalog,
+.todo-rack {
+  border-right: 1px solid var(--rim);
+}
+.note-catalog {
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+.catalog-rows {
+  flex: 1;
+}
+.note-catalog .filters {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px 7px;
+  padding: 19px 17px 15px;
+  margin: 0;
+}
+.daily-search {
+  grid-column: 1/-1;
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  border: 1px solid var(--bg4);
+  border-radius: 8px;
+  padding: 9px 12px;
+  background: var(--bg0);
+}
+.daily-search:focus-within {
+  outline: 2px solid var(--accent-text);
+  outline-offset: 2px;
+}
+.daily-search .ic {
+  color: var(--grey1);
+}
+.daily-search input {
+  width: 100%;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  outline: none;
+  background: none;
+  font-size: 14px;
+}
+.daily-search input::placeholder,
+.daily .addl input::placeholder {
+  color: var(--grey1);
+}
+.note-catalog .filters select,
+.daily .task-area {
+  color: var(--grey2);
+  background: var(--bg0);
+  border: 1px solid var(--bg4);
+  min-width: 0;
+  border-radius: 7px;
+  padding: 7px;
+  font-size: 13px;
+}
+.catalog-count {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 18px 10px;
+  font: 500 11px/1.5 var(--font-mono);
+  letter-spacing: 0.068em;
+  color: var(--grey1);
+  text-transform: uppercase;
+  border-bottom: 1px solid var(--rim);
+}
+.catalog-count span:last-child {
+  color: var(--accent-text);
+}
+.daily .list {
+  background: transparent;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+}
+.daily .list > .row {
+  border-radius: 0;
+  align-items: flex-start;
+  padding: 15px 18px;
+  gap: 11px;
+  border-bottom: 1px solid var(--rim);
+  outline-offset: -3px;
+}
+.daily .list > .row:hover {
+  background: var(--bg0);
+}
+.daily .list > .row[aria-current],
+.daily .list > .row.on {
+  background: linear-gradient(105deg, color-mix(in srgb, var(--accent-text) 17%, var(--bg0)), var(--selected));
+  box-shadow: inset 3px 0 var(--accent-text);
+}
+.daily .folio {
+  color: var(--blue);
+  display: flex;
+  align-items: center;
+  margin-top: 2px;
+  flex: none;
+}
+.daily .folio.idea {
+  color: var(--purple);
+}
+.daily .folio .ic {
+  width: 19px;
+  height: 19px;
+}
+.daily .row .t1 {
+  font-size: 14.75px;
+  font-weight: 550;
+  letter-spacing: -0.012em;
+  line-height: 1.48;
+}
+.daily .row .excerpt {
+  margin-top: 4px;
+  font-size: 13.5px;
+  color: var(--grey2);
+  line-height: 1.5;
+}
+.daily .row .t2 {
+  margin: 7px 0 0;
+  gap: 5px 10px;
+  font: 450 12.5px/1.4 var(--font-sans);
+  color: var(--grey1);
+}
+.note-catalog .t2 > span:last-child {
+  margin-left: auto;
+}
+.note-catalog .row .t2 .hash {
+  color: var(--accent-text);
+}
+.daily .read-focus {
+  position: absolute;
+  top: 21px;
+  right: clamp(20px, 2.5vw, 50px);
+  padding: 7px 9px;
+  border: 0;
+  border-radius: 7px;
+  font-size: 13px;
+  font-weight: 500;
+  background: none;
+  color: var(--grey1);
+}
+.daily .read-focus:hover {
+  background: var(--bg2);
+  color: var(--fg);
+}
+.daily.notebooks.focused .daily-columns {
+  grid-template-columns: minmax(0, 1fr);
+}
+.daily.notebooks.focused :is(.masthead, .note-catalog) {
+  display: none;
+}
+.notebooks .note-meta,
+.daily .task-meta {
+  font: inherit;
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--grey1);
+  gap: 6px 11px;
+}
+.notebooks .note-meta {
+  padding-right: 85px;
+  min-height: 23px;
+  margin: 0;
+}
+.notebooks .note-meta span:first-of-type,
+.daily .task-meta span:first-of-type {
+  font: 550 11.5px var(--font-mono);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--blue);
+}
+.notebooks .note-meta:has(.m-idea) span:first-of-type {
+  color: var(--purple);
+}
+.notebooks .note-meta span + span,
+.daily .task-meta span + span {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+}
+.notebooks .note-meta span + span:before,
+.daily .task-meta span + span:before {
+  content: "";
+  width: 3px;
+  height: 3px;
+  flex: none;
+  border-radius: 50%;
+  background: var(--grey0);
+}
+.notebooks .note-read > .page-head {
+  gap: 6px;
+  margin: 18px 0 22px;
+  padding-bottom: 18px;
+  border-bottom: 1px solid var(--rim);
+}
+.notebooks .note-read > .page-head h1 {
+  font-weight: 625;
+  font-size: clamp(26px, 2.4vw, 40px);
+  line-height: 1.18;
+  letter-spacing: -0.045em;
+  margin-bottom: 13px;
+}
+.daily :is(.note-read, .task-read) > .page-head .btn {
+  padding: 6px 9px;
+  gap: 6px;
+  border: 0;
+  box-shadow: none;
+  border-radius: 6px;
+  font-size: 13px;
+  font-weight: 520;
+  color: var(--grey2);
+  background: none;
+}
+.daily :is(.note-read, .task-read) > .page-head .btn:hover {
+  background: var(--bg2);
+  color: var(--fg);
+}
+.daily :is(.note-read, .task-read) > .page-head .btn:first-of-type:not(.danger) {
+  color: var(--accent-text);
+  background: var(--selected);
+  padding-inline: 13px;
+}
+.daily :is(.note-read, .task-read) > .page-head .btn.danger:hover {
+  color: var(--red);
+  background: var(--bg-red);
+}
+.notebooks .note-read .md {
+  font-size: 16.5px;
+  line-height: 1.74;
+  color: var(--grey2);
+  margin: 0 0 25px;
+}
+.notebooks .note-read .md :is(h1, h2, h3) {
+  font-size: 20px;
+  letter-spacing: -0.025em;
+  font-weight: 605;
+  color: var(--fg);
+  margin-top: 1.15em;
+}
+.notebooks .note-read .md blockquote {
+  padding: 13px 19px;
+  color: var(--fg);
+  border-left: 3px solid var(--accent-text);
+  border-radius: 0 9px 9px 0;
+}
+.notebooks .note-tags {
+  margin-bottom: 20px;
+}
+.notebooks .note-edit textarea {
+  font-size: 16px;
+  line-height: 1.65;
+  min-height: 260px;
+  max-height: 50dvh;
+}
+.notebooks .note-edit input.title {
+  font-size: 22px;
+}
+.notebooks .note-edit > .acts,
+.daily .task-edit > .acts {
+  position: sticky;
+  bottom: -38px;
+  z-index: 2;
+  background: var(--plane);
+  padding-block: 16px;
+  border-top: 1px solid var(--rim);
+}
+.daily .sect {
+  border-color: var(--rim);
+}
+.daily .sect > summary {
+  font-size: 15px;
+  font-weight: 580;
+}
+/* Native task views and detail. */
+.daily.tasks .task-bar {
+  margin: 0;
+  flex: none;
+  padding: 0 var(--side-inset);
+  background: var(--bg0);
+  border-bottom: 1px solid var(--rim);
+  min-height: 63px;
+  position: relative;
+  z-index: 4;
+}
+.daily .views {
+  gap: 10px;
+  max-width: 715px;
+}
+.daily .views > a,
+.daily .views summary {
+  gap: 7px;
+  color: var(--grey1);
+  font-size: 14px;
+  font-weight: 510;
+  min-height: 62px;
+  padding: 0 4px;
+  border-radius: 0;
+}
+.daily .views > a[aria-current] {
+  color: var(--accent-text);
+  font-weight: 600;
+  box-shadow: inset 0 -3px;
+  background: none;
+}
+.daily .views .count,
+.daily .tgrp .count,
+.daily .pending h2 span {
+  font: 500 11.5px/1.4 var(--font-mono);
+  padding: 2px 6px;
+  background: var(--bg2);
+  color: var(--grey2);
+  border-radius: 6px;
+}
+.daily .views [aria-current] .count {
+  background: var(--selected);
+  color: inherit;
+}
+.daily .task-area {
+  padding-inline: 11px;
+  background: var(--bg-dim);
+}
+.daily .task-bar .page-head {
+  gap: 10px;
+}
+.daily .task-bar .btn {
+  border: 0;
+  background: none;
+  color: var(--grey1);
+}
+.daily .task-bar .btn:hover {
+  color: var(--fg);
+  background: var(--bg2);
+}
+.daily.tasks .daily-columns {
+  grid-template-columns: minmax(334px, 40%) minmax(0, 1fr);
+}
+.daily .addl {
+  gap: 8px;
+  margin: 0 0 21px;
+}
+.daily .addl-field {
+  border-color: var(--bg4);
+  border-radius: 8px;
+}
+.daily .addl .btn {
+  border-radius: 8px;
+  font-size: 14px;
+  color: var(--bg0);
+  background: var(--accent-text);
+}
+.daily .addl .btn:disabled {
+  color: var(--grey1);
+  background: var(--bg2);
+  opacity: 1;
+}
+.daily .addl input {
+  font-size: 14px;
+  padding-block: 10px;
+}
+.daily .todo-rack {
+  padding-top: 20px;
+}
+.daily .todo-rack > :is(.addl, .sub, .err) {
+  margin-inline: 20px;
+}
+.daily .todo-rack > .sub {
+  margin-bottom: 19px;
+}
+.daily .todo-rack section {
+  margin: 0 0 15px;
+}
+.daily .todo-rack .tgrp,
+.daily .pending h2 {
+  font: 570 15px/1.4 var(--font-sans);
+  letter-spacing: -0.01em;
+  text-transform: none;
+  display: flex;
+  gap: 9px;
+  align-items: center;
+  color: var(--grey2);
+  padding: 7px 20px 8px;
+  margin: 0;
+  border-bottom: 1px solid var(--rim);
+}
+.daily [data-group="sort"] .tgrp {
+  color: var(--wait-yellow);
+}
+.daily [data-group="late"] .tgrp {
+  color: var(--red);
+}
+.daily [data-group="today"] .tgrp {
+  color: var(--green);
+}
+.daily .todo-rack .list > .row,
+.daily .pending .list > .row {
+  align-items: center;
+  gap: 13px;
+  padding: 11px 20px;
+  min-height: 53px;
+}
+.daily .task-row .chk,
+.daily .unit .chk {
+  width: 20px;
+  height: 20px;
+  margin: 0;
+}
+.daily .chk {
+  position: relative;
+}
+.daily .chk:after {
+  position: absolute;
+  inset: -7px;
+  border-radius: 50%;
+  content: "";
+}
+.daily .chk:hover {
+  box-shadow: 0 0 0 5px var(--bg-green);
+  border-color: var(--green);
+}
+.daily .task-row .t2 {
+  margin-top: 4px;
+}
+.daily .task-row .t1 {
+  font-weight: 490;
+}
+.daily .task-row.on .t1 {
+  font-weight: 590;
+}
+.daily .task-row.on .chk {
+  border-color: var(--accent-text);
+}
+.daily .task-row.on a:after {
+  content: "›";
+  font-size: 21px;
+  line-height: 1;
+  color: var(--accent-text);
+  grid-column: 2;
+  grid-row: 1/3;
+}
+.daily .task-read {
+  display: flex;
+  flex-direction: column;
+}
+.daily .task-meta {
+  order: -1;
+  color: var(--grey1);
+  margin: 0 0 17px;
+}
+.daily .task-meta span:first-of-type {
+  color: var(--orange);
+}
+.daily .task-meta:has(.t-sort) span:first-of-type {
+  color: var(--wait-yellow);
+}
+.daily .task-read .task-head {
+  margin: 0;
+  align-items: center;
+  gap: 9px;
+}
+.daily .task-head h1 {
+  font-size: clamp(23px, 2vw, 32px);
+  letter-spacing: -0.035em;
+  font-weight: 640;
+}
+.daily .task-head .big {
+  width: 25px;
+  height: 25px;
+  margin: 0 3px 0 0;
+  border-width: 2px;
+  color: var(--green);
+}
+.daily .task-head .big.done {
+  background: var(--green);
+  border-color: var(--green);
+  color: var(--bg-dim);
+}
+.daily .task-lines {
+  display: grid;
+  grid-template-columns: minmax(0, 1.65fr) 1fr 0.9fr;
+  gap: 0;
+  background: var(--bg0);
+  border: 1px solid var(--rim);
+  border-radius: 11px;
+  margin: 23px 0 18px;
+  padding: 15px 0;
+}
+.daily .task-lines > div {
+  padding: 2px 16px;
+}
+.daily .task-lines > div + div {
+  border-left: 1px solid var(--rim);
+}
+.daily .task-lines dt {
+  text-transform: none;
+  font: 490 13px var(--font-sans);
+  letter-spacing: 0;
+  color: var(--grey1);
+  display: flex;
+  gap: 7px;
+  align-items: center;
+}
+.daily .task-lines dt .ic {
+  color: var(--accent-text);
+}
+.daily .task-lines div:nth-child(2) dt .ic {
+  color: var(--orange);
+}
+.daily .task-lines div:nth-child(3) dt .ic {
+  color: var(--green);
+}
+.daily .task-lines dd {
+  font-weight: 550;
+  margin-top: 7px;
+}
+.daily .task-read > .md {
+  color: var(--grey2);
+  font-size: 16px;
+  line-height: 1.8;
+  margin: 1px 0 5px;
+}
+.daily .task-notes {
+  font-weight: 590;
+  font-size: 16px;
+  display: block;
+  letter-spacing: -0.01em;
+  color: var(--fg);
+  margin: 0 0 4px;
+}
+.daily .task-read > .task-none {
+  margin: 6px 0;
+  color: var(--grey1);
+}
+.daily .task-read .sects {
+  margin-top: 18px;
+}
+.daily .task-read .lg {
+  font-size: 13px;
+}
+.daily .task-read .lg .w {
+  color: var(--grey1);
+}
+.daily .task-read .lg .said {
+  background: var(--selected);
+  padding: 12px 13px;
+  border-radius: 9px;
+  line-height: 1.55;
+}
+.daily .return-agenda,
+.daily .daily-back {
+  width: fit-content;
+  margin: 0 0 18px;
+  font-weight: 500;
+  font-size: 14px;
+  color: var(--accent-text);
+}
+.daily :is(.return-agenda, .daily-back) .ic {
+  transform: rotate(180deg);
+  width: 13px;
+}
+/* Agenda uses the live task rows once and draws occurrences from Calendar separately. */
+.daily.daybook .daily-columns {
+  grid-template-columns: minmax(0, 1fr);
+}
+.daily.daybook .daily-columns.picked {
+  grid-template-columns: minmax(0, 52%) minmax(0, 48%);
+}
+.agenda-grid {
+  min-height: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(335px, 34%);
+}
+.agenda-grid.inspecting {
+  grid-template-columns: minmax(0, 1fr);
+}
+.calendar-run {
+  padding: 23px var(--space) 36px;
+  background: var(--plane);
+  border-right: 1px solid var(--rim);
+}
+.run-head,
+.pending h2,
+.run-day h3,
+.unit,
+.unit > a,
+.stamp {
+  display: flex;
+  align-items: center;
+}
+.run-head {
+  justify-content: space-between;
+  margin: 0 0 23px;
+}
+.run-head h2 {
+  font-size: 23px;
+  letter-spacing: -0.035em;
+  font-weight: 610;
+  line-height: 1.2;
+}
+.run-head a,
+.next-calendar {
+  font-size: 13px;
+  font-weight: 500;
+}
+.run-head a .ic:last-child,
+.next-calendar .ic {
+  width: 12px;
+}
+.run-day {
+  display: grid;
+  grid-template-columns: 52px minmax(0, 1fr);
+  gap: 20px;
+  position: relative;
+  padding-bottom: 22px;
+}
+.run-day:before {
+  position: absolute;
+  top: 62px;
+  bottom: 7px;
+  left: 25px;
+  content: "";
+  width: 1px;
+  background: var(--bg3);
+}
+.stamp {
+  position: relative;
+  height: 55px;
+  align-self: start;
+  border-radius: 11px;
+  font-size: 22px;
+  line-height: 1.1;
+  letter-spacing: -0.045em;
+  font-weight: 620;
+  justify-content: center;
+  flex-direction: column;
+  gap: 3px;
+  color: var(--grey2);
+  border: 1px solid var(--rim);
+  background: var(--bg1);
+}
+.stamp span {
+  font: 550 11px var(--font-mono);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+.current > .stamp {
+  background: var(--accent-text);
+  color: var(--bg0);
+}
+.run-day h3 {
+  gap: 11px;
+  font-size: 17px;
+  line-height: 1.4;
+  margin: 0 0 8px;
+  font-weight: 600;
+  letter-spacing: -0.018em;
+}
+.run-day.current h3 {
+  color: var(--accent-text);
+}
+.run-day h3 time {
+  font-size: 13.5px;
+  font-weight: 430;
+  letter-spacing: 0;
+  color: var(--grey1);
+}
+.unit {
+  border-bottom: 1px solid var(--rim);
+  gap: 12px;
+  padding: 0 8px;
+  min-height: 48px;
+}
+.unit:has(a:hover),
+.unit.current {
+  background: var(--selected);
+  border-radius: 7px;
+}
+.unit > a {
+  display: grid;
+  flex: 1;
+  grid-template-columns: minmax(0, 1fr) auto auto 14px;
+  gap: 12px;
+  min-width: 0;
+  color: var(--fg);
+  font-size: 15px;
+  padding: 11px 0;
+}
+.unit > a > .ic {
+  grid-column: 4;
+  width: 13px;
+  color: var(--grey0);
+}
+.unit-title {
+  overflow-wrap: anywhere;
+  letter-spacing: -0.01em;
+  font-weight: 510;
+  line-height: 1.45;
+}
+.unit-place {
+  grid-column: 2;
+  font-size: 12.5px;
+  color: var(--grey1);
+}
+.unit-time {
+  grid-column: 3;
+  font: 500 12px var(--font-mono);
+  text-align: right;
+  min-width: 100px;
+  color: var(--grey1);
+}
+.unit .due,
+.clash {
+  color: var(--orange);
+}
+.unit small {
+  font-size: 12.5px;
+  color: var(--grey1);
+  font-weight: 430;
+  display: block;
+}
+.unit-time:not(.due):has(time) {
+  color: var(--green);
+}
+.meeting {
+  background: color-mix(in srgb, var(--blue) 6%, transparent);
+  border-radius: 7px;
+  margin: 5px 0;
+  border: 0;
+  box-shadow: inset 2px 0 var(--blue);
+  padding-left: 12px;
+}
+.meeting > .ic {
+  color: var(--blue);
+  width: 17px;
+  height: 17px;
+}
+.meeting .unit-time {
+  color: var(--blue);
+}
+.clash {
+  display: inline-block;
+  margin-left: 12px;
+  background: var(--bg-orange);
+  font-size: 11.5px;
+  letter-spacing: 0;
+  font-weight: 520;
+  vertical-align: middle;
+  border-radius: 5px;
+  padding: 2px 7px;
+}
+.agenda-rail {
+  padding: 24px 0;
+}
+.agenda-rail .addl {
+  margin-inline: 20px;
+}
+.agenda-rail .pending {
+  margin-top: 23px;
+}
+.daily .pending h2 {
+  font-size: 16px;
+  color: var(--fg);
+  padding-bottom: 13px;
+}
+.daily .pending h2 .ic {
+  color: var(--accent-text);
+  width: 17px;
+  height: 17px;
+}
+.daily .pending:first-of-type h2 .ic {
+  color: var(--orange);
+}
+.daily .pending .list > .row {
+  padding: 13px 20px;
+}
+.daily .pending .sub {
+  padding: 12px 20px;
+}
+.sort-badge {
+  color: var(--wait-yellow);
+}
+.daily .task-row .late,
+.unit .late {
+  color: var(--red);
+}
+.run-head h2 {
+  margin: 0;
+}
+.daily .task-row.on .chk.sort {
+  border-color: var(--wait-yellow);
+}
+.daily .task-head .btn:not(.danger) {
+  color: var(--accent-text);
+  background: var(--selected);
+}
+.daily .task-head .btn .ic {
+  width: 15px;
+  height: 15px;
+}
+.daily .addl .btn:not(:disabled) {
+  border-color: var(--accent-text);
+}
+.daily .daily-back {
+  flex: none;
+  margin: 0;
+  padding: 15px 17px;
+  background: var(--plane);
+  width: 100%;
+  border-bottom: 1px solid var(--rim);
+}
+.daily .note-read .note-foot,
+.daily .task-read .task-foot {
+  margin-bottom: 16px;
+}
+@media (max-width: 1140px) {
+  .daily {
+    --space: 20px;
+  }
+  .daily .daily-columns {
+    grid-template-columns: minmax(294px, 38%) minmax(0, 1fr);
+  }
+  .daily .task-read .task-head {
+    flex-wrap: wrap;
+  }
+  .daily .task-head h1 {
+    flex-basis: 80%;
+    min-width: 0;
+  }
+  .daily .task-head .btn {
+    margin-top: 5px;
+  }
+  .daily .task-lines > div {
+    padding-inline: 11px;
+  }
+  .daily .task-lines {
+    grid-template-columns: 1.45fr 1fr 0.9fr;
+  }
+  .daily .task-lines dd {
+    font-size: 13px;
+  }
+  .daily .task-bar {
+    gap: 6px;
+  }
+  .daily .views {
+    gap: 5px;
+  }
+  .daily .views > a,
+  .daily .views summary {
+    font-size: 13px;
+  }
+  .daily .task-bar .page-head {
+    gap: 6px;
+  }
+  .daily .task-bar .btn {
+    padding-inline: 6px;
+  }
+  .daily .task-area {
+    padding-inline: 7px;
+  }
+  .daily .read-focus {
+    top: 14px;
+  }
+  .daily .agenda-grid:not(.inspecting) {
+    grid-template-columns: minmax(0, 1fr) minmax(275px, 34%);
+  }
+  .run-day {
+    gap: 13px;
+    grid-template-columns: 43px minmax(0, 1fr);
+  }
+  .run-day:before {
+    left: 21px;
+  }
+  .unit {
+    gap: 10px;
+    padding-inline: 5px;
+  }
+  .unit.meeting {
+    padding-left: 9px;
+  }
+  .unit > a {
+    gap: 3px 7px;
+    grid-template-columns: minmax(0, 1fr) auto;
+    font-size: 14px;
+  }
+  .unit > a > .ic {
+    display: none;
+  }
+  .unit-place {
+    grid-column: 1;
+    font-size: 12px;
+  }
+  .unit-time {
+    grid-row: 1;
+    grid-column: 2;
+    min-width: 0;
+  }
+  .daily .todo-rack .list > .row,
+  .daily .pending .list > .row {
+    padding-inline: 15px;
+  }
+  .daily .todo-rack > :is(.addl, .sub, .err),
+  .daily .agenda-rail .addl {
+    margin-inline: 15px;
+  }
+  .daily .task-head .ttl {
+    min-width: 75%;
+  }
+  .daily .note-catalog .filters {
+    padding-inline: 12px;
+  }
+  .daily .note-catalog .filters select {
+    padding-inline: 4px;
+  }
+}
+@media (min-width: 721px) and (max-width: 960px) {
+  .daily {
+    --space: 15px;
+  }
+  .daily:not(.daybook) .daily-columns {
+    grid-template-columns: minmax(225px, 40%) minmax(0, 1fr);
+  }
+  .daily .daily-reader {
+    padding-inline: 16px;
+  }
+  .daily .agenda-grid:not(.inspecting) {
+    grid-template-columns: minmax(0, 1fr) 234px;
+  }
+  .daily .agenda-grid .run-day {
+    display: block;
+  }
+  .daily .agenda-grid .run-day:before,
+  .daily .stamp {
+    display: none;
+  }
+  .daily .unit,
+  .daily .unit > a {
+    gap: 5px;
+  }
+  .daily .unit .unit-time {
+    grid-row: 2;
+    grid-column: 1 / span 2;
+    text-align: left;
+  }
+  .daily .unit .unit-place {
+    display: none;
+  }
+  .daily .unit-title {
+    grid-column: 1/-1;
+  }
+  .daily .unit .clash {
+    margin-left: 6px;
+  }
+  .daily .meeting {
+    padding-left: 8px;
+  }
+  .daily .run-head h2 {
+    font-size: 19px;
+  }
+  .daily .task-lines {
+    display: flex;
+    flex-direction: column;
+    padding: 7px 0;
+  }
+  .daily .task-lines > div {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 8px 12px;
+    border-left: none;
+  }
+  .daily .task-lines dt {
+    flex: 0 0 89px;
+  }
+  .daily .task-lines dd {
+    margin: 0;
+    overflow-wrap: anywhere;
+  }
+  .daily .task-head h1 {
+    flex-basis: 75%;
+  }
+  .daily .note-catalog .filters {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .daily .note-catalog .filters select:last-child {
+    grid-column: 1/-1;
+  }
+  .daily .daily-deck {
+    gap: 7px;
+  }
+  .daily .daily-deck > a {
+    font-size: 12px;
+    padding: 7px;
+  }
+  .daily .catalog-count {
+    letter-spacing: 0;
+  }
+  .daily .task-bar .page-head {
+    max-width: none;
+  }
+  .daily .task-area {
+    max-width: 110px;
+  }
+  .daily .note-catalog .list > .row {
+    padding-inline: 12px;
+    gap: 7px;
+  }
+  .daily .note-meta {
+    padding-right: 76px;
+  }
+}
+@media (max-width: 720px) {
+  .daily {
+    --side-inset: 17px;
+    --space: 17px;
+  }
+  .daily .daily-kicker {
+    font-size: 10px;
+    letter-spacing: 0.075em;
+    gap: 6px;
+  }
+  .daily .daily-kicker .ic {
+    height: 14px;
+    width: 14px;
+  }
+  .daily .signal-name h1 {
+    font-size: 29px;
+    line-height: 1.1;
+    margin: 4px 0 11px;
+  }
+  .daily .daily-deck {
+    gap: 9px;
+    font-size: 12px;
+    flex-wrap: wrap;
+    white-space: nowrap;
+  }
+  .daily .daily-deck > a {
+    font-size: 12px;
+    padding: 6px 8px;
+    gap: 4px;
+  }
+  .daily .daily-deck > span + span:before {
+    margin: 0;
+  }
+  .daily .daily-deck > span {
+    gap: 6px;
+  }
+  .daily .daily-columns,
+  .daily.tasks .daily-columns,
+  .daily.tasks.daybook .daily-columns {
+    display: flex;
+    flex-direction: column;
+  }
+  .daily .note-catalog,
+  .daily .daily-reader,
+  .daily .todo-rack,
+  .daily .agenda-grid {
+    flex: 1;
+    border: 0;
+  }
+  .daily .note-catalog .filters {
+    gap: 8px;
+    padding: 14px 14px 9px;
+  }
+  .daily .note-catalog .filters select {
+    padding: 8px 6px;
+  }
+  .daily .daily-search {
+    padding: 8px 12px;
+  }
+  .daily .catalog-count {
+    padding: 6px 15px 9px;
+  }
+  .daily .note-catalog .list > .row {
+    padding: 14px;
+  }
+  .daily .daily-reader {
+    padding-inline: 17px;
+    scrollbar-gutter: auto;
+  }
+  .daily .note-meta {
+    padding: 0;
+  }
+  .daily .note-read > .page-head {
+    margin: 10px 0 16px;
+    padding-bottom: 15px;
+  }
+  .daily .note-read > .page-head h1 {
+    font-size: 25px;
+    margin-bottom: 0;
+  }
+  .daily .note-read .md {
+    font-size: 16px;
+    line-height: 1.63;
+  }
+  .daily .note-read .md :is(h1, h2, h3) {
+    font-size: 18px;
+  }
+  .daily .note-edit textarea.ta {
+    min-height: 195px;
+  }
+  .daily.tasks .task-bar {
+    min-height: 53px;
+    flex-wrap: nowrap;
+    padding-inline: 13px;
+    gap: 6px;
+  }
+  .daily.tasks .task-bar .page-head {
+    max-width: 44%;
+    width: auto;
+  }
+  .daily.tasks .task-bar .task-area {
+    width: 107px;
+    padding-inline: 4px;
+    height: 35px;
+  }
+  .daily.tasks .task-bar .btn {
+    height: 35px;
+    padding-inline: 7px;
+  }
+  .daily .views {
+    gap: 5px;
+  }
+  .daily .views > a,
+  .daily .views summary {
+    min-height: 52px;
+    font-size: 13px;
+    padding: 0 3px;
+  }
+  .daily .views .count {
+    font-size: 11px;
+    padding: 1px 5px;
+  }
+  .daily .views .view-menu {
+    min-width: 150px;
+    left: auto;
+    right: 0;
+    top: calc(100% + 3px);
+    z-index: 5;
+  }
+  .daily .views .view-menu a {
+    min-height: 40px;
+  }
+  .daily .daily-columns .agenda-grid {
+    display: flex;
+    flex-direction: column;
+    overflow: auto;
+  }
+  .agenda-switch {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 12px 15px 10px;
+  }
+  .agenda-switch button,
+  .agenda-switch a {
+    border: 0;
+    padding: 8px 9px;
+    border-radius: 7px;
+    font-size: 13.5px;
+    font-weight: 510;
+    color: var(--grey2);
+    background: none;
+    display: grid;
+    place-items: center;
+    min-height: 36px;
+  }
+  .agenda-switch button[aria-pressed="true"] {
+    color: var(--accent-text);
+    background: var(--selected);
+  }
+  .agenda-switch a {
+    margin-left: auto;
+    color: var(--accent-text);
+  }
+  .agenda-switch a .ic {
+    height: 19px;
+    width: 19px;
+  }
+  .daily .agenda-grid > .addl {
+    margin: 0 15px 13px;
+  }
+  .daily .addl input {
+    padding: 8px 0;
+  }
+  .daily .agenda-rail {
+    padding: 0;
+    flex: 1;
+  }
+  .agenda-rail .pending {
+    margin-top: 10px;
+  }
+  .daily .calendar-run {
+    flex: 1;
+    padding: 16px 14px 27px;
+    scrollbar-gutter: auto;
+    border: 0;
+    border-top: 1px solid var(--rim);
+  }
+  .run-head {
+    display: none;
+  }
+  .run-day {
+    gap: 12px;
+    grid-template-columns: 37px minmax(0, 1fr);
+    padding-bottom: 16px;
+  }
+  .run-day:before {
+    left: 18px;
+    top: 53px;
+  }
+  .stamp {
+    height: 46px;
+    font-size: 18px;
+    border-radius: 8px;
+  }
+  .stamp span {
+    font-size: 10px;
+  }
+  .run-day h3 {
+    font-size: 16px;
+    margin-bottom: 4px;
+    gap: 8px;
+  }
+  .run-day h3 time {
+    font-size: 12.5px;
+  }
+  .unit {
+    padding-inline: 2px;
+    gap: 8px;
+  }
+  .unit > a {
+    padding: 9px 0;
+    line-height: 1.4;
+  }
+  .unit .unit-time {
+    font-size: 11.5px;
+  }
+  .unit.meeting {
+    padding-inline: 8px;
+  }
+  .meeting .unit-title {
+    grid-column: 1/3;
+  }
+  .meeting .unit-time {
+    grid-row: 2;
+    grid-column: 1/3;
+    text-align: left;
+  }
+  .meeting .unit-place {
+    display: none;
+  }
+  .daily .task-head h1 {
+    font-size: 24px;
+    flex: 1;
+    overflow-wrap: anywhere;
+  }
+  .daily .task-head .big {
+    width: 23px;
+    height: 23px;
+  }
+  .daily .task-read > .task-meta {
+    margin-bottom: 12px;
+  }
+  .daily .task-meta {
+    gap: 6px 8px;
+  }
+  .daily .task-lines {
+    margin-block: 18px;
+    padding-block: 12px;
+    grid-template-columns: minmax(0, 1.45fr) 1fr 0.74fr;
+  }
+  .daily .task-lines > div {
+    padding-inline: 9px;
+  }
+  .daily .task-lines dt {
+    font-size: 12px;
+    gap: 4px;
+  }
+  .daily .task-lines dd {
+    font-size: 12.5px;
+  }
+  .daily .task-lines .ic {
+    width: 14px;
+  }
+  .daily .todo-rack {
+    padding-top: 15px;
+  }
+  .daily .todo-rack .tgrp {
+    padding: 5px 15px 8px;
+  }
+  .daily .todo-rack .list > .row {
+    padding-block: 12px;
+  }
+  .daily .task-edit > .acts,
+  .daily .note-edit > .acts {
+    padding: 11px 0;
+  }
+}
+@media (max-width: 375px) {
+  .daily .daily-deck {
+    gap: 6px;
+  }
+  .daily .daily-deck > a {
+    padding-inline: 6px;
+    font-size: 11.5px;
+  }
+  .daily .daily-deck > a .ic {
+    display: none;
+  }
+  .daily .daily-deck > span {
+    gap: 4px;
+    font-size: 11px;
+  }
+  .daily .signal-name {
+    width: 68%;
+  }
+  .daily .daily-kicker {
+    font-size: 9.5px;
+  }
+  .daily .views > a,
+  .daily .views summary {
+    font-size: 12.5px;
+  }
+  .daily .daily-columns .task-lines dt .ic {
+    display: none;
+  }
+  .daily .task-lines {
+    grid-template-columns: minmax(0, 1.45fr) 1fr 0.68fr;
+  }
+  .daily .note-catalog .filters select {
+    padding-inline: 3px;
+  }
+  .daily.tasks .task-bar {
+    padding-inline: 9px;
+  }
+  .daily .views .view-menu {
+    right: -30px;
+  }
+  .daily .unit {
+    padding-inline: 0;
+  }
+  .daily .meeting {
+    padding-inline: 6px;
+  }
+}
+@media (max-height: 530px) {
+  .daily:not(.single) {
+    height: auto;
+    min-height: 100%;
+  }
+  .daily .daily-reader,
+  .daily .todo-rack,
+  .daily .catalog-rows,
+  .daily .calendar-run,
+  .daily .agenda-rail {
+    overflow: visible;
+  }
+  .daily .daily-columns {
+    flex: auto;
+  }
+}
+@media (max-width: 720px) {
+  .notebooks .note-read > .page-head {
+    gap: 6px 4px;
+  }
+  .notebooks .note-read > .page-head h1 {
+    margin-bottom: 8px;
+  }
+  .notebooks .note-read > .page-head .btn {
+    padding: 8px 5px;
+    font-size: 12.5px;
+    gap: 5px;
+  }
+  .notebooks .note-read > .page-head .btn:first-of-type:not(.danger) {
+    padding-inline: 9px;
+  }
+  .notebooks .note-read > .page-head .ic {
+    width: 14px;
+    height: 14px;
+  }
+  .daily .task-read .task-head h1 {
+    flex: 1;
+  }
+}
+@media (max-width: 359px) {
+  .notebooks .note-read > .page-head .btn:nth-of-type(n + 2) .ic {
+    display: none;
+  }
+  .notebooks .note-read > .page-head .btn {
+    font-size: 12px;
+  }
+}
+@media (max-width: 720px) {
+  .daily .task-read .task-foot {
+    margin-top: 18px;
+  }
+  .daily .note-meta {
+    gap: 4px 8px;
+    font-size: 12.5px;
+  }
+  .daily .note-meta span + span:before {
+    display: none;
+  }
+}
+@media (min-width: 721px) and (max-width: 960px) {
+  .daily .run-head a {
+    font-size: 12px;
+  }
+  .daily .run-head {
+    flex-wrap: wrap;
+    gap: 5px;
+  }
+}
+.daily .note-read .md table {
+  min-width: 100%;
+  font-size: 15px;
+}
+.daily .note-read .md th,
+.daily .note-read .md td {
+  padding: 9px 11px;
+}
+.daily .note-read .md th {
+  color: var(--fg);
+  font-size: 14px;
+  font-weight: 560;
+}
+.daily .note-read .md tbody tr:nth-child(even) td {
+  background: color-mix(in srgb, var(--bg1) 45%, transparent);
+}
+
+.notebooks > .notice {
+  margin: 8px var(--side-inset);
+}
+.notebooks .catalog-rows .ghd {
+  padding-inline: 18px;
+}
+.notebooks .filters:not(:has(select:nth-of-type(3))) {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.notebooks .daily-columns > .empty {
+  align-self: start;
+  margin: var(--space);
+}
+.daily .unit-place {
+  overflow-wrap: anywhere;
+}
+.daily .agenda-grid.inspecting {
+  display: flex;
+  flex-direction: column;
+  overflow: auto;
+  border-right: 1px solid var(--rim);
+}
+.inspecting .calendar-run,
+.inspecting .agenda-rail {
+  flex: none;
+  overflow: visible;
+  border: none;
+}
+.inspecting .agenda-rail:has([aria-current]) {
+  order: -1;
+}
+.daily .daily-reader {
+  overflow-wrap: anywhere;
+}
+
+.daily .daily-reader:has(.note-edit, .rev, .note-make) .read-focus {
+  position: static;
+  margin: 0 0 12px auto;
+}
+.daily .crumb {
+  margin-bottom: 0;
+}
+.daily .agenda-grid.inspecting .unit > a {
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 3px 8px;
+}
+.inspecting .unit-place {
+  grid-column: 1;
+}
+.inspecting .unit-time {
+  grid-row: 1;
+  grid-column: 2;
+  min-width: 0;
+}
+.inspecting .unit > a > .ic {
+  display: none;
+}
+.daily .inspecting .run-head {
+  flex-wrap: wrap;
+  gap: 8px;
+}
+@media (max-width: 960px) {
+  .daily .inspecting .meeting .unit-time {
+    grid-column: 1/-1;
+    grid-row: 2;
+  }
+}
+@media (max-width: 720px) {
+  .daily .daily-deck:has(a) {
+    width: max-content;
+    max-width: 120%;
+  }
+}

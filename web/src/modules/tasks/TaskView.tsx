@@ -4,9 +4,10 @@ import type { Area } from '../../api/types.ts'
 import { day, period, stamp } from '../../components/dates.ts'
 import Dialog from '../../components/Dialog.tsx'
 import Field from '../../components/Field.tsx'
+import { dateBook, clockFace, listMark } from '../../components/glyphs.tsx'
 import { from } from '../../components/history.ts'
 import Links from '../../components/Links.tsx'
-import { TrashIcon } from '../../components/icons.tsx'
+import { EditIcon, TrashIcon } from '../../components/icons.tsx'
 import { Markdown } from '../../components/Markdown.tsx'
 import Section from '../../components/Section.tsx'
 import { useNarrow } from '../../components/useNarrow.ts'
@@ -117,12 +118,12 @@ export default function TaskView({ task, now, areas, onChange, onOutsideView, on
     <>
       {onChange && (
         <button className="btn" onClick={() => editing({ ...task, from: task })}>
-          Edit
+          <EditIcon/> Edit
         </button>
       )}
       {onTrash && (
         <button className="btn danger" disabled={sending} onClick={() => void send(onTrash)}>
-          Trash
+          <TrashIcon/> Trash
         </button>
       )}
     </>
@@ -162,19 +163,19 @@ export default function TaskView({ task, now, areas, onChange, onOutsideView, on
         {alert}
         <dl className="task-lines">
           <div>
-            <dt>Planned</dt>
+            <dt>{dateBook}Planned</dt>
             <dd>{task.planned_from ? `${period(task.planned_from, task.planned_to)}${task.planned_time && ` at ${task.planned_time}`}` : 'Not planned'}</dd>
           </div>
           <div>
-            <dt>Deadline</dt>
+            <dt>{clockFace}Deadline</dt>
             <dd className={task.deadline && task.deadline < now.date && !done ? 'late' : undefined}>{task.deadline ? day(task.deadline) : 'None'}</dd>
           </div>
           <div>
-            <dt>List</dt>
+            <dt>{listMark}List</dt>
             <dd>{onList[task.list]}</dd>
           </div>
         </dl>
-        {task.notes ? <Markdown text={task.notes} /> : <p className="task-none">No notes</p>}
+        {task.notes ? <><h2 className="task-notes">Notes</h2><Markdown text={task.notes} /></> : <p className="task-none">No notes</p>}
       </>
     )
 

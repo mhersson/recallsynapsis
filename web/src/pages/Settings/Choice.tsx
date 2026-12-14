@@ -1,9 +1,16 @@
+import type { ReactNode } from 'react'
 import Seg from '../../components/Seg.tsx'
 
 // One choice of a few under its label, with a note when given.
-export default function Choice<T extends string>({ label, options, value, onChange, note }: {
+export default function Choice<T extends string>({
+  label,
+  options,
+  value,
+  onChange,
+  note,
+}: {
   label: string
-  options: [T, string][]
+  options: [T, ReactNode][]
   value: T
   onChange: (v: T) => void
   note?: string

@@ -1,6 +1,6 @@
 import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { listNotes, note } from '../../dev/fixtures.ts'
+import { listNotes, note, searchNotes } from '../../dev/fixtures.ts'
 import { open } from '../../test-app.tsx'
 import { FakeEventSource, json, narrow, type Call } from '../../test-server.ts'
 import type { Note, Row } from './api.ts'
@@ -33,7 +33,7 @@ const note1 = () => within(screen.getByRole('main').querySelector<HTMLElement>('
 const selects = () => main().getAllByRole('combobox') as HTMLSelectElement[]
 const lists = (calls: Call[]) => calls.filter((c) => c.path.startsWith('/api/notes?inbox=false')).map((c) => c.path)
 const writes = (calls: Call[]) => calls.filter((c) => c.method !== 'GET').map((c) => [c.method, c.path, c.body])
-// Edit, Archive and Trash, in the head of a note on desktop and at its foot on a phone.
+// Filed notes keep their actions in the head. Archived and trashed notes use the phone footer.
 const tools = () => [...screen.getByRole('main').querySelectorAll<HTMLElement>('.note-read > .page-head .btn, .note-foot .btn')]
 // The editor's buttons come last on the note, the save first here: Save and Cancel, or, after a refused save, Save mine
 // over it and Give up mine. On desktop the save stands last, at the right, and on a phone first.
@@ -41,6 +41,24 @@ const acts = () => {
   const [a, b] = note1().getAllByRole('button').slice(-2)
   return window.matchMedia('(max-width: 720px)').matches ? [a, b] : [b, a]
 }
+
+test('a body match beyond the first page opens in Notes and an archived hit stays out', async () => {
+  narrow(false)
+  const notes = Array.from({ length: 50 }, (_, i) => filed(i + 1, i))
+  notes.push(filed(51, 51, { body: 'needle' }), filed(52, 52, { body: 'needle', archived_at: new Date().toISOString() }))
+  const calls = server(notes, (c) => {
+    if (c.path === '/api/search?q=needle') return json({ groups: [{ module: 'notes', hits: searchNotes(notes, 'needle', null) }] })
+  })
+  const { where } = await open('/notes')
+  expect(rows()).toHaveLength(50)
+  await userEvent.type(main().getByRole('searchbox'), 'needle')
+  await waitFor(() => expect(rows().map((r) => r.getAttribute('href'))).toEqual(['/notes/51?q=needle']))
+  await userEvent.click(rows()[0])
+  await waitFor(() => expect(where()).toBe('/notes/51?q=needle'))
+  await userEvent.clear(main().getByRole('searchbox'))
+  await waitFor(() => expect(rows()).toHaveLength(50))
+  expect(writes(calls)).toEqual([])
+})
 
 test('the Notes list asks for the filed notes, and opens the newest beside them, or the one picked', async () => {
   narrow(false)

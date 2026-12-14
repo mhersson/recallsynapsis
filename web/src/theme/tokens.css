@@ -1,4 +1,4 @@
-/* The only file that writes a colour out. Selector order matters: the palette
+/* The interface palette tokens. Selector order matters: the palette
    blocks share a specificity with the theme block, so a later one wins. */
 
 /* Copper - dark palette. Cool neutral greys with a copper accent; the state
@@ -36,10 +36,14 @@
   --red: #ffb0bc;
   --orange: #f57f0a;
   --yellow: #f2cf8f;
-  --green: #a7dfbb;
-  --aqua: #f2a17e;
-  --blue: #b3c4ff;
-  --purple: #d2b9ed;
+  --map-green: #a7dfbb;
+  --green: var(--map-green);
+  --map-aqua: #f2a17e;
+  --aqua: var(--map-aqua);
+  --map-blue: #b3c4ff;
+  --blue: var(--map-blue);
+  --map-purple: #d2b9ed;
+  --purple: var(--map-purple);
 
   /* Fonts - self-hosted via @font-face declarations in base.css; woff2
      binaries under public/fonts/<family>/. System font stacks are retained
@@ -136,10 +140,14 @@
   --red: #f38ba8; /* red */
   --orange: #fab387; /* peach */
   --yellow: #f9e2af; /* yellow */
-  --green: #a6e3a1; /* green */
-  --aqua: #94e2d5; /* teal */
-  --blue: #89b4fa; /* blue */
-  --purple: #cba6f7; /* mauve */
+  --map-green: #a6e3a1;
+  --green: var(--map-green); /* green */
+  --map-aqua: #94e2d5;
+  --aqua: var(--map-aqua); /* teal */
+  --map-blue: #89b4fa;
+  --blue: var(--map-blue); /* blue */
+  --map-purple: #cba6f7;
+  --purple: var(--map-purple); /* mauve */
 }
 
 /* Catppuccin Latte - light palette */
@@ -174,13 +182,13 @@
   --orange: #fe640b; /* peach */
   --yellow: #df8e1d; /* yellow */
   --green: #40a02b; /* green */
-  --aqua: #179299; /* teal */
-  --accent-text: color-mix(in oklab, var(--aqua) 65%, black);
+  --aqua: #106a70; /* teal */
+  --accent-text: color-mix(in oklab, var(--aqua) 90%, black);
   --blue: #1e66f5; /* blue */
   --purple: #8839ef; /* mauve */
 }
 
-/* Ex Libris. Cool ink, lilac, and the warm light of the reading room. */
+/* Ex Libris. Cool ink and lilac. */
 [data-palette="exlibris"] {
   --bg-dim: #10121e;
   --bg0: #191c2c;
@@ -204,10 +212,14 @@
   --red: #ff97ac;
   --orange: #ffa789;
   --yellow: #ffca80;
-  --green: #72dfc1;
-  --aqua: #bba5ff;
-  --blue: #93c6ff;
-  --purple: #ecaae7;
+  --map-green: #72dfc1;
+  --green: var(--map-green);
+  --map-aqua: #bba5ff;
+  --aqua: var(--map-aqua);
+  --map-blue: #93c6ff;
+  --blue: var(--map-blue);
+  --map-purple: #ecaae7;
+  --purple: var(--map-purple);
 }
 
 [data-palette="exlibris"][data-theme="light"] {
@@ -239,48 +251,40 @@
   --purple: #903583;
 }
 
-/* Artwork stays in twilight in either mode. */
+/* The map keeps a dark backdrop in both modes. */
 :root {
   --sky: #382032;
   --haze: #9c4c52;
   --ridge: #572d41;
-  --lake: #d56f55;
   --pines: #25172b;
-  --sun: #ffac72;
-  --snow: #ffe1bf;
   --stars: #fff9ed;
-  --lit: #ffdc87;
   --shade: #090c22;
-  --soft-fade: #0005;
   --shadow: 0 4px 16px color-mix(in srgb, var(--shade) 7%, transparent);
   --line: color-mix(in srgb, var(--fg) 14%, var(--bg0));
   --control: color-mix(in srgb, var(--fg) 51%, var(--bg0));
-  --selected: color-mix(in srgb, var(--accent-text) 12%, var(--bg0));
+  --selected: var(--bg-visual);
+  --rim: color-mix(in srgb, var(--fg) 12%, var(--bg0));
+  --plane: color-mix(in srgb, var(--bg0) 80%, var(--bg-dim));
 }
 
 [data-palette="exlibris"] {
   --sky: #23204f;
   --haze: #7657c3;
   --ridge: #483778;
-  --lake: #ca83d0;
   --pines: #141537;
-  --sun: #ff9979;
-  --snow: #ffd7c0;
 }
 
 [data-palette="catppuccin"] {
   --sky: #202444;
   --haze: #4663a5;
   --ridge: #304371;
-  --lake: #699bbe;
   --pines: #141b34;
-  --sun: #91ebdf;
-  --snow: #d4fff9;
   --grey0: #b9beda;
   --grey1: #bfc6e7;
   --grey2: #c9d2f0;
   --red: #ffabc0;
-  --blue: #a2c9ff;
+  --map-blue: #a2c9ff;
+  --blue: var(--map-blue);
 }
 
 [data-palette="catppuccin"][data-theme="light"] {
@@ -294,3 +298,149 @@
   --blue: #234fb4;
   --purple: #7032b5;
 }
+
+[data-palette="stratus"] {
+  --sky: #10285d;
+  --haze: #1647bb;
+  --ridge: #0e2d6d;
+  --pines: #0c1b38;
+  --bg-dim: #0b1221;
+  --bg0: #131e32;
+  --bg1: #18263d;
+  --bg2: #20304a;
+  --bg3: #293b58;
+  --bg4: #435572;
+  --bg5: #6f829f;
+  --fg: #edf3ff;
+  --grey0: #a7b7d1;
+  --grey1: #adbed7;
+  --grey2: #c0cfea;
+  --red: #ff95a7;
+  --orange: #ffb984;
+  --yellow: #f9c777;
+  --map-green: #55dfb9;
+  --green: var(--map-green);
+  --map-aqua: #8fbaff;
+  --aqua: var(--map-aqua);
+  --map-blue: #84b7ff;
+  --blue: var(--map-blue);
+  --map-purple: #baabff;
+  --purple: var(--map-purple);
+  --bg-red: #3c2034;
+  --bg-yellow: #382f23;
+  --bg-green: #103537;
+  --bg-blue: #1d3459;
+  --bg-purple: #2c2851;
+  --bg-aqua: #1a3054;
+  --bg-orange: #392b20;
+  --bg-visual: #284171;
+}
+
+[data-palette="stratus"][data-theme="light"] {
+  --bg-dim: #f2f5fa;
+  --bg0: #fff;
+  --bg1: #f6f8fc;
+  --bg2: #e9eef6;
+  --bg3: #dae2ef;
+  --bg4: #c2cddd;
+  --bg5: #8a9ab1;
+  --fg: #132341;
+  --grey0: #586b87;
+  --grey1: #506481;
+  --grey2: #3f5370;
+  --red: #b82b47;
+  --orange: #a04417;
+  --yellow: #8c5300;
+  --green: #067454;
+  --aqua: #184fd6;
+  --blue: #1854cc;
+  --purple: #6a40c9;
+  --bg-red: #ffedf1;
+  --bg-yellow: #fff3d9;
+  --bg-green: #e3f8f1;
+  --bg-blue: #e8f1ff;
+  --bg-purple: #f1edff;
+  --bg-orange: #ffefde;
+  --bg-aqua: #eaf1ff;
+  --bg-visual: #d5e5ff;
+}
+
+[data-palette="relay"] {
+  --sky: #262056;
+  --haze: #7449ab;
+  --ridge: #483584;
+  --pines: #121332;
+  --bg-dim: #0d1020;
+  --bg0: #171b32;
+  --bg1: #1d223c;
+  --fg: #f4f4ff;
+  --map-aqua: #b6a3ff;
+  --aqua: var(--map-aqua);
+  --grey0: #aab4d4;
+  --bg-visual: #2c2851;
+  --red: #ff8ba8;
+  --yellow: #ffc578;
+  --map-green: #55e6b4;
+  --green: var(--map-green);
+  --bg2: #282d48;
+  --bg3: #353e5e;
+  --bg4: #4d5673;
+  --bg5: #677194;
+  --grey1: #bac4e5;
+  --grey2: #d2d8ec;
+  --orange: #ffb995;
+  --map-blue: #92ccff;
+  --blue: var(--map-blue);
+  --map-purple: #e5adfa;
+  --purple: var(--map-purple);
+  --bg-red: #432539;
+  --bg-yellow: #392d29;
+  --bg-green: #153639;
+  --bg-blue: #1c3353;
+  --bg-purple: #32294d;
+  --bg-orange: #3f2c30;
+  --bg-aqua: #2d2952;
+}
+
+[data-palette="relay"][data-theme="light"] {
+  --bg-dim: #f4f5fb;
+  --bg0: #ffffff;
+  --bg1: #f7f8fd;
+  --fg: #1a203e;
+  --aqua: #5940c9;
+  --grey0: #596481;
+  --bg-visual: #efedff;
+  --red: #b12750;
+  --yellow: #8c5002;
+  --green: #057453;
+  --bg2: #e8eaf5;
+  --bg3: #d7dcec;
+  --bg4: #b9c4da;
+  --bg5: #929db9;
+  --grey1: #525c79;
+  --grey2: #454e68;
+  --orange: #963f23;
+  --blue: #2856a9;
+  --purple: #823595;
+  --bg-red: #fdeaf2;
+  --bg-yellow: #fff2db;
+  --bg-green: #e0f6ed;
+  --bg-blue: #eaf2ff;
+  --bg-purple: #f7eaff;
+  --bg-orange: #ffede3;
+  --bg-aqua: #efedff;
+}
+
+.signal-cover {
+  --aqua: var(--map-aqua);
+  --blue: var(--map-blue);
+  --green: var(--map-green);
+  --purple: var(--map-purple);
+}
+
+/* Picker samples show each palette even before it is selected. */
+.swatch.copper { background: light-dark(#a83d17, #f2a17e); }
+.swatch.catppuccin { background: light-dark(#106a70, #94e2d5); }
+.swatch.stratus { background: light-dark(#184fd6, #8fbaff); }
+.swatch.exlibris { background: light-dark(#6342be, #bba5ff); }
+.swatch.relay { background: light-dark(#5940c9, #b6a3ff); }

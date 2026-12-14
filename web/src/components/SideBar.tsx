@@ -19,8 +19,8 @@ export default function SideBar({ modules, action, onAction, live, area }: Props
   return (
     <nav className="side">
       <span className="brand">
-        <img src="/archivist.svg" alt="" width="54" height="56" />
-        <span>Recall <small>Synapsis</small></span>
+        <img src="/icon.svg" alt="" width="34" height="34" />
+        <span className="full-title">Recall Synapsis</span>
       </span>
       {action && (
         <button className="btn primary side-act" onClick={onAction}>

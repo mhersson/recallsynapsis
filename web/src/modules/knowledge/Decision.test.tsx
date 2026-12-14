@@ -203,8 +203,8 @@ test('Delete asks first, with Keep it holding the focus and Escape keeping the d
   await userEvent.click(within(screen.getByRole('dialog')).getAllByRole('button')[1])
   expect(writes()).toEqual([['DELETE', '/api/knowledge/7']])
   await waitFor(() => expect(where()).toBe('/areas/2?tab=decisions'))
-  const standing = () => [...screen.getByRole('main').querySelectorAll('.decisions > table .l a')].map((a) => a.getAttribute('href'))
-  await waitFor(() => expect(standing()).toEqual(['/decisions/6', '/decisions/5']))
+  const standing = () => [...screen.getByRole('main').querySelectorAll<HTMLElement>('.log-row.stands')].map((r) => Number(r.dataset.row))
+  await waitFor(() => expect(standing()).toEqual([6, 5]))
 })
 
 test('a delete the server refuses keeps the decision, with the server\'s line', async () => {

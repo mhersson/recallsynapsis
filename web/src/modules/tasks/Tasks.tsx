@@ -4,12 +4,15 @@ import { api, message } from '../../api/client.ts'
 import { nameOf, useAreas } from '../../api/areas.ts'
 import Count from '../../components/Count.tsx'
 import { add, at, clock, day } from '../../components/dates.ts'
-import { TrashIcon } from '../../components/icons.tsx'
+import { angle, dateBook } from '../../components/glyphs.tsx'
+import { AddIcon, TrashIcon } from '../../components/icons.tsx'
 import ListEnd from '../../components/ListEnd.tsx'
 import Masthead from '../../components/Masthead.tsx'
 import { back, useClose } from '../../components/useClose.ts'
 import { useNarrow } from '../../components/useNarrow.ts'
+import { useModules } from '../../session.ts'
 import AddLine from './AddLine.tsx'
+import Agenda from './Agenda.tsx'
 import { useMore, useOpen, useTask, type Fields, type Now, type Row, type Task } from './api.ts'
 import { week } from './dates.ts'
 import { line, project } from './line.tsx'
@@ -38,6 +41,8 @@ export default function Tasks() {
   const id = Number(useParams().id) || undefined
   const [params, setParams] = useSearchParams()
   const view = views.find(([v]) => v === params.get('view'))?.[0] ?? 'agenda'
+  const daybook = view === 'agenda'
+  const calendar = useModules().some((m) => m.name === 'calendar')
   const area = params.get('area') ?? ''
   const search = params.toString() ? `?${params}` : ''
   const close = useClose('/tasks' + search)
@@ -52,12 +57,12 @@ export default function Tasks() {
   const open = list?.tasks.filter(here) ?? []
   const done = useMore(view === 'done' && !alone ? new URLSearchParams({ done: 'true', ...(area && { area }) }).toString() : '')
   const shown = view === 'done' ? (done.list?.tasks ?? []).toSorted(latest) : open.sort(order)
-  const groups = list ? sortInto(view, shown, list.now) : []
-  // On desktop the view opens its first task by naming it in the address.
+  const groups = list && !daybook ? sortInto(view, shown, list.now) : []
+  // Agenda opens on the schedule. Other desktop views name their first task in the address.
   const first = (view === 'done' ? shown : groups.flatMap(([, ts]) => ts))[0]?.id
   useEffect(() => {
-    if (!narrow && !id && first) void navigate(`/tasks/${first}${search}`, { replace: true })
-  }, [narrow, id, first, search, navigate])
+    if (!daybook && !narrow && !id && first) void navigate(`/tasks/${first}${search}`, { replace: true })
+  }, [daybook, narrow, id, first, search, navigate])
 
   const to = (v: View, taskID?: number) => {
     const q = new URLSearchParams(Object.entries({ view: v === 'agenda' ? '' : v, area }).filter(([, x]) => x))
@@ -90,8 +95,7 @@ export default function Tasks() {
       return message(e)
     }
   }
-  // Moves a task to the trash at once, out of every list, and closes it: on a phone to where it was opened from, and on
-  // desktop to the view, which opens its first task.
+  // Return to where the task opened on a phone, or to the current view on desktop.
   async function trash(t: Task): Promise<string> {
     try {
       const answer = await api<Task>('POST', `/tasks/${t.id}/trash`)
@@ -117,7 +121,16 @@ export default function Tasks() {
     setRefused(await change(t, fields))
   }
   const row = (t: Row, bits: ReturnType<typeof line>) => (
-    <TaskRow key={t.id} t={t} to={`/tasks/${t.id}${search}`} bits={bits} agendaToday={view === 'agenda' ? now.date : undefined} on={t.id === id} done={t.state === 'done'} added={t.id === added} onRing={() => void tap(t, { done: t.state !== 'done' })} />
+    <TaskRow
+      key={t.id}
+      t={t}
+      to={`/tasks/${t.id}${search}`}
+      bits={bits}
+      on={t.id === id}
+      done={t.state === 'done'}
+      added={t.id === added}
+      onRing={() => void tap(t, { done: t.state !== 'done' })}
+    />
   )
 
   let listed
@@ -176,7 +189,17 @@ export default function Tasks() {
 
   const hint = about(view, now)
   const select = (
-    <select className="task-area" aria-label="Area" value={area} onChange={(e) => setParams(Object.entries({ view: params.get('view') ?? '', area: e.target.value }).filter(([, x]) => x), { replace: true })}>
+    <select
+      className="task-area"
+      aria-label="Area"
+      value={area}
+      onChange={(e) =>
+        setParams(
+          Object.entries({ view: params.get('view') ?? '', area: e.target.value }).filter(([, x]) => x),
+          { replace: true },
+        )
+      }
+    >
       <option value="">All areas</option>
       {areas
         .filter((a) => !a.archived || a.slug === area)
@@ -192,13 +215,18 @@ export default function Tasks() {
   const outside = !opened.task?.trashed_at && isDone !== (view === 'done') && !shown.some((t) => t.id === id)
   const matchView = (changed: boolean) => {
     if (!changed) void navigate(to(isDone ? 'done' : 'agenda', id), { replace: true })
-    else if (!narrow) void navigate(to(view), { replace: true })
+    else if (!narrow) void navigate(to(view, daybook ? open[0]?.id : undefined), { replace: true })
   }
   const task = opened.task ? (
     <TaskView
-      key={opened.task.id} task={opened.task} now={now} areas={areas}
-      onChange={(f) => change(opened.task!, f)} onOutsideView={outside ? matchView : undefined}
-      onTrash={() => trash(opened.task!)} onRestore={() => restore(opened.task!)}
+      key={opened.task.id}
+      task={opened.task}
+      now={now}
+      areas={areas}
+      onChange={(f) => change(opened.task!, f)}
+      onOutsideView={outside ? matchView : undefined}
+      onTrash={() => trash(opened.task!)}
+      onRestore={() => restore(opened.task!)}
     />
   ) : (
     opened.failed && (
@@ -207,24 +235,74 @@ export default function Tasks() {
       </p>
     )
   )
+  const addLine = view !== 'week' && view !== 'done' && (
+    <AddLine
+      key={view}
+      placeholder={`Add a task${view === 'agenda' ? '' : view === 'today' ? ' for today' : ` to ${views.find(([v]) => v === view)![1]}`}${area && `, in ${nameOf(areas, area)}`}`}
+      fields={{ ...(view === 'today' && { planned_from: now.date }), ...((view === 'soon' || view === 'someday') && { list: view }), ...(area && { area }) }}
+      onAdded={(t) => {
+        took(t)
+        setAdded(t.id)
+        // On desktop the task added opens beside the list; the line keeps the focus for the next.
+        if (!narrow) void navigate(`/tasks/${t.id}${search}`, { state: back })
+      }}
+    />
+  )
+  const notice = (refused || done.failed || failed) && (
+    <p role="alert" className="err">
+      {refused || done.failed || failed}
+    </p>
+  )
+  const dateLabel = at(now.date).toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'UTC' })
   // The task keeps its place in the page on a phone and on desktop, so turning a phone never ends an edit.
   return (
-    <div className={alone ? 'page narrow' : 'page tasks'}>
+    <div className={'daily tasks' + (daybook ? ' daybook' : '') + (alone ? ' single' : '')}>
       {alone ? (
         <div className="crumb">
-          <Link to={'/tasks' + search}>Tasks</Link> /
+          <Link className="daily-back" to={'/tasks' + search}>
+            {angle} {daybook ? 'Agenda' : 'Tasks'}
+          </Link>
         </div>
       ) : (
         <>
-          <Masthead title="Tasks" label={at(now.date).toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'UTC' })} />
+          <Masthead
+            title={daybook ? 'Agenda' : 'Tasks'}
+            label={
+              <>
+                {dateBook}
+                {dateLabel}
+              </>
+            }
+            deck={
+              daybook ? (
+                <>
+                  {calendar && (
+                    <Link state={back} to={'/calendar/new?day=' + now.date + (area ? '&area=' + encodeURIComponent(area) : '')}>
+                      <AddIcon /> New event
+                    </Link>
+                  )}
+                  <Link to={to('today')}>Today’s tasks {angle}</Link>
+                </>
+              ) : (
+                <>
+                  <span>{open.length} open</span>
+                  <span>{open.filter((t) => t.state === 'unsorted').length} to sort</span>
+                  <span>{open.filter((t) => t.deadline && t.deadline < now.date).length} overdue</span>
+                </>
+              )
+            }
+          />
           <div className="task-bar">
-            <TaskViews current={view} items={views.map(([v, label]) => {
-              // Done carries no count.
-              let count = 0
-              if (v === 'agenda') count = open.length
-              else if (v !== 'done') count = sortInto(v, open, now).reduce((sum, [, ts]) => sum + ts.length, 0)
-              return { view: v, label, to: to(v), count }
-            })} />
+            <TaskViews
+              current={view}
+              items={views.map(([v, label]) => {
+                // Done carries no count.
+                let count = 0
+                if (v === 'agenda') count = open.length
+                else if (v !== 'done') count = sortInto(v, open, now).reduce((sum, [, ts]) => sum + ts.length, 0)
+                return { view: v, label, to: to(v), count }
+              })}
+            />
             <div className="page-head">
               {select}
               <Link className="btn sm" to="/tasks/trashed" state={back} aria-label="Trashed" title="Trashed">
@@ -235,32 +313,33 @@ export default function Tasks() {
           </div>
         </>
       )}
-      <div className={narrow ? undefined : 'panes'}>
-        {!alone && (
-          <div>
-            {hint && <p className="sub">{hint}</p>}
-            {view !== 'week' && view !== 'done' && (
-              <AddLine
-                key={view}
-                placeholder={`Add a task${view === 'agenda' ? '' : view === 'today' ? ' for today' : ` to ${views.find(([v]) => v === view)![1]}`}${area && `, in ${nameOf(areas, area)}`}`}
-                fields={{ ...(view === 'today' && { planned_from: now.date }), ...((view === 'soon' || view === 'someday') && { list: view }), ...(area && { area }) }}
-                onAdded={(t) => {
-                  took(t)
-                  setAdded(t.id)
-                  // On desktop the task added opens beside the list; the line keeps the focus for the next.
-                  if (!narrow) void navigate(`/tasks/${t.id}${search}`, { state: back })
-                }}
-              />
+      <div className={'daily-columns' + (daybook && id ? ' picked' : '')}>
+        {!alone &&
+          (daybook ? (
+            <Agenda
+              {...{ calendar, area, areas, now, open, search, addLine, added }}
+              alert={notice}
+              selected={id}
+              toggle={(t) => void tap(t, { done: true })}
+            />
+          ) : (
+            <div className="todo-rack">
+              {hint && <p className="sub">{hint}</p>}
+              {addLine}
+              {notice}
+              {listed}
+            </div>
+          ))}
+        {id && (
+          <div className="daily-reader" key={id}>
+            {daybook && !narrow && (
+              <Link className="return-agenda" to={'/tasks' + search} replace>
+                {angle} Back to Agenda
+              </Link>
             )}
-            {(refused || done.failed || failed) && (
-              <p role="alert" className="err">
-                {refused || done.failed || failed}
-              </p>
-            )}
-            {listed}
+            {task}
           </div>
         )}
-        {id && <div className={narrow ? undefined : 'box'}>{task}</div>}
       </div>
     </div>
   )

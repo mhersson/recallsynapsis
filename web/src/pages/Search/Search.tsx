@@ -1,8 +1,9 @@
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import { Link, useSearchParams } from 'react-router'
-import { api, message } from '../../api/client.ts'
+import { api } from '../../api/client.ts'
 import { touchesAreas, useStream } from '../../api/stream.ts'
-import type { Area, Group } from '../../api/types.ts'
+import type { Area } from '../../api/types.ts'
+import { useSearch } from '../../api/useSearch.ts'
 import PageHead from '../../components/PageHead.tsx'
 import { SearchIcon } from '../../components/icons.tsx'
 import { ago } from '../../components/time.ts'
@@ -10,9 +11,6 @@ import { back } from '../../components/useClose.ts'
 import { useNarrow } from '../../components/useNarrow.ts'
 import { useItem, useRanked, useSession } from '../../session.ts'
 import './Search.css'
-
-// What a search answered, with the question it answered, which the page names while a newer one is typed.
-type Result = { q: string; area: string; groups: Group[] }
 
 // The question lives in the address, so a reload or a step back asks it again. The area is a slug.
 export default function Search() {
@@ -26,35 +24,11 @@ export default function Search() {
   const query = q.trim()
   const [area, setArea] = useState(params.get('area') ?? '')
   const [areas, setAreas] = useState<Area[]>([])
-  const [result, setResult] = useState<Result | null>(null)
-  const [failed, setFailed] = useState('')
-  // Bumped to ask again when a module changed something.
-  const [asked, setAsked] = useState(0)
+  const { result, failed } = useSearch(none ? '' : query, area)
 
   useStream((changes) => {
     if (touchesAreas(changes)) api<{ areas: Area[] }>('GET', '/areas?archived=true').then((r) => setAreas(r.areas), () => {})
-    if (!changes || changes.some((c) => c.module !== 'core')) setAsked((n) => n + 1)
   })
-
-  useEffect(() => {
-    if (none || !query) return
-    let stale = false
-    // Typing asks once it pauses.
-    const timer = setTimeout(() => {
-      api<{ groups: Group[] }>('GET', '/search?' + new URLSearchParams(area ? { q: query, area } : { q: query })).then(
-        (r) => {
-          if (stale) return
-          setResult({ q: query, area, groups: r.groups })
-          setFailed('')
-        },
-        (e: unknown) => !stale && setFailed(message(e)),
-      )
-    }, 250)
-    return () => {
-      stale = true
-      clearTimeout(timer)
-    }
-  }, [none, query, area, asked])
 
   function ask(next: { q?: string; area?: string }) {
     const n = { q, area, ...next }

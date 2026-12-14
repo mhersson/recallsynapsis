@@ -311,6 +311,7 @@ export default function NoteView({ id, areas, onGone, onChanged, onRestored }: P
       },
       (e: unknown) => setRefused(message(e)),
     )
+  const actionsAtTop = !narrow || (!trashed && !archived && !note.inbox)
   const acts = trashed ? (
     <>
       <button className="btn" disabled={sending} onClick={() => void send('POST', `/notes/${id}/restore`, undefined, onRestored).then(setRefused)}>
@@ -390,7 +391,7 @@ export default function NoteView({ id, areas, onGone, onChanged, onRestored }: P
       </span>
       <div className="page-head">
         {note.title && <h1>{note.title}</h1>}
-        {!narrow && acts && (
+        {actionsAtTop && acts && (
           <>
             <span className="spacer" />
             {acts}
@@ -435,7 +436,7 @@ export default function NoteView({ id, areas, onGone, onChanged, onRestored }: P
         <Files note={note} trashed={trashed} up={up} onRemoved={() => void read()} />
         <History note={note} fresh={restored?.as} onRead={setReading} />
       </div>
-      {narrow && acts && <div className="acts stack note-foot">{acts}</div>}
+      {!actionsAtTop && acts && <div className="acts stack note-foot">{acts}</div>}
       {form && making.dialog && (
         <Dialog title={making.maker.label} className="wide" onClose={() => stop()}>
           {form}

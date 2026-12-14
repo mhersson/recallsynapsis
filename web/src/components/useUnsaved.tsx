@@ -3,11 +3,14 @@ import { createPortal } from 'react-dom'
 import { useBlocker } from 'react-router'
 import Dialog from './Dialog.tsx'
 
-// While changed is true, leaving what is edited inside the app asks first, and closing the tab gets the browser's own
-// question; what names it in the question. A change of the query alone, such as a list's filters, asks nothing. It gives
-// the question to show.
+// A list filter keeps the form. Leaving the page or switching project tabs can unmount it.
 export function useUnsaved(changed: boolean, what: string) {
-  const leaving = useBlocker(({ currentLocation, nextLocation }) => changed && currentLocation.pathname !== nextLocation.pathname)
+  const leaving = useBlocker(
+    ({ currentLocation, nextLocation }) =>
+      changed &&
+      (currentLocation.pathname !== nextLocation.pathname ||
+        new URLSearchParams(currentLocation.search).get('tab') !== new URLSearchParams(nextLocation.search).get('tab')),
+  )
   // A save that lands while the way out is held leaves nothing to lose, so the way out goes on.
   useEffect(() => {
     if (!changed && leaving.state === 'blocked') leaving.proceed()

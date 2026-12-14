@@ -5,6 +5,9 @@ import { api, message } from '../../api/client.ts'
 import { touchesAreas, useStream } from '../../api/stream.ts'
 import type { Area } from '../../api/types.ts'
 import { AddIcon, Icon, ProjectsIcon } from '../../components/icons.tsx'
+import EditDialog from '../../components/EditDialog.tsx'
+import Dialog from '../../components/Dialog.tsx'
+import { angle } from '../../components/glyphs.tsx'
 import Masthead from '../../components/Masthead.tsx'
 import { useNarrow } from '../../components/useNarrow.ts'
 import { useAction, useModules, useSession } from '../../session.ts'
@@ -26,12 +29,16 @@ function View({ id }: { id: number }) {
   const [params] = useSearchParams()
   // undefined until read, null when there is no such area.
   const [area, setArea] = useState<Area | null>()
+  const [brief, setBrief] = useState(false)
   const [editing, setEditing] = useState(false)
   const [refused, setRefused] = useState('')
 
   useStream((changes) => {
     if (!touchesAreas(changes)) return
-    areaOf(id).then((a) => setArea(a ?? null), () => {})
+    areaOf(id).then(
+      (a) => setArea(a ?? null),
+      () => {},
+    )
   })
 
   if (area === undefined) return null
@@ -76,29 +83,95 @@ function View({ id }: { id: number }) {
     names.length === 0 ? (
       <div className="empty">No module is switched on, so {area.kind === 'personal' ? 'the personal area' : 'this project'} holds nothing yet.</div>
     ) : (
-      <div className="area-parts">
-        {parts.map((m, i) => m.section && <m.section key={m.name} area={area} first={i === 0} />)}
-      </div>
+      <div className="area-parts">{parts.map((m, i) => m.section && <m.section key={m.name} area={area} first={i === 0} />)}</div>
     )
 
-  const body =
-    tabs.length === 0 ? (
-      holds
-    ) : (
-      <div className="project-body">
-        <nav className="ptabs" aria-label="The parts of the project">
-          <Link to={`/areas/${id}`} aria-current={tab ? undefined : 'page'}>
-            <Icon><path d="M1 8h3l2-5 4 10 2-5h3" /></Icon> Activity
-          </Link>
-          {tabs.map((t) => (
-            <Link key={t.name} to={`/areas/${id}?tab=${t.name}`} aria-current={t === tab ? 'page' : undefined}>
-              <Icon><path d="m8 1 7 7-7 7-7-7zM5.5 8l1.6 1.6 3.4-3.4" /></Icon>
-              {t.label}
-              {t.count && <t.count area={area} />}
+  const navigation = (
+    <nav className={tab ? undefined : 'ptabs'} aria-label="The parts of the project">
+      <Link to={`/areas/${id}`} aria-current={tab ? undefined : 'page'}>
+        <Icon>
+          <path d="M1 8h3l2-5 4 10 2-5h3" />
+        </Icon>{' '}
+        Activity
+      </Link>
+      {tabs.map((t) => (
+        <Link key={t.name} to={`/areas/${id}?tab=${t.name}`} aria-current={t === tab ? 'page' : undefined}>
+          <Icon>
+            <path d="m8 1 7 7-7 7-7-7zM5.5 8l1.6 1.6 3.4-3.4" />
+          </Icon>
+          {t.label}
+          {t.count && <t.count area={area} />}
+        </Link>
+      ))}
+    </nav>
+  )
+  const form = (
+    <AreaForm
+      area={area}
+      dialog={!!tab}
+      onSaved={(a) => {
+        setArea(a)
+        setEditing(false)
+      }}
+      onCancel={() => setEditing(false)}
+    />
+  )
+  const info = (
+    <>
+      <Brief area={area} onRestored={setArea} />
+      {refused && (
+        <p role="alert" className="err">
+          {refused}
+        </p>
+      )}
+      {area.archived && (
+        <p className="banner">
+          This project is archived. It is left out of the side bar and of the areas AI clients are offered, and everything it holds is kept.
+        </p>
+      )}
+    </>
+  )
+  if (tab)
+    return (
+      <div className="signal">
+        <Masthead
+          title={area.name}
+          label={
+            <Link to="/projects">
+              <ProjectsIcon /> Projects {angle}
             </Link>
-          ))}
-        </nav>
-        {tab ? <tab.body area={area} /> : holds}
+          }
+          deck={
+            <>
+              <button className="btn" onClick={() => setBrief(true)}>
+                <ProjectsIcon /> {area.archived ? 'Archived project' : 'Project brief'}
+              </button>
+              {here}
+            </>
+          }
+        />
+        <div className="signal-tools">
+          {navigation}
+          {tab.action && <tab.action area={area} />}
+        </div>
+        <tab.body area={area} />
+        {editing ? (
+          <EditDialog title="Edit project" onClose={() => setEditing(false)}>
+            {form}
+          </EditDialog>
+        ) : (
+          brief && (
+            <Dialog title="Project brief" className="wide" onClose={() => setBrief(false)}>
+              {info}
+              <div className="acts">
+                {buttons}
+                <button className="btn primary" onClick={() => setBrief(false)}>
+                  Close
+                </button>
+              </div>
+            </Dialog>
+          )
+        )}
       </div>
     )
 
@@ -114,37 +187,28 @@ function View({ id }: { id: number }) {
         <Masthead title={area.name} label={area.archived ? 'Archived project' : area.kind === 'project' ? 'Project' : 'Personal area'} />
         {!editing && (
           <div className="page-head area-actions">
-            <strong><ProjectsIcon /> Brief</strong>
-            {!narrow && <>{here}{buttons}</>}
+            <strong>
+              <ProjectsIcon /> Brief
+            </strong>
+            {!narrow && (
+              <>
+                {here}
+                {buttons}
+              </>
+            )}
           </div>
         )}
-        {editing ? (
-          <AreaForm
-            area={area}
-            onSaved={(a) => {
-              setArea(a)
-              setEditing(false)
-            }}
-            onCancel={() => setEditing(false)}
-          />
-        ) : (
-          <>
-            <Brief area={area} onRestored={setArea} />
-            {refused && (
-              <p role="alert" className="err">
-                {refused}
-              </p>
-            )}
-            {area.archived && (
-              <p className="banner">
-                This project is archived. It is left out of the side bar and of the areas AI clients are offered, and everything it holds is
-                kept.
-              </p>
-            )}
-          </>
-        )}
+        {editing ? form : info}
       </div>
-      {!(narrow && editing) && body}
+      {!(narrow && editing) &&
+        (tabs.length ? (
+          <div className="project-body">
+            {navigation}
+            {holds}
+          </div>
+        ) : (
+          holds
+        ))}
       {narrow && !editing && (
         <div className="acts stack area-foot">
           {here}

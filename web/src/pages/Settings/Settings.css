@@ -266,3 +266,33 @@
     padding: 9px 12px;
   }
 }
+
+.swatch {
+  display: inline-block;
+  vertical-align: 0;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  margin-right: 7px;
+}
+
+.set .frow:has(.swatch) {
+  display: block;
+}
+
+.set .frow:has(.swatch) .seg {
+  margin: 8px 0 18px;
+  gap: 6px;
+}
+
+.set .seg:has(.swatch) button {
+  padding: 10px 12px;
+  flex: auto;
+}
+
+@media (max-width: 720px) {
+  .set .seg:has(.swatch) {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+  }
+}

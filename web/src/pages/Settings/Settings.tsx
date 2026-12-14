@@ -8,21 +8,15 @@ import { ago, since, when } from '../../components/time.ts'
 import { useNarrow } from '../../components/useNarrow.ts'
 import { useSignOut } from '../../components/useSignOut.ts'
 import { useModules, useSession } from '../../session.ts'
-import { useLook, type Look } from '../../theme/theme.ts'
+import { palettes, useLook, type Look } from '../../theme/theme.ts'
 import Choice from './Choice.tsx'
 import Tokens, { type Made } from './Tokens.tsx'
 import './Settings.css'
 
-const palettes: [Look['palette'], string][] = [
-  ['exlibris', 'Ex Libris'],
-  ['copper', 'Copper'],
-  ['catppuccin', 'Catppuccin'],
-]
-
 const themes: [Look['theme'], string][] = [
-  ['system', 'As the system'],
-  ['dark', 'Dark'],
   ['light', 'Light'],
+  ['dark', 'Dark'],
+  ['system', 'System'],
 ]
 
 // A backup is made every night, so one older than a day and a half means at least one night failed.
@@ -68,7 +62,7 @@ export default function Settings() {
       title: 'This browser',
       body: (
         <>
-          <Choice label="Palette" options={palettes} value={look.palette} onChange={(palette) => setLook({ ...look, palette })} />
+          <Choice label="Palette" options={palettes.map(([id, name]) => [id, <><i className={`swatch ${id}`} />{name}</>])} value={look.palette} onChange={(palette) => setLook({ ...look, palette })} />
           <Choice label="Theme" options={themes} value={look.theme} onChange={(theme) => setLook({ ...look, theme })} />
           <p className="note">Applied at once. It holds for this browser only.</p>
         </>

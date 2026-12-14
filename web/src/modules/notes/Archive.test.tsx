@@ -34,7 +34,7 @@ const tools = () => [...main().querySelectorAll<HTMLElement>('.note-read > .page
 const archive = () => tools().at(-2)!
 const writes = (calls: Call[]) => calls.filter((c) => c.method !== 'GET').map((c) => [c.method, c.path])
 // The page's own notice, of a note restored from the archive.
-const restored = () => main().querySelector<HTMLElement>('.page > .notice')
+const restored = () => main().querySelector<HTMLElement>('.notebooks > .notice')
 const linkRows = () => [...main().querySelectorAll<HTMLElement>('.lrow')]
 
 test.each([
@@ -107,7 +107,7 @@ test('on a phone an archived note opens as a page with Restore at its foot, whic
   narrow(true)
   const calls = server([archived(1, 30), archived(2, 5)])
   const { where } = await open('/archive')
-  expect(main().querySelector('.crumb a')).toHaveAttribute('href', '/more')
+  expect(main().querySelector('.masthead a')).toHaveAttribute('href', '/more')
   await userEvent.click(rows()[1])
   await waitFor(() => expect(where()).toBe('/archive/1'))
   expect(rows()).toEqual([])

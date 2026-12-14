@@ -91,8 +91,8 @@ After a change to `web/`, look at the screen before you finish.
 - `web/harness.html` shows the app on the fixed data of
   `web/src/dev/fixtures.ts`, whose tasks are on a fixed day, Monday 23
   November 2026, and whose areas each have a brief, `recallsynapsis` one of
-  four paragraphs at its third revision. Its `palette` is `exlibris`, `copper` or
-  `catppuccin`, its `theme` is `dark` or `light`, and its `path` picks the
+  four paragraphs at its third revision. Its `palette` is `copper`, `catppuccin`,
+  `stratus`, `exlibris` or `relay`, its `theme` is `dark` or `light`, and its `path` picks the
   route, for example `path=/settings`. `click=TEXT` clicks the first button,
   link, summary or label whose text, or label, starts with TEXT, in the
   dialog open last when one is, `type=TEXT` types TEXT into the field that
@@ -551,8 +551,9 @@ Every package states its one responsibility in its package comment, and
 - `web`: the web app's npm package, with its sources in `web/src`, and the Go
   package that embeds its build from `web/dist/app` and serves it in front of
   the API. A binary built without the app serves the committed
-  `web/dist/placeholder.html` in its place. An area's page is headed by its
-  brief, as Markdown folded to its first paragraph, with its revision and
+  `web/dist/placeholder.html` in its place. An area's Activity shows its
+  brief, also opened in Project brief on Decisions, as Markdown folded
+  to its first paragraph, with its revision and
   its History, whose rows and the frame a revision is read in it shares with
   a note's page from `web/src/components/`. Its Edit opens the area's form,
   which sends the brief with the revision it was read at, keeps what was
@@ -666,11 +667,11 @@ Every package states its one responsibility in its package comment, and
   days after it, each with its mark, its title, its day and its times, leading
   to the event, and under them a link that opens the calendar on the area.
   The knowledge module gives no navigation. Its tab of a project's page,
-  Decisions, carries the number of the decisions that stand and lists them,
-  the newest first, as a table of When, The decision, Why, Source and
-  Replaces, each why whole, and the replaced folded beneath it under their
-  count, as a table of When, The decision and Replaced, or in a narrow window
-  each as a block. A project with none says so. "Add a decision", at the head of
+  Decisions, counts standing decisions. Search and the state filter narrow
+  the list. Selecting a decision shows its rationale, source, first wording's
+  provenance on request, connected items and related decisions beside the
+  list or on its own on a phone. The address keeps `state` and `selected`.
+  History and Edit open in dialogs. "Add a decision", at the head of
   the tab unless the project is archived, opens the form of a new one at
   `/decisions/new?area=SLUG`: Decision and Why, each with the "Markdown"
   hint, Source, Decided, the browser's own date field, on the day the
@@ -678,8 +679,7 @@ Every package states its one responsibility in its package comment, and
   decisions that stand, with Nothing first. It sends nothing before Save,
   keeps what was entered when the server refuses it, with the server's line
   above Save, asks before a change not saved is left, and once saved opens
-  the decision in its place. A click on a decision anywhere
-  but on a link in it opens its own page, read, at `/decisions/ID`: its line
+  the decision in its place. Full decision opens `/decisions/ID` with its line
   as the title, with code, bold and italic shown, its state, its day and its
   last change, its why as Markdown, its source, a link only when the whole
   of it is one http or https address, the decision it replaces or the one

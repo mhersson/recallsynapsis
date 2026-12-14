@@ -219,23 +219,6 @@
   grid-column: 1;
 }
 
-.task-row .schedule {
-  grid-column: 2;
-  grid-row: 1 / 3;
-  color: var(--grey2);
-  text-align: right;
-  font: 11.5px/1.5 var(--font-mono);
-}
-
-.task-row .schedule.today {
-  color: var(--accent-text);
-  font-weight: 600;
-}
-
-.task-row .schedule span {
-  display: block;
-}
-
 .addl {
   display: flex;
   flex-wrap: wrap;
@@ -561,12 +544,6 @@
     display: block;
   }
 
-  .task-row .schedule {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 0 8px;
-  }
-
   .tasks .task-head {
     flex-wrap: wrap;
   }
@@ -684,17 +661,6 @@
 .task-read .md {
   font-size: 15px;
   line-height: 1.7;
-}
-
-.task-row .schedule:is(.late, .today) {
-  background: var(--selected);
-  border-radius: 7px;
-  padding: 3px 7px;
-}
-
-.task-row .schedule.late {
-  background: var(--bg-red);
-  font-weight: 600;
 }
 
 .sc:is(:focus-visible, :hover) {

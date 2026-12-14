@@ -30,16 +30,20 @@
 .dialog-head h2::before {
   content: '';
   display: inline-block;
-  width: 10px;
-  height: 14px;
-  margin: 0 10px 1px 0;
-  border-radius: 2px 2px 0 0;
-  clip-path: polygon(0 0, 100% 0, 100% 100%, 50% 75%, 0 100%);
-  background: var(--accent-text);
+  width: 12px;
+  height: 12px;
+  margin: 0 13px 2px 2px;
+  transform: rotate(45deg);
+  border: 2px solid var(--accent-text);
+  border-radius: 3px;
+  background: var(--selected);
+  box-shadow: 0 0 0 4px color-mix(in srgb, var(--accent-text) 10%, transparent);
 }
 
 .dialog:has(> .acts .danger) > h2::before {
-  background: var(--red);
+  background: var(--bg-red);
+  border-color: var(--red);
+  box-shadow: none;
 }
 
 .dialog-head {
