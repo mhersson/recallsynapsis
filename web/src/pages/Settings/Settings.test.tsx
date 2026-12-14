@@ -165,9 +165,9 @@ test('the palette and the theme apply at once', async () => {
   await open('/settings')
   const [palette, theme] = main().getAllByRole('radiogroup')
   await userEvent.click(within(palette).getAllByRole('radio')[1])
-  await userEvent.click(within(theme).getAllByRole('radio')[2])
+  await userEvent.click(within(theme).getAllByRole('radio')[0])
   expect(document.documentElement.dataset).toMatchObject({ palette: 'catppuccin', theme: 'light' })
-  expect(within(theme).getAllByRole('radio')[2]).toHaveAttribute('aria-checked', 'true')
+  expect(within(theme).getAllByRole('radio')[0]).toHaveAttribute('aria-checked', 'true')
 })
 
 test('Sign out ends the session and opens sign-in', async () => {
@@ -194,4 +194,21 @@ test('on a phone each section folds, and the first is open', async () => {
   await open('/settings')
   const sections = main().getAllByRole('group')
   expect(sections.map((d) => (d as HTMLDetailsElement).open)).toEqual([true, false, false, false])
+})
+
+test('arrow keys select the adjacent palette and Tab moves to the selected theme', async () => {
+  narrow(false)
+  server([])
+  await open('/settings')
+  const [palette, theme] = main().getAllByRole('radiogroup')
+  const choices = within(palette).getAllByRole('radio')
+  await userEvent.click(choices[0])
+  await userEvent.keyboard('{ArrowLeft}')
+  expect(choices.at(-1)).toHaveFocus()
+  expect(document.documentElement.dataset.palette).toBe('relay')
+  await userEvent.keyboard('{ArrowDown}')
+  expect(choices[0]).toHaveFocus()
+  expect(document.documentElement.dataset.palette).toBe('copper')
+  await userEvent.tab()
+  expect(within(theme).getByRole('radio', { checked: true })).toHaveFocus()
 })

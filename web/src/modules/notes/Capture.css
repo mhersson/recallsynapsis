@@ -1,9 +1,10 @@
 .capture textarea {
   display: block;
   width: 100%;
-  min-height: 160px;
+  min-height: 200px;
+  font-size: 16px;
   margin-bottom: 14px;
-  padding: 14px;
+  padding: 16px;
   resize: vertical;
   line-height: 1.6;
 }

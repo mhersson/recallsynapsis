@@ -3,18 +3,85 @@
   margin: 16px 0 22px;
 }
 
+.overview {
+  background: var(--bg0);
+  border-radius: 18px;
+  box-shadow: inset 0 0 0 1px var(--line), var(--shadow);
+  margin-bottom: 18px;
+  --indent: clamp(16px, 2vw, 28px);
+}
+
+.overview .signal-cover {
+  border-radius: 18px 18px 0 0;
+  box-shadow: none;
+  padding-inline: var(--indent);
+}
+
+.overview .page-form {
+  max-width: none;
+  margin: 0;
+  padding: var(--indent);
+}
+
 .area-actions {
-  float: right;
-  margin: 16px 0 12px 24px;
+  padding: 14px var(--indent) 0;
+  flex-wrap: wrap;
 }
 
-.masthead ~ .ptabs,
-.masthead ~ .area-parts {
-  clear: both;
+.area-actions strong,
+.area-actions .btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
 }
 
-.masthead ~ .ptabs {
-  gap: 12px;
+.area-actions strong {
+  margin-right: auto;
+  font-size: 16px;
+  letter-spacing: -.02em;
+  font-weight: 620;
+}
+
+.area-actions strong .ic {
+  color: var(--accent-text);
+  width: 19px;
+  height: 19px;
+}
+
+.project-body {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 14px;
+}
+
+.project-body > .ptabs {
+  flex: 1 0 auto;
+  margin: 0;
+  gap: 8px;
+  border: none;
+}
+
+.project-body > :not(.ptabs, .decisions) {
+  width: 100%;
+}
+
+.project-body .ptabs a {
+  font-size: 15px;
+  border-radius: 9px;
+}
+
+.project-body .ptabs a[aria-current] {
+  background: var(--selected);
+  color: var(--accent-text);
+  box-shadow: none;
+}
+
+@media (max-width: 720px) {
+  .project-body > .ptabs {
+    flex-basis: 100%;
+  }
 }
 
 /* The brief is Markdown, written in the type of a note's editor. */
@@ -56,9 +123,9 @@
 
 /* The brief at the head of an area's page, no wider than reads well, with its quiet line and its History under it. */
 .brief {
-  max-width: 760px;
-  margin: 16px 0 20px;
+  padding: 4px var(--indent) 18px;
   line-height: 1.65;
+  color: var(--grey2);
 }
 
 .brief > .sub {
@@ -66,7 +133,8 @@
 }
 
 .brief > .t2 {
-  margin-top: 8px;
+  margin-top: 12px;
+  align-items: center;
 }
 
 .brief :is(.md, .t2) .btn.link {
@@ -94,7 +162,7 @@
   background: var(--bg0);
   border-radius: 8px;
   padding: 10px 14px;
-  margin: 4px 0 16px;
+  margin: 0;
   color: var(--grey2);
   font-size: 13px;
 }
@@ -106,15 +174,16 @@
 /* The modules' sections of an area's page, in columns on desktop, each part under its heading, and folded on a phone. */
 .area-parts {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 245px), 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 345px), 1fr));
   gap: 20px;
   align-items: start;
 }
 
 .area-parts .part {
-  font-size: 13px;
+  font-size: 17px;
+  letter-spacing: -.02em;
   font-weight: 600;
-  margin: 0 0 6px;
+  margin: 0 0 10px;
 }
 
 .area-parts details {
@@ -146,4 +215,40 @@
   .area-parts {
     display: block;
   }
+}
+
+.overview > .err {
+  padding: 0 var(--indent) 14px;
+}
+
+.brief > .md {
+  max-width: 92ch;
+}
+
+.brief > .t2 > span:first-child {
+  color: var(--accent-text);
+  background: var(--selected);
+  padding: 1px 7px;
+  border-radius: 5px;
+}
+
+.brief > .t2 > .btn.link {
+  margin-left: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-family: var(--font-sans);
+  font-size: 13px;
+  font-weight: 550;
+}
+
+.projects .t1 {
+  font-size: 16px;
+  letter-spacing: -.02em;
+  margin-bottom: 3px;
+}
+
+.projects .row {
+  gap: 14px;
+  padding-block: 18px;
 }

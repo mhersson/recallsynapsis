@@ -1,13 +1,13 @@
 /* The kinds of notification, in Settings: a switch beside each, and its value after its words. */
 .notify-kind {
   display: grid;
-  grid-template-columns: 32px minmax(0, 1fr);
+  grid-template-columns: 36px minmax(0, 1fr);
   gap: 0 12px;
-  padding: 10px 0;
+  padding: 14px 0;
 }
 
 .notify-kind > .switch {
-  margin-top: 7px;
+  margin-top: 6px;
 }
 
 .notify-line {
@@ -28,7 +28,8 @@
 }
 
 .notify-line .off {
-  opacity: 0.55;
+  color: var(--grey0);
+  border-color: var(--bg4);
 }
 
 .set .notify-kind .note {

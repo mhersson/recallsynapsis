@@ -13,8 +13,9 @@ afterEach(() => {
 
 const page = () => screen.getByRole('main')
 // The titles in each group shown, by the group's key.
-const shown = () => Object.fromEntries([...page().querySelectorAll('[data-group]')].map((g) => [g.getAttribute('data-group'), [...g.querySelectorAll('.t1')].map((t) => t.textContent)]))
-const rowOf = (title: string) => [...page().querySelectorAll<HTMLElement>('.task-row')].find((r) => r.querySelector('.t1')?.textContent === title)!
+const shown = () => Object.fromEntries([...page().querySelectorAll('[data-group]')].map((g) => [g.getAttribute('data-group'), [...g.querySelectorAll('.t1,.task-title')].map((t) => t.textContent)]))
+const switchPane = () => userEvent.click(page().querySelector('.agenda-switch button[aria-pressed=false]')!)
+const rowOf = (title: string) => [...page().querySelectorAll<HTMLElement>('.task-row,.task-unit')].find((r) => r.querySelector('.t1,.task-title')?.textContent === title)!
 // Edits the task open, picks what pick finds in it, and saves.
 async function sortOpen(pick: (view: HTMLElement) => HTMLElement) {
   await userEvent.click(await waitFor(editButton))
@@ -41,6 +42,28 @@ const week = (): Task[] => [
   task(7, 5, { title: 'someday', list: 'someday' }),
 ]
 
+test('Agenda places a moved meeting on its new day and links to its original occurrence', async () => {
+  narrow(false)
+  const moved = {
+    id: 4, ref: 'calendar:4', title: 'Training', area: 'garden', starts: '2026-11-25T18:00', ends: '2026-11-25T19:30',
+    repeats: 'weekly', occurrence: '2026-11-26', overlaps: [],
+  }
+  const calls = tasksServer(week(), monday, (c) => c.path.startsWith('/api/calendar?') ? json({ occurrences: [moved] }) : undefined, ['tasks', 'calendar'])
+  await open('/tasks?area=garden')
+  await waitFor(() => expect(page().querySelector('[data-date="2026-11-25"] .meeting a')).toHaveAttribute('href', '/calendar/4?occurrence=2026-11-26'))
+  expect(calls.filter((c) => c.path.startsWith('/api/calendar')).map((c) => c.path)).toEqual(['/api/calendar?from=2026-11-23&to=2026-11-29&area=garden'])
+  expect(writes(calls)).toEqual([])
+})
+
+test('Agenda works without Calendar and asks nothing of it', async () => {
+  narrow(false)
+  const calls = tasksServer(week())
+  await open('/')
+  expect(shown().scheduled).toEqual(['today', 'the weekend'])
+  expect(page().querySelector('a[href^="/calendar"]')).toBeNull()
+  expect(calls.some((c) => c.path.startsWith('/api/calendar'))).toBe(false)
+})
+
 test('each view shows the open tasks its question gives by the server’s today, never by the browser’s clock', async () => {
   // The browser's clock says June; the server says Monday 23 November.
   vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-06-01T12:00:00Z') })
@@ -50,7 +73,9 @@ test('each view shows the open tasks its question gives by the server’s today,
   expect(where()).toBe('/tasks')
   expect(calls.filter((c) => c.path.startsWith('/api/tasks?limit='))).toHaveLength(1)
   expect(calls.find((c) => c.path.startsWith('/api/tasks?limit='))!.path).toBe('/api/tasks?limit=500')
-  expect(shown()).toEqual({ scheduled: ['overdue', 'last weekend', 'today', 'the weekend'], unscheduled: ['to sort', 'soon', 'someday'] })
+  expect(shown()).toEqual({ scheduled: ['today', 'the weekend'] })
+  await switchPane()
+  expect(shown()).toEqual({ earlier: ['overdue', 'last weekend'], unscheduled: ['to sort', 'soon', 'someday'] })
   expect(viewLinks()[0]).toHaveAttribute('aria-current', 'page')
   await userEvent.click(viewLinks()[1])
   await waitFor(() => expect(where()).toBe('/tasks?view=today'))
@@ -79,9 +104,11 @@ test('Agenda shows the plan span, time and separate deadline, or the deadline al
   tasksServer(tasks)
   await open('/tasks')
   const dates = (title: string) => [...rowOf(title).querySelectorAll('time')].map((time) => time.dateTime)
-  expect(dates('the weekend')).toEqual(['2026-11-28', '2026-11-29'])
+  expect(dates('the weekend')).toEqual(['2026-11-28', '2026-11-29', '2026-11-30', '2026-11-28T09:45'])
+  expect(rowOf('the weekend')).toHaveTextContent('Sat 28 Nov to Sun 29 Nov')
   expect(rowOf('the weekend')).toHaveTextContent('09:45')
-  expect(rowOf('the weekend').querySelector('.t2')).toHaveTextContent('Mon 30 Nov')
+  expect(rowOf('the weekend')).toHaveTextContent('Mon 30 Nov')
+  await switchPane()
   expect(dates('overdue')).toEqual(['2026-11-20'])
   expect(rowOf('overdue').querySelector('.late')).not.toBeNull()
   expect(dates('to sort')).toEqual([])
@@ -164,7 +191,7 @@ test('a row carries no button but its ring', async () => {
   tasksServer(week())
   await open('/tasks')
   // The ring is the one button that is pressed or not.
-  const buttons = [...page().querySelectorAll<HTMLElement>('.task-row')].map((r) => within(r).getAllByRole('button').map((b) => b.hasAttribute('aria-pressed')))
+  const buttons = [...page().querySelectorAll<HTMLElement>('.task-row,.task-unit')].map((r) => within(r).getAllByRole('button').map((b) => b.hasAttribute('aria-pressed')))
   expect(buttons).toEqual(week().map(() => [true]))
 })
 
@@ -208,8 +235,11 @@ test('Agenda counts overlapping dates and lists once, a completion moves the row
   const calls = tasksServer(tasks)
   await open('/tasks')
   expect(counts()).toEqual(['7', '4', '1', '2', '1', ''])
-  expect(shown().scheduled).toEqual(['overdue', 'last weekend', 'today', 'the weekend'])
+  expect(shown().scheduled).toEqual(['today', 'the weekend'])
+  await switchPane()
+  expect(shown().earlier).toEqual(['overdue', 'last weekend'])
   expect(shown().unscheduled).toEqual(['to sort', 'soon', 'someday'])
+  await switchPane()
   await userEvent.click(ringOf('the weekend'))
   await waitFor(() => expect(rowOf('the weekend')).toBeUndefined())
   expect(counts()).toEqual(['6', '4', '', '1', '1', ''])
@@ -217,6 +247,7 @@ test('Agenda counts overlapping dates and lists once, a completion moves the row
   expect(viewLinks()[2]).not.toHaveTextContent(/\d/)
   await userEvent.click(viewLinks()[5])
   await waitFor(() => expect(rowOf('the weekend')).toHaveClass('done'))
+  await switchPane()
   await userEvent.click(ringOf('the weekend'))
   await waitFor(() => expect(rowOf('the weekend')).toBeUndefined())
   await userEvent.click(viewLinks()[0])
@@ -245,10 +276,14 @@ test('two tasks marked done before either answer lands both leave the open list'
     return new Promise((answer) => held.push(() => answer(json(Object.assign(t, changeTask(t, c.body as Record<string, unknown>))))))
   })
   await open('/tasks')
+  await switchPane()
   await userEvent.click(ringOf('overdue'))
+  await switchPane()
   await userEvent.click(ringOf('today'))
   await act(async () => held.splice(0).forEach((answer) => answer()))
-  await waitFor(() => expect(shown().scheduled).toEqual(['last weekend', 'the weekend']))
+  await waitFor(() => expect(shown().scheduled).toEqual(['the weekend']))
+  await switchPane()
+  expect(shown().earlier).toEqual(['last weekend'])
   expect(counts()[0]).toBe('5')
 })
 
@@ -284,7 +319,7 @@ test('with no task at all a view says so, and with nothing for today Today offer
   const none = tasksServer([])
   const view = await open('/tasks')
   expect(page().querySelector('.empty')).not.toBeNull()
-  expect(page().querySelectorAll('[data-group]')).toHaveLength(0)
+  expect(page().querySelectorAll('.task-unit,.task-row')).toHaveLength(0)
   expect(writes(none)).toEqual([])
   view.unmount()
 

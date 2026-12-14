@@ -6,7 +6,7 @@ import type { Area } from '../../api/types.ts'
 import Dialog from '../../components/Dialog.tsx'
 import Field from '../../components/Field.tsx'
 import { from } from '../../components/history.ts'
-import { RestoreIcon, TrashIcon } from '../../components/icons.tsx'
+import { AddIcon, EditIcon, RestoreIcon, TrashIcon } from '../../components/icons.tsx'
 import Links from '../../components/Links.tsx'
 import { Markdown } from '../../components/Markdown.tsx'
 import PageHead from '../../components/PageHead.tsx'
@@ -311,6 +311,7 @@ export default function NoteView({ id, areas, onGone, onChanged, onRestored }: P
       },
       (e: unknown) => setRefused(message(e)),
     )
+  const actionsAtTop = !narrow || (!trashed && !archived && !note.inbox)
   const acts = trashed ? (
     <>
       <button className="btn" disabled={sending} onClick={() => void send('POST', `/notes/${id}/restore`, undefined, onRestored).then(setRefused)}>
@@ -323,11 +324,11 @@ export default function NoteView({ id, areas, onGone, onChanged, onRestored }: P
   ) : (
     <>
       <button className="btn" disabled={sending} onClick={() => setDraft({ from: note, title: note.title, body: note.body, area: note.area, kind: note.kind, tags: note.tags })}>
-        Edit
+        <EditIcon /> Edit
       </button>
       {makers.map((m) => (
         <button key={m.label} className="btn" disabled={sending} onClick={() => setMaking({ maker: m, dialog: !narrow })}>
-          {m.label}
+          <AddIcon /> {m.label}
         </button>
       ))}
       <button
@@ -335,10 +336,10 @@ export default function NoteView({ id, areas, onGone, onChanged, onRestored }: P
         disabled={sending}
         onClick={() => void send('POST', `/notes/${id}/${archived ? 'unarchive' : 'archive'}`, undefined, archived ? onRestored : onGone).then(setRefused)}
       >
-        {archived ? 'Restore' : 'Archive'}
+        {archived ? <RestoreIcon /> : <ArchiveIcon />} {archived ? 'Restore' : 'Archive'}
       </button>
       <button className="btn danger" disabled={sending} onClick={() => void send('POST', `/notes/${id}/trash`, undefined, onGone).then(setRefused)}>
-        Trash
+        <TrashIcon /> Trash
       </button>
     </>
   )
@@ -378,15 +379,6 @@ export default function NoteView({ id, areas, onGone, onChanged, onRestored }: P
           <p className="nd">The note reads as it did {when(restored.at)}. Every revision is kept, so this can be undone the same way.</p>
         </div>
       )}
-      <div className="page-head">
-        {note.title && <h1>{note.title}</h1>}
-        {!narrow && acts && (
-          <>
-            <span className="spacer" />
-            {acts}
-          </>
-        )}
-      </div>
       <span className="t2 note-meta">
         <i className={`mk ${mark(note.kind, note.inbox)}`} />
         <span>{note.kind}</span>
@@ -397,6 +389,15 @@ export default function NoteView({ id, areas, onGone, onChanged, onRestored }: P
         <span>{from(note.source)}</span>
         <span>revision {note.revision}</span>
       </span>
+      <div className="page-head">
+        {note.title && <h1>{note.title}</h1>}
+        {actionsAtTop && acts && (
+          <>
+            <span className="spacer" />
+            {acts}
+          </>
+        )}
+      </div>
       {trashed ? (
         <div className="notice">
           <div className="nt">
@@ -435,7 +436,7 @@ export default function NoteView({ id, areas, onGone, onChanged, onRestored }: P
         <Files note={note} trashed={trashed} up={up} onRemoved={() => void read()} />
         <History note={note} fresh={restored?.as} onRead={setReading} />
       </div>
-      {narrow && acts && <div className="acts stack note-foot">{acts}</div>}
+      {!actionsAtTop && acts && <div className="acts stack note-foot">{acts}</div>}
       {form && making.dialog && (
         <Dialog title={making.maker.label} className="wide" onClose={() => stop()}>
           {form}

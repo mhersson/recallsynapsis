@@ -76,3 +76,9 @@ export const HistoryIcon = () => (
     <path d="M8 5v3.2l2 1.3" />
   </Icon>
 )
+
+export const EditIcon = () => (
+  <Icon>
+    <path d="m2 14 1-4 8.5-8.5 3 3L6 13zm7.5-10.5 3 3" />
+  </Icon>
+)

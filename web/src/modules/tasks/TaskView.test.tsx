@@ -19,8 +19,8 @@ const dates = () => [...view().querySelectorAll<HTMLInputElement>('input[type=da
 const time = () => view().querySelector<HTMLInputElement>('input[type=time]')!
 const lists = () => inView().getAllByRole('radio')
 const entries = () => view().querySelectorAll('.lg')
-const rows = () => [...screen.getByRole('main').querySelectorAll<HTMLElement>('.task-row')]
-const rowOf = (title: string) => rows().find((r) => r.querySelector('.t1')?.textContent === title)!
+const rows = () => [...screen.getByRole('main').querySelectorAll<HTMLElement>('.task-row,.task-unit')]
+const rowOf = (title: string) => rows().find((r) => r.querySelector('.t1,.task-title')?.textContent === title)!
 const reads = (calls: Call[]) => calls.filter((c) => c.method === 'GET' && c.path.startsWith('/api/tasks?limit=')).length
 const writes = (calls: Call[]) => calls.filter((c) => c.method !== 'GET').map((c) => [c.method, c.path, c.body])
 const put = (field: HTMLInputElement, value: string) => fireEvent.change(field, { target: { value } })
@@ -72,7 +72,9 @@ test('on a phone a task’s page reads the task alone, which gives the day, and 
   await waitFor(() => expect(head().getByRole('heading', { level: 1 })).toHaveTextContent('in the garden'))
   expect(reads(calls)).toBe(0)
   await userEvent.click(within(screen.getByRole('main').querySelector<HTMLElement>('.crumb')!).getByRole('link'))
-  await waitFor(() => expect(rows()).toHaveLength(3))
+  await waitFor(() => expect(rows()).toHaveLength(2))
+  await userEvent.click(screen.getByRole('main').querySelector('.agenda-switch button[aria-pressed=false]')!)
+  expect(rows()).toHaveLength(1)
   expect(reads(calls)).toBe(1)
 })
 
@@ -277,7 +279,7 @@ test('turning a phone while a task is edited keeps what was typed, and Save on t
   act(() => turn(false))
   expect(view().querySelector('textarea')).toHaveValue('first notes typed')
   expect(dates()[0]).toHaveValue('2026-11-24')
-  expect(screen.getByRole('main').querySelector('.panes > .box .task-read')).not.toBeNull()
+  expect(screen.getByRole('main').querySelector('.daily-columns > .daily-reader .task-read')).not.toBeNull()
   act(() => turn(true))
   await userEvent.click(form().save)
   await waitFor(() => expect(view().querySelector('.task-edit')).toBeNull())
@@ -312,7 +314,7 @@ test('among tasks made in one call, one given a list from its page keeps its pla
   await userEvent.click(lists()[1])
   await userEvent.click(form().save)
   await waitFor(() => expect(view().querySelector('.task-edit')).toBeNull())
-  expect(rows().map((r) => r.querySelector('.t1')!.textContent)).toEqual(['a', 'b', 'c'])
+  expect(rows().map((r) => r.querySelector('.t1,.task-title')!.textContent)).toEqual(['a', 'b', 'c'])
   expect(reads(calls)).toBe(1)
 })
 

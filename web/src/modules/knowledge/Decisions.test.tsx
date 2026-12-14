@@ -20,7 +20,8 @@ function server(decisions: Full[], modules?: string[]) {
     const d = decisions.find((x) => c.path === `/api/knowledge/${x.id}`)
     if (d) return json(d)
     if (c.path.startsWith('/api/notes')) return json({ notes: [], total: 0 })
-    if (c.path.startsWith('/api/tasks')) return json({ tasks: [], total: 0, now: { date: '2026-11-23', weekday: 'Monday', time: '10:00', timezone: 'UTC', week_start: 'monday' } })
+    if (c.path.startsWith('/api/tasks'))
+      return json({ tasks: [], total: 0, now: { date: '2026-11-23', weekday: 'Monday', time: '10:00', timezone: 'UTC', week_start: 'monday' } })
   })
 }
 
@@ -34,16 +35,20 @@ function garden(): Full[] {
 const main = () => screen.getByRole('main')
 const tabs = () => within(main()).queryByRole('navigation')
 const knowledge = (calls: Call[]) => calls.filter((c) => c.path.startsWith('/api/knowledge'))
-// Where each decision of a table or a list of blocks leads.
-const rows = (scope: ParentNode) => [...scope.querySelectorAll(':is(.l > div, .kline) > a')].map((a) => a.getAttribute('href'))
-const standing = () => main().querySelector<HTMLElement>('.decisions > :is(table, .kblocks)')!
-const fold = () => main().querySelector<HTMLDetailsElement>('.kfold')!
+const rows = () => [...main().querySelectorAll<HTMLButtonElement>('.log-row')]
+const ids = () => rows().map((r) => Number(r.dataset.row))
+const inspector = () => main().querySelector('.inspect')
+const status = () => within(main()).getByRole('combobox')
 
 test('with knowledge on a project shows Activity, holding the page as it was, and Decisions; the personal area shows none, and with knowledge off no page shows them and none is read', async () => {
   narrow(false)
   const on = server(garden())
   const project = await open('/areas/2')
-  expect(within(tabs()!).getAllByRole('link').map((a) => a.getAttribute('href'))).toEqual(['/areas/2', '/areas/2?tab=decisions'])
+  expect(
+    within(tabs()!)
+      .getAllByRole('link')
+      .map((a) => a.getAttribute('href')),
+  ).toEqual(['/areas/2', '/areas/2?tab=decisions'])
   expect(main().querySelector('.area-parts')).not.toBeNull()
   project.unmount()
 
@@ -73,24 +78,31 @@ test('Decisions carries the number of those that stand, and none when none does'
   expect(tabs()).not.toHaveTextContent(/\d/)
 })
 
-test('the table lists those that stand, the newest first, and the replaced beneath under their count, folded', async () => {
+test('the project lists standing decisions newest first and filters by state and source', async () => {
   narrow(false)
   server(garden())
   await open('/areas/2?tab=decisions')
-  await waitFor(() => expect(rows(standing())).toEqual(['/decisions/7', '/decisions/6']))
-  expect(standing().tagName).toBe('TABLE')
-  expect(fold().open).toBe(false)
-  expect(fold().querySelector('summary .count')).toHaveTextContent('1')
-  expect(rows(fold())).toEqual(['/decisions/5'])
+  await waitFor(() => expect(ids()).toEqual([7, 6]))
+  expect(rows()[0]).toHaveAttribute('aria-current', 'true')
+  await userEvent.selectOptions(status(), 'replaced')
+  expect(ids()).toEqual([5])
+  await userEvent.selectOptions(status(), 'all')
+  expect(ids()).toEqual([7, 6, 5])
+  await userEvent.type(within(main()).getByRole('searchbox'), 'pull/41')
+  expect(ids()).toEqual([7])
 })
 
-test('on a phone each decision is a block', async () => {
+test('on a phone a selected decision opens alone and returning restores focus to its row', async () => {
   narrow(true)
   server(garden())
   await open('/areas/2?tab=decisions')
-  await waitFor(() => expect(rows(standing())).toEqual(['/decisions/7', '/decisions/6']))
-  expect(main().querySelector('table')).toBeNull()
-  expect(rows(fold())).toEqual(['/decisions/5'])
+  await waitFor(() => expect(ids()).toEqual([7, 6]))
+  expect(inspector()).toBeNull()
+  await userEvent.click(rows()[1])
+  await waitFor(() => expect(inspector()).toHaveFocus())
+  await userEvent.click(main().querySelector('.return-log')!)
+  expect(inspector()).toBeNull()
+  expect(rows()[1]).toHaveFocus()
 })
 
 test('a project with no decision says so', async () => {
@@ -98,29 +110,32 @@ test('a project with no decision says so', async () => {
   server(garden())
   await open('/areas/3?tab=decisions')
   await waitFor(() => expect(main().querySelector('.empty')).not.toBeNull())
-  expect(main().querySelector('table')).toBeNull()
+  expect(rows()).toHaveLength(0)
+  expect(inspector()).toBeNull()
 })
 
-test('a click on a row opens its decision, but on a link in it or as a selection ends, and the decision\'s way back opens the project on Decisions', async () => {
+test('reading, copying the reason, following a source and selecting another row keep the list in place', async () => {
   narrow(false)
   server(garden())
   const { where } = await open('/areas/2?tab=decisions')
-  await waitFor(() => expect(rows(standing())).toHaveLength(2))
-  const first = standing().querySelector('tbody tr')!
-  await userEvent.click(first.querySelector<HTMLAnchorElement>('a[target="_blank"]')!)
-  expect(where()).toBe('/areas/2?tab=decisions')
-  // A why selected to be copied is not a click to open.
-  getSelection()!.selectAllChildren(first.querySelector('td > .md')!)
-  fireEvent.click(first.querySelector('td > .md')!)
-  expect(where()).toBe('/areas/2?tab=decisions')
+  await waitFor(() => expect(inspector()).toBeInTheDocument())
+  const source = inspector()!.querySelector<HTMLAnchorElement>('a[target="_blank"]')!
+  expect(source.href).toBe('https://example.test/pull/41')
+  await userEvent.click(source)
+  const reason = inspector()!.querySelector('.reason .md')!
+  getSelection()!.selectAllChildren(reason)
+  fireEvent.click(reason)
   getSelection()!.removeAllRanges()
-
-  await userEvent.click(first.querySelector('td > .md')!)
-  expect(where()).toBe('/decisions/7')
-  await waitFor(() => expect(within(main()).getByRole('heading', { level: 1 })).toHaveTextContent('decision 7'))
-  await userEvent.click(within(main()).getAllByRole('link').find((a) => a.getAttribute('href') === '/areas/2?tab=decisions')!)
   expect(where()).toBe('/areas/2?tab=decisions')
-  await waitFor(() => expect(rows(standing())).toHaveLength(2))
+  rows()[0].focus()
+  await userEvent.keyboard('{ArrowDown}')
+  expect(rows()[1]).toHaveFocus()
+  await waitFor(() => expect(inspector()!.querySelector('a[href="/decisions/6"]')).toBeInTheDocument())
+  await userEvent.click(inspector()!.querySelector('a[href="/decisions/6"]')!)
+  expect(where()).toBe('/decisions/6')
+  await waitFor(() => expect(main().querySelector('.decision-meta')).toBeInTheDocument())
+  await userEvent.click(main().querySelector('a[href="/areas/2?tab=decisions"]')!)
+  await waitFor(() => expect(ids()).toEqual([7, 6]))
 })
 
 test('a decision added, mended or deleted elsewhere shows on the tab without a reload, with the number of those that stand', async () => {
@@ -132,7 +147,7 @@ test('a decision added, mended or deleted elsewhere shows on the tab without a r
   await open('/areas/2?tab=decisions')
   const es = FakeEventSource.all[0]
   await act(async () => es.open())
-  await waitFor(() => expect(rows(standing())).toEqual(['/decisions/7', '/decisions/6']))
+  await waitFor(() => expect(ids()).toEqual([7, 6]))
   const told = async (id: number) => {
     act(() => es.send({ module: 'knowledge', kind: 'decision', id, area: 2 }))
     await act(() => vi.advanceTimersByTimeAsync(2000))
@@ -140,25 +155,29 @@ test('a decision added, mended or deleted elsewhere shows on the tab without a r
 
   decisions.unshift(decision(8, '2026-11-27'))
   await told(8)
-  await waitFor(() => expect(rows(standing())).toEqual(['/decisions/8', '/decisions/7', '/decisions/6']))
+  await waitFor(() => expect(ids()).toEqual([8, 7, 6]))
   expect(tabs()!.querySelector('.count')).toHaveTextContent('3')
 
   six.decision = 'mended'
   await told(6)
-  await waitFor(() => expect(standing().querySelector('a[href="/decisions/6"]')).toHaveTextContent('mended'))
+  await waitFor(() => expect(main().querySelector('[data-row="6"]')).toHaveTextContent('mended'))
 
   // Deleting the decision that replaced another makes the other stand again, though the stream names only the one deleted.
   decisions.splice(decisions.indexOf(seven), 1)
   Object.assign(five, { state: 'stands', replaced_by: null })
   await told(7)
-  await waitFor(() => expect(rows(standing())).toEqual(['/decisions/8', '/decisions/6', '/decisions/5']))
-  expect(main().querySelector('.kfold')).toBeNull()
+  await waitFor(() => expect(ids()).toEqual([8, 6, 5]))
+  expect(main().querySelectorAll('.log-row.replaced')).toHaveLength(0)
 })
 
-test('on a phone a decision\'s page keeps More current in the tab bar', async () => {
+test("on a phone a decision's page keeps More current in the tab bar", async () => {
   narrow(true)
   server(garden())
   await open('/decisions/7')
   const bar = screen.getAllByRole('navigation').at(-1)!
-  expect(within(bar).getAllByRole('link').find((a) => a.getAttribute('aria-current'))).toHaveAttribute('href', '/more')
+  expect(
+    within(bar)
+      .getAllByRole('link')
+      .find((a) => a.getAttribute('aria-current')),
+  ).toHaveAttribute('href', '/more')
 })

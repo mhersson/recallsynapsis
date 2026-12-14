@@ -1,10 +1,11 @@
 /* Links */
 .lgrp {
   font-family: var(--font-mono);
-  font-size: 11.5px;
+  font-size: 11px;
+  text-transform: uppercase;
   color: var(--grey1);
   letter-spacing: 0;
-  padding: 6px 0 2px;
+  padding: 10px 0 4px;
 }
 
 .lrow {
@@ -34,8 +35,8 @@
 
 /* A small button of an icon alone, such as the x that removes. */
 .xb {
-  width: 26px;
-  height: 26px;
+  width: 32px;
+  height: 32px;
   margin-left: auto;
   border: 0;
   border-radius: 6px;
@@ -78,7 +79,7 @@
   gap: 10px;
   align-items: center;
   width: 100%;
-  padding: 6px 8px;
+  padding: 10px;
   border: 0;
   border-radius: 6px;
   background: none;
@@ -88,7 +89,7 @@
 
 .fhit:hover,
 .fhit:focus-visible {
-  background: var(--bg-aqua);
+  background: var(--selected);
 }
 
 .fhit:disabled {
@@ -103,7 +104,7 @@
 }
 
 .fhit .t1 {
-  font-weight: 400;
+  font-weight: 550;
   font-size: 13.5px;
 }
 

@@ -8,27 +8,28 @@
 }
 
 .md > * + * {
-  margin-top: 8px;
+  margin-top: .8em;
 }
 
 .md > * + :is(h2, h3, h4) {
-  margin-top: 14px;
+  margin-top: 1.3em;
 }
 
 .md > :is(h2, h3, h4) + * {
   margin-top: 4px;
 }
 
-/* No larger than the page's own section headings. */
+/* Heading sizes follow their reading surface, including the smaller decision cells. */
 .md :is(h2, h3, h4) {
   color: var(--fg);
-  font-size: 13px;
-  font-weight: 600;
+  font-size: 1.05em;
+  letter-spacing: -.015em;
+  font-weight: 630;
   line-height: 1.4;
 }
 
 .md h2 {
-  font-size: 14px;
+  font-size: 1.18em;
 }
 
 .md :is(ul, ol) {
@@ -50,6 +51,7 @@
   border: 1px solid var(--bg3);
   border-radius: 4px;
   padding: 0 4px;
+  font-size: .87em;
   box-decoration-break: clone;
 }
 
@@ -57,10 +59,10 @@
   background: var(--bg-dim);
   border: 1px solid var(--bg2);
   border-radius: 9px;
-  padding: 10px 12px;
+  padding: 14px 16px;
   color: var(--fg);
   font-family: var(--font-mono);
-  font-size: 11.5px;
+  font-size: .88em;
   line-height: 1.55;
   letter-spacing: 0;
   overflow-x: auto;
@@ -90,7 +92,17 @@
   font-weight: 600;
 }
 
+.md a,
+.ksource a {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
 /* A block quote or raw HTML, shown as typed. */
 .md .typed {
   white-space: pre-wrap;
+  border-left: 3px solid var(--accent-text);
+  padding: 8px 14px;
+  background: var(--selected);
+  border-radius: 0 8px 8px 0;
 }

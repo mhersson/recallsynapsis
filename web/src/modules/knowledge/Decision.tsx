@@ -240,7 +240,7 @@ function View({ id }: { id: number }) {
 const count = (n: number) => `${n} ${n === 1 ? 'revision' : 'revisions'}`
 
 // The decision's wordings, the newest first, read again whenever it moves on.
-function History({ d, onRead }: { d: Full; onRead: (revision: number) => void }) {
+export function History({ d, onRead }: { d: Full; onRead: (revision: number) => void }) {
   const { got, failed } = useGet<{ revisions: Entry[] }>(`/knowledge/${d.id}/revisions`, d.revision)
   return (
     <>
@@ -258,7 +258,7 @@ type ReadingProps = { d: Full; revision: number; onBack: () => void }
 
 // An earlier wording of d, which is read and never restored: mending it back is Edit's. What it replaced then may since
 // be deleted, and then leads nowhere.
-function Reading({ d, revision, onBack }: ReadingProps) {
+export function Reading({ d, revision, onBack }: ReadingProps) {
   const { got, failed } = useGet<Wording>(`/knowledge/${d.id}/revisions/${revision}`)
   const decisions = useDecisions(got?.replaces ? d.area : '').got?.decisions
   const was = got?.replaces && decisions?.find((x) => x.ref === got.replaces)

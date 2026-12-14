@@ -64,7 +64,7 @@ export default function Projects({ making = false }: { making?: boolean }) {
     <div key={a.id} className="row">
       <ProjectsIcon />
       <Link to={`/areas/${a.id}`}>
-        <span className={a.kind === 'project' ? 't1 mono' : 't1'}>{a.name}</span>
+        <span className="t1">{a.name}</span>
         {a.brief && <span className="t3">{first(a.brief)}</span>}
       </Link>
       {a.archived && (
@@ -79,7 +79,7 @@ export default function Projects({ making = false }: { making?: boolean }) {
   const archived = areas?.filter((a) => a.archived) ?? []
 
   return (
-    <div className="page narrow">
+    <div className="page narrow projects">
       {narrow && !tabbed && (
         <div className="crumb">
           <Link to="/more">More</Link> /

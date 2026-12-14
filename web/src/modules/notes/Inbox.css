@@ -7,7 +7,7 @@
   display: flex;
   gap: 10px;
   width: 100%;
-  padding: 14px;
+  padding: 17px 16px;
   border: 0;
   border-bottom: 1px solid var(--bg2);
   background: none;
@@ -27,7 +27,7 @@
 }
 
 .cap-title {
-  font-size: 21px;
+  font-size: 23px;
   letter-spacing: -0.025em;
   font-weight: 600;
   margin: 0 0 6px;
@@ -35,8 +35,9 @@
 }
 
 .cap {
-  font-size: 15px;
-  margin: 0 0 8px;
+  font-size: 17px;
+  line-height: 1.6;
+  margin: 0 0 10px;
   overflow-wrap: anywhere;
 }
 
@@ -64,7 +65,7 @@
   min-height: 34px;
   padding: 5px 8px;
   background: var(--bg-dim);
-  border: 1px solid var(--bg4);
+  border: 1px solid var(--control);
   border-radius: 8px;
 }
 
@@ -74,7 +75,7 @@
 }
 
 .tag-field .tag {
-  background: none;
+  min-height: 25px;
 }
 
 .field .tag-field input,
@@ -91,7 +92,8 @@
 /* On a phone each capture is a strip, and the one open for filing holds its box. */
 .strip {
   background: var(--bg0);
-  border: 1px solid var(--bg2);
+  border: 1px solid var(--line);
+  box-shadow: var(--shadow);
   border-radius: 12px;
   padding: 16px;
   margin-bottom: 10px;
@@ -102,7 +104,7 @@
 }
 
 .strip .cap {
-  font-size: 14px;
+  font-size: 15px;
 }
 
 .strip > .cap {

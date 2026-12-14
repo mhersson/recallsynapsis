@@ -9,27 +9,32 @@
 
 .set-grid {
   display: grid;
-  grid-template-columns: 150px minmax(0, 1fr);
-  gap: 20px;
+  grid-template-columns: 170px minmax(0, 1fr);
+  gap: 22px;
   align-items: start;
 }
 
 .set-nav {
   position: sticky;
   top: 12px;
-  padding-top: 6px;
+  background: var(--bg0);
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  box-shadow: var(--shadow);
+  padding: 6px;
 }
 
 .set-nav a {
   display: block;
-  padding: 9px 10px;
+  padding: 11px 12px;
+  font-weight: 550;
   border-radius: 8px;
   color: var(--grey2);
 }
 
 .set-nav a:hover,
 .set-nav a:focus-visible {
-  background: var(--bg-aqua);
+  background: var(--selected);
   color: var(--fg);
   text-decoration: none;
 }
@@ -37,8 +42,9 @@
 .set > section,
 .acc {
   background: var(--bg0);
-  border-radius: 12px;
-  border: 1px solid var(--bg2);
+  border-radius: 14px;
+  box-shadow: var(--shadow);
+  border: 1px solid var(--line);
   padding: clamp(14px, 1.6vw, 24px);
   margin-bottom: 14px;
   scroll-margin-top: 16px;
@@ -46,11 +52,11 @@
 
 .set > section:target,
 .acc[open] {
-  box-shadow: inset 3px 0 var(--accent-text);
+  border-color: var(--accent-text);
 }
 
 .set h2 {
-  font-size: 18px;
+  font-size: 20px;
   letter-spacing: -0.025em;
   font-weight: 600;
   margin: 0 0 12px;
@@ -100,8 +106,8 @@
 }
 
 .tok td {
-  padding: 11px 12px 11px 0;
-  border-top: 1px solid var(--bg2);
+  padding: 13px 12px 13px 0;
+  border-top: 1px solid var(--line);
   color: var(--grey2);
   font-size: 13px;
 }
@@ -135,7 +141,7 @@
   align-items: center;
   gap: 12px;
   padding: 10px 8px;
-  border-top: 1px solid var(--bg2);
+  border-top: 1px solid var(--line);
 }
 
 .trow .bd {
@@ -148,7 +154,7 @@
 }
 
 .tok-form {
-  border-top: 1px solid var(--bg2);
+  border-top: 1px solid var(--line);
   padding-top: 14px;
   max-width: 640px;
 }
@@ -159,7 +165,7 @@
 
 .once {
   border: 1px solid var(--bg3);
-  background: var(--bg-aqua);
+  background: var(--selected);
   border-radius: 12px;
   padding: 14px 16px;
 }
@@ -221,6 +227,7 @@
 }
 
 .acc > summary {
+  font-size: 16px;
   font-weight: 600;
   cursor: pointer;
 }
@@ -257,5 +264,35 @@
 
   .secret .btn {
     padding: 9px 12px;
+  }
+}
+
+.swatch {
+  display: inline-block;
+  vertical-align: 0;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  margin-right: 7px;
+}
+
+.set .frow:has(.swatch) {
+  display: block;
+}
+
+.set .frow:has(.swatch) .seg {
+  margin: 8px 0 18px;
+  gap: 6px;
+}
+
+.set .seg:has(.swatch) button {
+  padding: 10px 12px;
+  flex: auto;
+}
+
+@media (max-width: 720px) {
+  .set .seg:has(.swatch) {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
   }
 }

@@ -24,8 +24,8 @@ test('with tasks and notes on, a person lands on Tasks, which heads the side bar
   narrow(false)
   const calls = server(['tasks', 'notes'])
   const { where } = await open('/')
-  // Tasks opens its first task beside the list on desktop.
-  await waitFor(() => expect(where()).toBe('/tasks/1'))
+  // The landing page shows Agenda with no task selected.
+  await waitFor(() => expect(where()).toBe('/tasks'))
   expect(links().slice(0, 7)).toEqual(['/tasks', '/inbox', '/notes', '/ideas', '/archive', '/trash', '/search'])
   expect(counted().slice(0, 2)).toEqual(['1', '2'])
   expect(calls.map((c) => c.path)).toContain('/api/tasks?unsorted=true&limit=1')

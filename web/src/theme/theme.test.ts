@@ -26,7 +26,7 @@ test('the look follows the system until the switch is used', async () => {
   const setSystem = fakeSystem(true)
   const { useLook } = await load()
   expect(root.dataset.theme).toBe('dark')
-  expect(root.dataset.palette).toBe('copper')
+  expect(root.dataset.palette).toBe('exlibris')
 
   act(() => setSystem(false))
   expect(root.dataset.theme).toBe('light')
@@ -67,6 +67,42 @@ test('a stored value that is not a look counts as absent', async () => {
   localStorage.setItem('theme', 'purple')
   localStorage.setItem('palette', 'everforest')
   const { useLook } = await load()
-  expect(renderHook(() => useLook()).result.current[0]).toEqual({ theme: 'system', palette: 'copper' })
+  expect(renderHook(() => useLook()).result.current[0]).toEqual({ theme: 'system', palette: 'exlibris' })
   expect(root.dataset.theme).toBe('dark')
+})
+
+test.each(['copper', 'catppuccin', 'stratus', 'exlibris', 'relay'] as const)('%s persists separately from the appearance mode', async (palette) => {
+  const setDark = fakeSystem(false)
+  localStorage.setItem('palette', palette)
+  const { useLook } = await load()
+  const { result } = renderHook(() => useLook())
+  expect(root.dataset).toMatchObject({ palette, theme: 'light' })
+  act(() => setDark(true))
+  expect(root.dataset).toMatchObject({ palette, theme: 'dark' })
+  for (const theme of ['light', 'dark', 'system'] as const) {
+    act(() => result.current[1]({ palette, theme }))
+    expect(localStorage.getItem('theme')).toBe(theme === 'system' ? null : theme)
+    expect(localStorage.getItem('palette')).toBe(palette)
+  }
+  act(() => setDark(false))
+  expect(root.dataset).toMatchObject({ palette, theme: 'light' })
+})
+
+test('a browser that refuses storage can still change its look', async () => {
+  fakeSystem(true)
+  const blocked = () => {
+    throw new DOMException('Denied', 'SecurityError')
+  }
+  const read = vi.spyOn(Storage.prototype, 'getItem').mockImplementation(blocked)
+  const write = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(blocked)
+  try {
+    const { useLook } = await load()
+    const { result } = renderHook(() => useLook())
+    expect(root.dataset).toMatchObject({ palette: 'exlibris', theme: 'dark' })
+    act(() => result.current[1]({ palette: 'stratus', theme: 'light' }))
+    expect(root.dataset).toMatchObject({ palette: 'stratus', theme: 'light' })
+  } finally {
+    read.mockRestore()
+    write.mockRestore()
+  }
 })

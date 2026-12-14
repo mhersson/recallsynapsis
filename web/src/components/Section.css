@@ -1,10 +1,10 @@
 /* The sections of an item's page: under a head on desktop, folded on a phone. */
 .sects {
-  margin-top: 14px;
+  margin-top: 20px;
 }
 
 .sect {
-  border-top: 1px solid var(--bg2);
+  border-top: 1px solid var(--line);
   padding: 12px 0 14px;
 }
 
@@ -18,7 +18,8 @@
 
 .sect-head h2 {
   flex: 1;
-  font-size: 13px;
+  font-size: 15px;
+  letter-spacing: -.015em;
   font-weight: 600;
   margin: 0;
 }
@@ -30,7 +31,8 @@ details.sect {
 details.sect > summary {
   padding: 14px 2px;
   font-weight: 600;
-  font-size: 13px;
+  font-size: 15px;
+  letter-spacing: -.015em;
   cursor: pointer;
 }
 
@@ -53,6 +55,7 @@ details.sect[open] {
 }
 
 .sect .err {
-  font-size: 13px;
+  font-size: 15px;
+  letter-spacing: -.015em;
   margin: 4px 0 8px;
 }

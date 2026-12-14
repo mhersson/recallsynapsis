@@ -1,0 +1,120 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 220 190" fill="#232341" stroke="#0c1028" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+ <title>Relay, the Recall signal mapper</title>
+ <defs>
+  <linearGradient id="pearl" x1=".28" x2=".57" y2="1">
+   <stop stop-color="#fff"/><stop offset=".39" stop-color="#f3efff"/><stop offset=".7" stop-color="#dad8ff"/><stop offset="1" stop-color="#8584bd"/>
+  </linearGradient>
+  <linearGradient id="edge" x1=".5" x2=".4" y2="1">
+   <stop stop-color="#f0ddff"/><stop offset=".42" stop-color="#ae9de5"/><stop offset=".65" stop-color="#7975ba"/><stop offset=".92" stop-color="#595392"/><stop offset="1" stop-color="#bba5ff"/>
+  </linearGradient>
+  <linearGradient id="violet" x2=".37" y2="1">
+   <stop stop-color="#ebddff"/><stop offset=".33" stop-color="#bba5ff"/><stop offset=".72" stop-color="#8963e3"/><stop offset="1" stop-color="#5547a7"/>
+  </linearGradient>
+  <linearGradient id="dark" x1=".5" x2=".55" y2="1"><stop stop-color="#555987"/><stop offset=".37" stop-color="#303761"/><stop offset="1" stop-color="#101326"/></linearGradient>
+  <radialGradient id="glass" cx=".4" cy="1" r="1">
+   <stop stop-color="#1b4965"/><stop offset=".55" stop-color="#0c1831"/><stop offset=".77" stop-color="#0d1126"/><stop offset="1" stop-color="#33385f"/>
+  </radialGradient>
+  <radialGradient id="led" cx=".42" cy=".3" r=".63"><stop stop-color="#fff"/><stop offset=".37" stop-color="#bafff9"/><stop offset="1" stop-color="#35e4cb"/></radialGradient>
+  <linearGradient id="scan" x2="0" y2="1"><stop stop-color="#80ffe6"/><stop offset="1" stop-color="#72dfc1" stop-opacity=".08"/></linearGradient>
+  <filter id="aura" x="-.9" y="-.9" width="2.8" height="2.8"><feGaussianBlur stdDeviation="3.3"/></filter>
+  <g id="hub">
+   <circle r="14" fill="#101227" stroke="#685e97" stroke-width="1.5"/><circle r="10.7" fill="url(#edge)" stroke="none"/><circle r="7.5" fill="url(#dark)" stroke-width="1.7"/>
+   <circle r="3" fill="#99fff0" stroke="none"/><path d="M0-9a9 9 0 0 1 8 5" fill="none" stroke="#fff" stroke-width="1.4"/>
+  </g>
+  <g id="track">
+   <rect width="75" height="39" rx="19.5" fill="#0a0d22" stroke="#756eab" stroke-width="1.8"/>
+   <rect width="74" height="37" x=".5" y="1" rx="18.5" fill="url(#dark)" stroke="#161834" stroke-width="2.5"/>
+   <rect width="68" height="31" rx="15.5" x="3.5" y="4" stroke="#7a78ac" fill="#181831" stroke-width="2.7" stroke-dasharray="2 5"/>
+   <use href="#hub" x="20" y="19.5"/><use href="#hub" x="54" y="19.5"/><circle cx="37" cy="20" r="4" fill="url(#edge)"/>
+  </g>
+  <g id="eye" stroke="none">
+   <rect x="-6.5" y="-11" width="13" height="22" rx="6.5" fill="#51ffd8" opacity=".64" filter="url(#aura)"/>
+   <rect x="-5.3" y="-10" width="10.6" height="20" rx="5.3" fill="#7effe1"/>
+   <rect x="-4" y="-9" width="7.9" height="9" rx="4" fill="#d4fff8"/>
+   <circle cx="-1" cy="-5" r="2.9" fill="#fff"/>
+  </g>
+ </defs>
+ <ellipse cx="125" cy="172" rx="77" ry="13" fill="#090c22" opacity=".55" filter="url(#aura)" stroke="none"/>
+ <!-- Rubber running gear, with the far tread seen head on. -->
+ <g transform="rotate(-4 75 156)">
+  <rect x="56" y="134" width="98" height="37" rx="16" fill="url(#dark)"/>
+  <path d="M60 143h38M57 152h35M58 161h35M65 168h24" stroke="#55567d" stroke-width="4" />
+  <path d="M62 145h36M58 154h36M59 163h39" stroke-width="2"/>
+  <use href="#track" x="78" y="135"/>
+ </g>
+ <path d="M68 127h90l13 25-82 13-20-10z" fill="url(#dark)"/>
+ <path d="M68 144l43 5 37-16 12 9-50 17-42-8z" fill="#595282"/>
+ <path d="M80 149l18 2" stroke="#98ffdf" stroke-width="3"/>
+ <g transform="rotate(-7 153 155)">
+  <rect x="106" y="139" width="81" height="39" rx="15" fill="url(#dark)"/>
+  <path d="M111 147h26M108 155h22M109 164h24M114 173h23" stroke-width="5"/>
+  <path d="M115 145h21M110 153h19M110 162h19M115 171h21" stroke="#5d608a" stroke-width="2"/>
+  <use href="#track" x="124" y="140"/>
+ </g>
+ <!-- Bent manipulator and emitter. -->
+ <path d="M87 115L61 131 44 115" stroke="#14152a" fill="none" stroke-width="16"/>
+ <path d="M87 114L61 129 45 114" stroke="url(#edge)" fill="none" stroke-width="10"/>
+ <circle cx="61" cy="129" r="8" fill="url(#violet)"/><circle cx="60" cy="128" r="3.3" fill="url(#dark)" stroke-width="1.5"/>
+ <path d="M70 117q-2-14 12-17l9 19-10 5z" fill="url(#pearl)"/>
+ <path d="M24 106l10 13q8 7 17 0l8-10-7-5-23-2z" fill="url(#pearl)"/>
+ <ellipse cx="40" cy="105" rx="21" ry="6.6" fill="url(#dark)"/>
+ <ellipse cx="40" cy="105" rx="14" ry="3" fill="#acfff4" stroke="#72dfc1" stroke-width="1.3"/>
+ <path d="M36 104L16 77H62L44 104Z" stroke="none" fill="url(#scan)" opacity=".33"/>
+ <g transform="translate(39 72)" stroke="#72dfc1" fill="#2b6d85">
+  <path d="M0-17 15-1 0 16-15-1Z" filter="url(#aura)"/>
+  <path d="M0-17 15-1 0 16-15-1Z" fill="#256373"/>
+  <path d="M0-17 15-1 0 4-15-1Z" fill="#72dfc1" stroke-width="1.5"/>
+  <path d="M0-17V4L-15-1Z" stroke="none" fill="#d7fff7"/>
+  <path d="M0 4V16" stroke-width="1.6"/>
+  <path d="M-21 5h-6m3-3v6M14-17h8m-4-4v8M17 12h3M-14-16h1" fill="none" stroke-width="2"/>
+ </g>
+ <!-- Drive chassis, collar and the linked Recall mark. -->
+ <path d="M83 102q-4-9 7-13l61 2 24 17-1 22q-1 8-10 10l-47 10-32-5q-8-1-8-9z" fill="url(#edge)"/>
+ <path d="M81 106l45 3q7 1 6 10l-4 19q-1 11-12 12l-31-4q-9-1-9-10z" fill="url(#pearl)"/>
+ <path d="M82 108l49 5-1 8-50-5z" fill="#555487" stroke="none" opacity=".7"/>
+ <path d="M138 120l14-3m-15 9 14-3m-15 9 12-3" stroke="#434275" stroke-width="3"/>
+ <path d="M115 145l-20-2" stroke="#6952aa" stroke-width="2"/>
+ <g transform="translate(102 131) rotate(6)">
+  <rect x="-13" y="-11" width="26" height="22" rx="6" fill="url(#dark)" stroke-width="1.5"/>
+  <path d="M-5 6V-4l5-2 6 4-5 3 5 5M-5 3l6-2" fill="none" stroke="#bba5ff" stroke-width="2.5"/>
+  <g fill="#acfff1" stroke="none"><circle cx="-5" cy="-4" r="2"/><circle cx="6" cy="-2" r="2"/><circle cx="-5" cy="6" r="2"/></g>
+ </g>
+ <path d="M82 109q-2-9 6-14l56 3q4 10-8 16-26 4-54-5z" fill="url(#dark)"/>
+ <!-- Right shoulder and relaxed gripper. -->
+ <g transform="rotate(-10 174 119)">
+  <path d="M163 121l4 19q2 5 8 6l14-3 4-14-8-13z" fill="url(#dark)"/>
+  <path d="M171 143q-6 10 1 14l6-6 5 1 3 6q8-6 3-16z" fill="url(#edge)"/>
+  <rect x="164" y="125" width="29" height="20" rx="7" fill="url(#pearl)"/>
+  <path d="M167 140h21" stroke="#655392" stroke-width="2"/>
+  <rect x="157" y="101" width="34" height="29" rx="12" fill="url(#violet)"/>
+  <circle cx="179" cy="116" r="7.5" fill="url(#dark)" stroke-width="1.5"/>
+  <path d="M177 116h4" stroke="#ffca80" stroke-width="3"/>
+ </g>
+ <!-- Single swept antenna above a ceramic helmet. -->
+ <g transform="rotate(5 125 73)">
+  <path d="M146 42l9-27" stroke-width="6"/>
+  <path d="M145 41l9-27" stroke="#d4c3ff" stroke-width="2"/>
+  <rect x="138" y="24" width="21" height="12" rx="5" fill="url(#violet)"/>
+  <circle cx="156" cy="12" r="8.2" fill="url(#led)"/>
+  <path d="M170 9q2 5-1 9m7-12q4 9-2 17" fill="none" stroke="#98ffdf" stroke-width="2.5"/>
+  <path d="M76 52Q68 45 63 54l-3 16q-2 10 8 12l12-1" fill="url(#violet)"/>
+  <path d="M95 29q44-6 67-1 27 4 26 34l-2 23q-2 19-22 24l-35 3-38-3Q64 107 64 81l3-26Q68 34 95 29Z" fill="url(#edge)"/>
+  <path d="M93 29q37-6 62 1 20 6 17 32l-3 25q-2 23-27 25l-53-3q-25-2-25-25l3-32q3-20 26-23Z" fill="url(#pearl)"/>
+  <path d="M80 37q10-8 51-7" stroke="#fff" stroke-width="4" fill="none"/>
+  <path d="M72 92q3 12 23 13l39 2" stroke="#fbfaff" stroke-width="2" fill="none"/>
+  <path d="M149 30q-8-3-21-2l-4 8 14 2z" fill="#a68bf1" stroke="none"/>
+  <path d="M85 42q23-4 57 1 23 4 19 27l-2 12q-3 21-22 21l-43-2Q70 100 70 79l2-16q1-16 13-21Z" fill="url(#dark)" stroke="#8681b9" stroke-width="2.2"/>
+  <path d="M89 46q20-3 48 1 21 2 20 21l-2 16q-2 15-20 15l-41-2q-21-1-20-20l2-15q1-13 13-16Z" fill="url(#glass)"/>
+  <path d="M81 56q5-10 36-7l-18 4-14 10-6 8z" fill="#c5ceff" stroke="none" opacity=".25"/>
+  <path d="M80 68q1-12 9-14" fill="none" stroke="#c9caff" stroke-width="2.2" opacity=".66"/>
+  <use href="#eye" x="96" y="71"/><use href="#eye" x="131" y="72"/>
+  <path d="M106 81q6 8 13 .5" fill="none" stroke="#a7fff0" stroke-width="3.6"/>
+  <path d="M85 83h6m44 2h6" stroke="#ffb7ae" stroke-width="3" opacity=".95"/>
+  <g transform="translate(181 70)">
+   <rect x="-14" y="-21" width="26" height="42" rx="11" fill="url(#dark)"/>
+   <rect x="-9" y="-18" width="25" height="36" rx="10" fill="url(#violet)" stroke-width="2"/>
+   <rect x="-3" y="-13" width="17" height="26" rx="7" fill="url(#dark)" stroke-width="1.5"/>
+   <path stroke="#9bffed" stroke-width="3.5" d="M6-6V6"/>
+  </g>
+ </g>
+</svg>

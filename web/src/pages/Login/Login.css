@@ -1,12 +1,33 @@
 .login {
-  width: min(100%, 500px);
+  width: min(100%, 540px);
   margin: auto;
   padding: 36px 18px;
 }
 
+.login .signal-cover {
+  border-radius: 18px 18px 0 0;
+  min-height: 142px;
+}
+
+.login .signal-name {
+  width: 56%;
+}
+.login .signal-art {
+  width: 56%;
+}
+.login .signal-art img {
+  width: min(69%, 147px);
+  height: auto;
+  bottom: 6%;
+}
+.login .circuit {
+  width: 520px;
+}
+
 .login form {
   background: var(--bg0);
-  border: 1px solid var(--bg2);
+  box-shadow: var(--shadow);
+  border: 1px solid var(--line);
   border-radius: 0 0 16px 16px;
   padding: clamp(18px, 4vw, 32px);
 }

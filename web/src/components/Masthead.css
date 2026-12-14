@@ -1,0 +1,203 @@
+.signal-cover {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  background:
+    radial-gradient(ellipse at 67% 78%, color-mix(in srgb, var(--haze) 35%, transparent), transparent 62%),
+    linear-gradient(107deg, var(--pines) 6%, var(--sky) 61%, color-mix(in srgb, var(--sky) 47%, var(--shade)));
+  color: var(--stars);
+  border-bottom: 1px solid var(--rim);
+  flex: none;
+  min-height: 160px;
+  display: flex;
+  align-items: center;
+  padding: 18px var(--side-inset, clamp(20px, 2.15vw, 38px));
+}
+.signal-art {
+  position: absolute;
+  z-index: -1;
+  right: 0;
+  top: 0;
+  height: 100%;
+  width: min(70%, 840px);
+  mask-image: linear-gradient(to right, transparent 0%, currentColor 27%);
+}
+.circuit {
+  width: 100%;
+  height: 100%;
+  position: absolute;
+  right: 0;
+  top: 0;
+}
+.signal-art img {
+  position: absolute;
+  height: min(94%, 157px);
+  width: auto;
+  right: 2%;
+  bottom: 3.5%;
+  filter: drop-shadow(0 6px 8px var(--shade));
+}
+.signal-name {
+  width: min(45%, 700px);
+}
+.signal-name h1 {
+  font-size: clamp(29px, 2.85vw, 44px);
+  font-weight: 660;
+  line-height: 1.1;
+  letter-spacing: -0.045em;
+  overflow-wrap: anywhere;
+  margin: 2px 0 0;
+}
+.daily-kicker {
+  font: 500 11px/1.5 var(--font-mono);
+  text-transform: uppercase;
+  letter-spacing: 0.1em;
+  margin-bottom: 4px;
+  opacity: 0.9;
+}
+.signal-name:has(.daily-deck) h1 {
+  margin: 3px 0 13px;
+}
+.daily-deck {
+  flex-wrap: wrap;
+  font-size: 13.5px;
+  font-weight: 500;
+}
+.daily-deck > span + span:before {
+  content: "";
+  width: 3px;
+  height: 3px;
+  background: currentColor;
+  opacity: 0.6;
+  border-radius: 50%;
+  margin-right: 7px;
+}
+.daily-deck > span .ic {
+  color: var(--blue);
+  width: 17px;
+  height: 17px;
+}
+.daily-deck > span:nth-child(2) .ic {
+  color: var(--purple);
+}
+.daily-deck > :is(a, button) {
+  border: 1px solid color-mix(in srgb, var(--stars) 21%, transparent);
+  background: color-mix(in srgb, var(--stars) 7%, transparent);
+  color: var(--stars);
+  padding: 6px 11px;
+  border-radius: 7px;
+  font-size: 13px;
+  line-height: 1.4;
+}
+.daily-deck > :is(a, button):hover {
+  background: color-mix(in srgb, var(--stars) 16%, transparent);
+}
+.daily-deck > a:nth-child(2) .ic {
+  width: 12px;
+}
+.daily-deck:has(a, button) {
+  gap: 9px;
+}
+
+.daily-deck > :is(a, button),
+.daily-deck > span,
+.daily-kicker,
+.daily-kicker > a,
+.daily-deck {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+.daily-deck {
+  gap: 15px;
+}
+.daily-kicker > a {
+  color: inherit;
+}
+.daily-kicker > a .ic:last-child {
+  width: 11px;
+}
+.page .signal-cover {
+  border-radius: 16px;
+  min-height: clamp(116px, 10vw, 147px);
+}
+@media (max-width: 1140px) {
+  .signal-art {
+    width: 66%;
+  }
+  .signal-cover {
+    min-height: 135px;
+    padding-block: 14px;
+  }
+  .circuit {
+    height: auto;
+    width: 630px;
+    top: 50%;
+    transform: translateY(-50%);
+  }
+}
+@media (min-width: 721px) and (max-width: 960px) {
+  .signal-name {
+    width: 60%;
+  }
+  .signal-art {
+    width: 54%;
+  }
+  .circuit {
+    width: 480px;
+  }
+  .signal-art img {
+    height: 78%;
+    bottom: 11%;
+  }
+}
+@media (max-width: 720px) {
+  .signal-cover {
+    min-height: 125px;
+    padding: 14px 17px;
+  }
+  .page .signal-cover {
+    min-height: 100px;
+  }
+  .signal-name {
+    width: 65%;
+  }
+  .daily-kicker {
+    font-size: 10.5px;
+  }
+  .signal-name h1 {
+    font-size: clamp(21px, 6.75vw, 31px);
+  }
+  .signal-art {
+    width: 54%;
+    mask-image: linear-gradient(to right, transparent 7%, currentColor 42%);
+  }
+  .signal-art img {
+    height: 84%;
+    width: min(66%, 130px);
+    object-fit: contain;
+    object-position: right center;
+    right: 1.5%;
+    bottom: 8%;
+  }
+  .circuit {
+    width: 398px;
+    right: -6px;
+  }
+  .signal .daily-deck button {
+    font-size: 12px;
+    padding: 6px 8px;
+    gap: 5px;
+  }
+  .signal .daily-deck button .ic {
+    width: 14px;
+  }
+  .signal .daily-deck {
+    gap: 6px;
+  }
+}
+@media (max-width: 377px) {
+  .signal .daily-deck button .ic {
+    display: none;
+  }
+}

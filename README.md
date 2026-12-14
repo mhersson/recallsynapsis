@@ -5,15 +5,20 @@ area: a personal area and one per project. A person reaches it through a web app
 on desktop and phone, and AI clients reach it over MCP, directly or through an
 MCP gateway such as Portal. It is one Go binary with the web app embedded.
 
-![A project's page in the web app: its brief, and under Decisions the decisions that shape it, each with its why, its source and what it replaced.](docs/screenshot.png)
+![Project Decisions in Copper Dark with a decision selected beside its rationale, source and connections.](docs/screenshot.png)
+
+In Settings, choose Copper (shown above), Catppuccin, Stratus, Ex Libris or
+Relay, and separately Light, Dark or System. Recall starts in Ex Libris and
+follows the system appearance. The browser remembers both choices.
+See the [palette guide](docs/appearance.md) for the shared colors and storage keys.
 
 Each area has a brief: Markdown of up to 4,000 characters that says what the
 area is, why it exists, what it should do and what shapes it. Every wording of
 it is kept, any can be read and restored through the API, and a change made
-from a wording that has since been replaced is refused. In the web app the brief
-heads its area's page, folded to its first paragraph, with its revision and its
-History, where any earlier wording is read and, unless the project is archived,
-restored, and the area's Edit changes it. A signed-in session changes a brief,
+from a wording that has since been replaced is refused. Activity shows the
+brief folded to its first paragraph. Project brief opens it from Decisions.
+History lets the owner read any earlier wording and restore it unless the
+project is archived. Edit changes the brief. A signed-in session changes a brief,
 and so does an AI client through the MCP tool `update_area`, which Claude Code,
 connected directly, asks the owner about before every call; only a signed-in
 session renames a project or archives one.
@@ -24,10 +29,11 @@ session renames a project or archives one.
   configuration. This build has five. Notes keeps notes and ideas in the areas,
   with their tags, links, attached files and history, an inbox of captures that
   wait to be filed, an archive and a trash. In the web app, Capture saves a
-  thought and the Inbox files it, archives it or trashes it; Notes lists the
-  filed notes, each read, edited, moved to another area or kind, tagged,
-  linked, given files, brought back to an earlier revision, archived and
-  trashed on its page, which shows what links to it and its history; the idea
+  thought and the Inbox files it, archives it or trashes it. Notes lists
+  filed notes and ideas. Search their text, filter by area, kind or tag,
+  or switch to Focus on desktop to read or edit without the list. Each
+  note can be moved to another area or kind, tagged, linked, given files,
+  restored to an earlier revision, archived or trashed. The idea
   bank lists every filed idea by area; an area's page shows its notes and
   ideas; the Archive lists the notes and ideas that need no more attention,
   which no other list or count holds but search and links still find, marked
@@ -50,8 +56,10 @@ session renames a project or archives one.
   today, and is refused with the right one when it is wrong. In the web app
   Tasks is the landing page, its entry first in the navigation with the count of
   what waits to be sorted. Tasks opens on Agenda, where each open task appears
-  once. Scheduled holds tasks with a plan or deadline, and Unscheduled holds
-  the rest. Today holds what waits to be sorted, what was left from earlier,
+  once. The schedule groups tasks by plan or deadline alongside the next
+  seven days of events when Calendar is on. Earlier holds past plans and
+  deadlines, Unscheduled holds tasks without a date, and Other tasks opens
+  both on a phone. Today holds what waits to be sorted, unfinished work,
   what is overdue and what today holds. Week shows the rest of the week and
   what lies beyond it. Soon and Someday show their lists. Finished tasks
   appear in Done, newest first, grouped by the day they were done. Each
@@ -133,13 +141,13 @@ session renames a project or archives one.
   Only a signed-in session deletes a decision, with its wordings: the one it
   replaced then stands again. A note or a task links to a decision, which
   shows its line and whether it stands, and a decision read whole lists what
-  links to it. In the web app a project's page has two tabs under its brief:
-  Activity, with what the other modules keep in the project, and Decisions,
-  with the number of the decisions that stand, which lists them as a table,
-  the newest first, with the replaced folded beneath it, and "Add a
-  decision" at its head, but on an archived project, which opens the form of
-  a new one, on today, that saves nothing before Save. A decision is read on
-  a page of its own, which a link from a note or a task opens too, where
+  links to it. In the web app, Activity gathers each module's work on a
+  project. Decisions lists its decisions newest first, with filters for
+  standing, replaced or all. Search within the project and select a row to
+  read its rationale, inspect the original source, follow replacements or
+  read earlier revisions. On a phone, the reader opens over the list.
+  Add a decision opens a form dated today unless the project is archived.
+  Full decision, or a link from a note or task, opens its own page where
   Edit mends it in place, Replace opens the form of a new decision that
   replaces it, Delete deletes it for good after a question, and History shows
   each earlier wording. Search finds a decision, standing or replaced, by a

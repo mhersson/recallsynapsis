@@ -8,6 +8,8 @@ export default defineConfig({
     outDir: 'dist/app',
     // The page's policy has no data: source.
     assetsInlineLimit: 0,
+    // Keep the framework cached across changes to the app and its artwork.
+    rolldownOptions: { output: { codeSplitting: { groups: [{ name: 'framework', test: /node_modules/ }] } } },
   },
   server: {
     // For npm run dev beside a running recallsynapsis serve on its default address. The harness answers the API itself,

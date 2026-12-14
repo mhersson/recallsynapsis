@@ -1,16 +1,28 @@
 import { useSyncExternalStore } from 'react'
 import { store, stored } from '../components/stored.ts'
 
-export type Look = { theme: 'system' | 'dark' | 'light'; palette: 'copper' | 'catppuccin' }
+export const palettes = [
+  ['copper', 'Copper'],
+  ['catppuccin', 'Catppuccin'],
+  ['stratus', 'Stratus'],
+  ['exlibris', 'Ex Libris'],
+  ['relay', 'Relay'],
+] as const
+
+export type Look = { theme: 'system' | 'dark' | 'light'; palette: (typeof palettes)[number][0] }
 
 const dark = window.matchMedia('(prefers-color-scheme: dark)')
 const listeners = new Set<() => void>()
+
+export function paletteOf(value: string | null) {
+  return palettes.find(([id]) => id === value)?.[0] ?? 'exlibris'
+}
 
 function load(): Look {
   const theme = stored('theme')
   return {
     theme: theme === 'dark' || theme === 'light' ? theme : 'system',
-    palette: stored('palette') === 'catppuccin' ? 'catppuccin' : 'copper',
+    palette: paletteOf(stored('palette')),
   }
 }
 

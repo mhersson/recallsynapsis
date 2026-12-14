@@ -13,5 +13,6 @@
   }
   var root = document.documentElement
   root.dataset.theme = theme
-  root.dataset.palette = read('palette') === 'catppuccin' ? 'catppuccin' : 'copper'
+  var palette = read('palette')
+  root.dataset.palette = ['copper', 'catppuccin', 'stratus', 'exlibris', 'relay'].includes(palette) ? palette : 'exlibris'
 })()

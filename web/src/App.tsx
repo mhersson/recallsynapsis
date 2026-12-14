@@ -19,6 +19,7 @@ import Search from './pages/Search/Search.tsx'
 import Settings from './pages/Settings/Settings.tsx'
 import { ActionContext, AreaShownContext, ModulesContext, SessionContext } from './session.ts'
 import './App.css'
+import './components/Workspace.css'
 
 // The page of a module's action, as a phone opens it.
 function ActionPage({ action, home }: { action: Action; home: string }) {

@@ -4,10 +4,10 @@
 
 .mrow {
   display: flex;
-  gap: 12px;
+  gap: 14px;
   align-items: flex-start;
-  padding: 15px 14px;
-  border-bottom: 1px solid var(--bg2);
+  padding: 18px 14px;
+  border-bottom: 1px solid var(--line);
   color: var(--fg);
 }
 
@@ -33,13 +33,11 @@
 
 .mrow .ic {
   margin-top: 3px;
-  color: var(--accent-text);
-  width: 19px;
-  height: 19px;
 }
 
 .mrow-note {
   display: block;
   color: var(--grey1);
-  font-size: 12.5px;
+  font-size: 13px;
+  margin-top: 3px;
 }
