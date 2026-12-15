@@ -3,7 +3,6 @@ package feed
 import (
 	"cmp"
 	"context"
-	"database/sql"
 	"errors"
 	"os"
 	"path/filepath"
@@ -100,7 +99,7 @@ func (fx *fixture) load(t *testing.T, on bool) *core.Modules {
 	t.Helper()
 
 	build := func(d module.Deps) module.Module {
-		fx.feed = feed{Deps: d, settings: &settings{}}
+		fx.feed = newFeed(d)
 
 		return fx.feed.build()
 	}
@@ -108,6 +107,7 @@ func (fx *fixture) load(t *testing.T, on bool) *core.Modules {
 	cfg := &config.Config{Modules: map[string]map[string]any{name: {"enabled": on, "writer_token": int64(writer)}}}
 
 	ms, err := fx.core.LoadModules(t.Context(), []func(module.Deps) module.Module{build}, cfg, module.Deps{
+		Dir: fx.dir,
 		Now: func() time.Time { return fx.now },
 		Changed: func(_ context.Context, c module.Change) {
 			fx.mu.Lock()
@@ -1063,78 +1063,6 @@ func TestRepliesSentAtOnceAnswerATurnOnce(t *testing.T) {
 	assert.Len(t, fx.told("reply"), 1)
 }
 
-func TestOnlyANewOwnerTurnAwaitingAReplyIsQueuedAndWithIt(t *testing.T) {
-	t.Parallel()
-
-	fx := newFixture(t)
-	s := fx.make(t, "ada", news("wal"))
-	owner, agent := fx.as("ada", "web"), fx.as("ada", "claude")
-
-	var queued []string
-
-	fx.feed.enqueue = func(ctx context.Context, tx *sql.Tx, c comment) error {
-		var n int
-		require.NoError(t, tx.QueryRowContext(ctx, `SELECT count(*) FROM story_comments WHERE id = ?`, c.ID).Scan(&n))
-		assert.Equal(t, 1, n, "queued in the turn's own transaction")
-
-		queued = append(queued, c.CommentID)
-
-		return nil
-	}
-
-	// Another connection reads only what is committed, so it reads each comment told.
-	told := fx.feed.Changed
-	fx.feed.Changed = func(ctx context.Context, c module.Change) {
-		var n int
-		require.NoError(t, fx.st.QueryRowContext(t.Context(), `SELECT count(*) FROM story_comments WHERE id = ?`, c.CommentID).Scan(&n))
-		assert.Equal(t, c.CommentID != "", n == 1, "told once committed: %+v", c)
-
-		told(ctx, c)
-	}
-
-	quiet, err := fx.feed.comment(owner, s.ID, post{Text: "Noted for later.", Key: "quiet"})
-	require.NoError(t, err)
-	assert.False(t, quiet.Discussion.Waiting, "no reply is awaited while the owner has not opted in")
-
-	_, err = fx.feed.comment(agent, s.ID, post{Under: quiet.Comment.ID, Text: "Answered by hand.", Key: "by-hand"})
-	require.NoError(t, err, "a reply by hand needs no delivery")
-	assert.Empty(t, queued)
-
-	_, err = fx.feed.setControls(owner, adjust{Discussion: new(true)})
-	require.NoError(t, err)
-
-	turn, err := fx.feed.comment(owner, s.ID, post{Text: "Worth it?", Key: "turn"})
-	require.NoError(t, err)
-	assert.True(t, turn.Discussion.Waiting)
-	assert.Equal(t, []string{turn.Comment.CommentID}, queued)
-
-	again, err := fx.feed.comment(owner, s.ID, post{Text: "Worth it?", Key: "turn"})
-	require.NoError(t, err)
-	assert.Equal(t, "replayed", again.Status)
-
-	reply, err := fx.feed.comment(agent, s.ID, post{Under: turn.Comment.ID, Text: "Yes.", Key: "yes"})
-	require.NoError(t, err)
-	assert.False(t, reply.Discussion.Waiting)
-	assert.Equal(t, []string{turn.Comment.CommentID}, queued, "neither a retry nor a reply is queued, so no reply calls for another")
-
-	fx.feed.enqueue = func(context.Context, *sql.Tx, comment) error { return errors.New("the queue is full") }
-
-	_, err = fx.feed.comment(owner, s.ID, post{Text: "Lost?", Key: "lost"})
-	require.Error(t, err)
-
-	thread, err := fx.feed.thread(owner, s.ID)
-	require.NoError(t, err)
-	assert.Len(t, thread, 4, "what fails to queue takes its turn with it")
-	assert.Len(t, fx.told("comment"), 2, "and tells nothing")
-	assert.Len(t, fx.told("reply"), 2)
-
-	fx.feed.settings = &settings{}
-
-	alone, err := fx.feed.comment(owner, s.ID, post{Text: "Anyone?", Key: "alone"})
-	require.NoError(t, err)
-	assert.False(t, alone.Discussion.Waiting, "a feed with no writer awaits no reply, and queues nothing")
-}
-
 func TestAParentIsACommentOfTheSameStory(t *testing.T) {
 	t.Parallel()
 
@@ -1282,8 +1210,9 @@ func TestAFeedSwitchedOffKeepsWhatItHoldsAndOffersNothing(t *testing.T) {
 	}
 
 	assert.Equal(t, []string{"create_feed_post", "list_feed_posts", "get_feed_post", "reply_feed_comment", "list_feed_feedback"}, tools)
-	assert.Len(t, m.Routes, 9)
-	assert.Empty(t, m.Jobs)
+	assert.Len(t, m.Routes, 12)
+	require.Len(t, m.Jobs, 1)
+	assert.Equal(t, "events", m.Jobs[0].Name)
 
 	got, err := fx.feed.get(ada, s.ID)
 	require.NoError(t, err)

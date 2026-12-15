@@ -265,6 +265,13 @@ func (f feed) setControls(ctx context.Context, a adjust) (controls, error) {
 			return nil
 		}
 
+		// Opting out stops every route Portal bound, with what waits to be delivered.
+		if !*a.Discussion {
+			if _, err := tx.ExecContext(ctx, `DELETE FROM feed_event_routes WHERE user_id = ?`, c.UserID); err != nil {
+				return fmt.Errorf("feed: preferences: %w", err)
+			}
+		}
+
 		// Off is what no row says, so turning it off writes a row only to change one.
 		return exec(ctx, tx, &changed, `INSERT INTO feed_settings (user_id, discussion)
 			SELECT ?1, ?2 WHERE ?2 OR EXISTS (SELECT 1 FROM feed_settings WHERE user_id = ?1)

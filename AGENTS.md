@@ -170,8 +170,9 @@ Every package states its one responsibility in its package comment, and
   migrations run whether it is on or not, and gives them the configuration's
   `public_url`.
   `serve` gives the modules the hub of the event streams, whose streams end
-  as a signal begins the shutdown, runs the jobs of the modules switched on
-  and the nightly backup, and stops them before the store closes.
+  as a signal begins the shutdown, runs the jobs of the modules switched on,
+  each on its tick and as its wake is sent on, and the nightly backup, and
+  stops them before the store closes.
 - `internal/api`: the REST API under `/api/`, served from one route table,
   with the routes of the modules switched on beside the core's. Every refusal
   of a route and every path no route matches is answered as
@@ -410,13 +411,14 @@ Every package states its one responsibility in its package comment, and
   it is stored, with `story_id` beside `id` and the area 0 for a new project.
   Its routes are `GET` and `POST /api/feed`, `GET /api/feed/{id}`,
   `GET /api/feed/feedback`, `PATCH /api/feed/{id}/feedback`, `GET` and
-  `PATCH /api/feed/preferences` and `GET` and `POST /api/feed/{id}/comments`,
-  and its MCP tools `create_feed_post` and `reply_feed_comment`, which ask
-  for `write`, `list_feed_posts`, `get_feed_post` and `list_feed_feedback`,
-  each calling what a route calls but `reply_feed_comment`, which no route
-  offers; every route and tool that reads asks for `read`, but the
-  preferences' `GET`. The owner's feedback on a story is kept apart from it:
-  a bookmark, a vote of 1, 0 or -1, and whether its discussion is closed, each
+  `PATCH /api/feed/preferences`, `GET` and `POST /api/feed/{id}/comments` and
+  the event routes below, and its MCP tools `create_feed_post` and
+  `reply_feed_comment`, which ask for `write`, `list_feed_posts`,
+  `get_feed_post` and `list_feed_feedback`, each calling what a route calls
+  but `reply_feed_comment`, which no route offers; every route and tool that
+  reads asks for `read`, but the preferences' `GET` and the event routes',
+  which ask for `write`. The owner's feedback on a story is kept apart from
+  it: a bookmark, a vote of 1, 0 or -1, and whether its discussion is closed, each
   changed alone, each with the moment it was set, null while it is not, and
   kept while it is set again.
   Only the session cookie sets the bookmark and the vote, at
@@ -484,21 +486,50 @@ Every package states its one responsibility in its package comment, and
   page and a story in full give the discussion's state: how many comments it
   holds, the owner's turns unanswered, the oldest first, whether it is
   closed, and `waiting`, true only while the owner opts in to discussions, the
-  feed has a writer and the open discussion has a turn unanswered. A new
-  owner turn that makes a reply awaited is handed, in its own transaction, to
-  the module's `enqueue` hook when one is set, and the binary sets none, so
-  what a hook queues commits with the turn or not at all; no reply, retry or
-  other change reaches it, so no reply calls for another. A new comment is
+  feed has a writer and the open discussion has a turn unanswered. With
+  `portal_url`, an https origin or an http one on a loopback address, a new
+  owner turn that makes a reply awaited is queued in its own transaction, so
+  it commits with the turn or not at all: its event, `evt_` and a random id,
+  with the body every attempt sends, its `story_id`, its `comment_id` and the
+  moment the turn was made, and a pending delivery to each of the owner's
+  routes that is live; no reply, retry or other change queues one, so no
+  reply calls for another. Portal binds a route with the writer's token
+  alone, by its id, at `GET /api/feed/event-routes`, which gives the one
+  event, `feed.comment.created`, with its schemas while the owner opts in to
+  discussions and none else, and at `PUT` and
+  `DELETE /api/feed/event-routes/{route}`, each answering 204: a route of 32
+  lowercase hexadecimal digits, bound to a key of 32 bytes given as `whsec_`
+  and padded base64 until an expiry in UTC, is refreshed with its key, its
+  expiry only moving later, and another key on it or its key on another route
+  is a conflict. A body is decoded strictly, so it names no destination, and
+  no refusal or answer quotes a key. A key is kept sealed with AES-256-GCM
+  under the data directory's `feed-events.key`, mode 0600 and in no backup,
+  beside its SHA-256. A route goes with its deliveries at its expiry, as the
+  owner opts out, as its token is revoked or is no longer the writer, as
+  `portal_url` is removed, and as Portal answers 410. The module's job runs as
+  a queued turn commits, as the server starts and every 15 seconds, and
+  checks each delivery as it claims it: one whose route ended goes with it,
+  one whose turn was answered or whose discussion closed is cancelled, and
+  any other is held for a minute and posted to `portal_url` at
+  `/internal/events/v1/{route}`, signed as Standard Webhooks sign, through no
+  proxy, following no redirect and waiting at most 10 seconds. A 204 delivers
+  it, a failure to reach Portal, 408, 429 and 5xx try it again with the same
+  bytes after a backoff from 15 seconds doubling to an hour less a random
+  part of up to half, and any other answer fails it; an attempt a stop cuts
+  short keeps nothing, so it is tried again once its hold ends. A delivery is
+  no answer. A new comment is
   told to the owner's open streams once it is stored, as `comment` for the
   owner's turn and `reply` for the writer's, with the story's `story_id` and
   the comment's `comment_id`. A discussion's texts are data: the feed keeps
   and gives them, trimmed, and runs or sends none of them. Every row that names
   another of the owner's carries the owner's id in a composite foreign key,
-  so the database refuses a predecessor, feedback, a comment or an answer
-  across owners and a parent or an answer across stories, and each row goes
-  with its user. It owns the tables `stories`, `story_sources`, `story_tags`,
-  `story_feedback`, `feed_preferences`, `feed_settings`, `feed_rankings`,
-  `story_comments`, `story_answers` and `stories_fts`.
+  so the database refuses a predecessor, feedback, a comment, an answer, an
+  event or a delivery across owners and a parent or an answer across stories,
+  a route goes with its token, and each row goes with its user. It owns the
+  tables `stories`, `story_sources`, `story_tags`, `story_feedback`,
+  `feed_preferences`, `feed_settings`, `feed_rankings`, `story_comments`,
+  `story_answers`, `stories_fts`, `feed_event_routes`, `feed_events` and
+  `feed_deliveries`.
 - `internal/knowledge`: the knowledge module. It keeps the decisions that
   shape each user's projects, each in one project, named by the area's slug:
   what was decided, one line of at most 200 characters; why, at most 2,000;
@@ -544,8 +575,9 @@ Every package states its one responsibility in its package comment, and
   the tables `decisions`, `decision_revisions` and `decisions_fts`.
 - `internal/module`: what the core and its feature modules share. The
   contract: the `Module` a feature module's constructor returns, with its
-  settings and their check, migrations, routes, MCP tools, jobs, and
-  optionally its search, an item as a link shows it, what links to a
+  settings and their check, migrations, routes, MCP tools, jobs, each run on
+  its tick and at once as its optional wake is sent on, and optionally its
+  search, an item as a link shows it, what links to a
   reference, and the delivery of a message to a user; the `Deps` it is built
   with, among them `Notify`, which sends a message to a user through the
   modules switched on that deliver and returns nothing, and `PublicURL`; and
@@ -856,4 +888,5 @@ Every package states its one responsibility in its package comment, and
 - `README.md` and `docs/`: the documents for whoever runs it.
   `configuration.md` holds the data directory and every key; `running.md`
   building, the verbs, the password, the API tokens, the image, what stands
-  in front, notifications, backups and restoring, and upgrading.
+  in front, notifications, events to Portal, backups and restoring, and
+  upgrading.

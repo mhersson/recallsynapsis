@@ -101,8 +101,9 @@ func scanComment(sc interface{ Scan(dest ...any) error }) (comment, error) {
 // which answers the owner's turn it is under and each earlier one of the
 // story still unanswered, so a later turn stays unanswered. A retry key the
 // owner has gives the comment it made when p asks for that again, and is a
-// conflict otherwise. A new turn a reply is awaited on is queued in its own
-// transaction, and a new comment is told to the owner's pages once stored.
+// conflict otherwise. A new turn a reply is awaited on is queued for Portal
+// in its own transaction, which wakes the delivery once committed, and a new
+// comment is told to the owner's pages once stored.
 func (f feed) comment(ctx context.Context, id int64, p post) (said, error) {
 	c, _ := module.CallerFrom(ctx)
 
@@ -129,8 +130,9 @@ func (f feed) comment(ctx context.Context, id int64, p post) (said, error) {
 	want.Label, want.Text, want.Key = labels[want.Kind], p.Text, p.Key
 
 	var (
-		out  said
-		area int64
+		out    said
+		area   int64
+		queued bool
 	)
 
 	err := f.Store.Tx(ctx, func(tx *sql.Tx) error {
@@ -157,14 +159,18 @@ func (f feed) comment(ctx context.Context, id int64, p post) (said, error) {
 			return err
 		}
 
-		if out.Status == "created" && want.Kind == "owner" && out.Discussion.Waiting && f.enqueue != nil {
-			return f.enqueue(ctx, tx, out.Comment)
+		if out.Status == "created" && want.Kind == "owner" && out.Discussion.Waiting {
+			queued, err = f.queue(ctx, tx, id, out.Comment)
 		}
 
-		return nil
+		return err
 	})
 	if err != nil {
 		return said{}, err
+	}
+
+	if queued {
+		f.events.poke()
 	}
 
 	if out.Status == "created" {

@@ -78,6 +78,13 @@ type fixture struct {
 func newFixture(t *testing.T, on bool) *fixture {
 	t.Helper()
 
+	return newFixtureAt(t, on, "")
+}
+
+// newFixtureAt is newFixture with the feed's portal_url, "" for none.
+func newFixtureAt(t *testing.T, on bool, portal string) *fixture {
+	t.Helper()
+
 	st, err := store.Open(t.Context(), filepath.Join(t.TempDir(), "recallsynapsis.db"), slices.Concat(auth.Migrations, core.Migrations))
 	require.NoError(t, err)
 
@@ -113,7 +120,7 @@ func newFixture(t *testing.T, on bool) *fixture {
 
 	f.garden = garden.ID
 	hub := api.NewHub(t.Context().Done())
-	tables := map[string]map[string]any{"notes": {"enabled": true}, "feed": {"enabled": on, "writer_token": f.writer}}
+	tables := map[string]map[string]any{"notes": {"enabled": true}, "feed": {"enabled": on, "writer_token": f.writer, "portal_url": portal}}
 
 	ms, err := areas.LoadModules(t.Context(), []func(module.Deps) module.Module{notes.New, feed.New}, &config.Config{Modules: tables},
 		module.Deps{Now: time.Now, Zone: time.UTC, Dir: t.TempDir(), Changed: hub.Changed})
@@ -145,6 +152,19 @@ func (f *fixture) signIn(t *testing.T, name string) string {
 func (f *fixture) do(t *testing.T, method, target, body, auth string) (int, object) {
 	t.Helper()
 
+	rec := f.send(t, method, target, body, auth)
+	assert.Equal(t, "application/json", rec.Header().Get("Content-Type"))
+
+	var got object
+	require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &got), rec.Body.String())
+
+	return rec.Code, got
+}
+
+// send serves one request with auth, as do takes it, and gives its answer as it is written.
+func (f *fixture) send(t *testing.T, method, target, body, auth string) *httptest.ResponseRecorder {
+	t.Helper()
+
 	req := httptest.NewRequestWithContext(t.Context(), method, target, strings.NewReader(body))
 	if cookie, ok := strings.CutPrefix(auth, "Cookie "); ok {
 		req.Header.Set("Cookie", cookie)
@@ -155,12 +175,8 @@ func (f *fixture) do(t *testing.T, method, target, body, auth string) (int, obje
 
 	rec := httptest.NewRecorder()
 	f.h.ServeHTTP(rec, req)
-	assert.Equal(t, "application/json", rec.Header().Get("Content-Type"))
 
-	var got object
-	require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &got), rec.Body.String())
-
-	return rec.Code, got
+	return rec
 }
 
 // publish publishes the story body with auth, which must make it, and gives it.
@@ -1028,4 +1044,98 @@ func TestAPageOfADiscussionReadsOnFromWhatTheStreamTold(t *testing.T) {
 
 	code, got = f.do(t, http.MethodGet, path, "", f.tokens["tablet"])
 	assert.Equal(t, http.StatusNotFound, code, "grace reads no discussion of ada's: %v", got)
+}
+
+func TestTheWritersTokenAloneBindsTheFeedsEventsOverREST(t *testing.T) {
+	t.Parallel()
+
+	f := newFixtureAt(t, true, "http://127.0.0.1:9")
+	cookie, writer := f.signIn(t, "ada"), f.tokens["claude"]
+
+	const (
+		base  = "/api/feed/event-routes"
+		route = base + "/0123456789abcdef0123456789abcdef"
+		key   = "whsec_AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8="
+	)
+
+	bind := func(fields string) string {
+		return `{"name":"feed.comment.created","arguments":{},"expires_at":"` + time.Now().Add(time.Hour).UTC().Format(time.RFC3339) + `"` + fields + `}`
+	}
+
+	for name, auth := range map[string]string{
+		"the session": cookie, "a write token": f.tokens["laptop"], "a read token": f.tokens["phone"],
+		"another user's token": f.tokens["tablet"],
+	} {
+		for _, rq := range [][3]string{{http.MethodGet, base, ""}, {http.MethodPut, route, bind(`,"secret":"` + key + `"`)}, {http.MethodDelete, route, ""}} {
+			assert.Equal(t, http.StatusForbidden, f.send(t, rq[0], rq[1], rq[2], auth).Code, "%s: %s", name, rq[0])
+		}
+	}
+
+	code, got := f.do(t, http.MethodGet, base, "", writer)
+	require.Equal(t, http.StatusOK, code, got)
+	assert.Equal(t, object{"events": []any{}}, got, "no event while the owner has not opted in")
+	assert.Equal(t, http.StatusForbidden, f.send(t, http.MethodPut, route, bind(`,"secret":"`+key+`"`), writer).Code)
+
+	code, _ = f.do(t, http.MethodPatch, "/api/feed/preferences", `{"discussion":true}`, cookie)
+	require.Equal(t, http.StatusOK, code)
+
+	code, got = f.do(t, http.MethodGet, base, "", writer)
+	require.Equal(t, http.StatusOK, code, got)
+
+	events, _ := got["events"].([]any)
+	require.Len(t, events, 1)
+
+	definition, _ := events[0].(object)
+	assert.NotEmpty(t, definition["description"])
+	delete(definition, "description")
+
+	decimal := object{"type": "string", "pattern": "^[1-9][0-9]*$"}
+
+	for _, field := range []string{"story_id", "comment_id"} {
+		props := definition["payloadSchema"].(object)["properties"].(object)[field].(object)
+		assert.NotEmpty(t, props["description"], field)
+		delete(props, "description")
+	}
+
+	assert.Equal(t, object{
+		"name":          "feed.comment.created",
+		"delivery":      []any{"webhook"},
+		"inputSchema":   object{"type": "object", "properties": object{}, "additionalProperties": false},
+		"payloadSchema": object{"type": "object", "properties": object{"story_id": decimal, "comment_id": decimal}, "required": []any{"story_id", "comment_id"}, "additionalProperties": false},
+	}, definition)
+
+	for _, refused := range []struct {
+		body   string
+		status int
+	}{
+		{bind(`,"secret":"` + key + `","url":"https://elsewhere.example"`), http.StatusBadRequest},
+		{bind(`,"secret":"` + key + `","callback":"https://elsewhere.example"`), http.StatusBadRequest},
+		{bind(`,"secret":"whsec_short"`), http.StatusBadRequest},
+		{strings.Replace(bind(`,"secret":"`+key+`"`), `{}`, `{"story_id":"1"}`, 1), http.StatusBadRequest},
+	} {
+		rec := f.send(t, http.MethodPut, route, refused.body, writer)
+		assert.Equal(t, refused.status, rec.Code, refused.body)
+		assert.NotContains(t, rec.Body.String(), "AAECAwQF", "no answer quotes the key")
+	}
+
+	for range 2 {
+		rec := f.send(t, http.MethodPut, route, bind(`,"secret":"`+key+`"`), writer)
+		assert.Equal(t, http.StatusNoContent, rec.Code, rec.Body.String())
+		assert.Empty(t, rec.Body.String(), "bound or refreshed")
+	}
+
+	rec := f.send(t, http.MethodPut, route, bind(`,"secret":"whsec_`+strings.Repeat("A", 43)+`="`), writer)
+	assert.Equal(t, http.StatusConflict, rec.Code, "a route keeps its key")
+
+	for range 2 {
+		assert.Equal(t, http.StatusNoContent, f.send(t, http.MethodDelete, route, "", writer).Code, "stopped, and stopped again")
+	}
+
+	none := newFixtureAt(t, true, "")
+	code, got = none.do(t, http.MethodGet, base, "", none.tokens["claude"])
+	assert.Equal(t, http.StatusNotFound, code, "a feed with no portal_url delivers no events: %v", got)
+
+	off := newFixtureAt(t, false, "http://127.0.0.1:9")
+	code, _ = off.do(t, http.MethodGet, base, "", off.tokens["claude"])
+	assert.Equal(t, http.StatusNotFound, code, "a feed switched off serves no route")
 }

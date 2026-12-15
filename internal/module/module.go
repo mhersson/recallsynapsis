@@ -51,7 +51,10 @@ type Route struct {
 type Job struct {
 	Name  string
 	Every time.Duration
-	Run   func(context.Context) error
+	// Wake, when set, runs the job at once each time it is sent on, between
+	// ticks; a value it holds as the server starts makes the first run.
+	Wake <-chan struct{}
+	Run  func(context.Context) error
 }
 
 // Query is what a search asks: its text, and the id of the area it is

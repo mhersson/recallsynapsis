@@ -115,6 +115,9 @@ made again under the same name is no writer until `writer_token` names it.
 The writer is also the one token that replies in a story's discussion, with
 `reply_feed_comment`, as the owner's assistant under its own name; the owner's
 turns come from the signed-in session alone, at `POST /api/feed/{id}/comments`.
+With `portal_url` set, the writer is also the one token that binds the routes
+over which the feed tells Portal of a turn that awaits a reply
+([Events to Portal](#events-to-portal)), and revoking it stops them.
 
 ### The MCP tools
 
@@ -418,6 +421,78 @@ The server makes its signing key the first time push needs it and keeps it in
 the database, so a snapshot holds it, and a restore keeps every browser that
 had notifications on when the snapshot was taken.
 
+## Events to Portal
+
+With the feed on and `portal_url` set
+([configuration.md](configuration.md#recallsynapsistoml)), the feed tells a
+Portal gateway of each new turn the owner adds to a story's discussion while a
+reply is awaited: while they opt in to discussions, the feed has a writer and
+the discussion is open. A reply, a turn sent again with its retry key,
+feedback and preferences tell nothing.
+
+Portal binds its routes over this server's own address with the writer's
+token alone, the one `writer_token` names. The session cookie, any other
+token and another user's are refused, no MCP tool binds one, and with no
+`portal_url` the catalog and a binding answer 404.
+
+- `GET /api/feed/event-routes` gives `{"events": [...]}`: the one event,
+  `feed.comment.created`, with its description, `delivery` `["webhook"]`, an
+  `inputSchema` of no arguments and a closed `payloadSchema` of `story_id` and
+  `comment_id`, each a positive decimal as a string; or no event while the
+  owner has not opted in to discussions.
+- `PUT /api/feed/event-routes/{route}`, with
+  `{"name": "feed.comment.created", "arguments": {}, "expires_at": "2026-10-01T01:00:00Z", "secret": "whsec_..."}`,
+  binds the route, 32 lowercase hexadecimal digits, to the key, `whsec_` and
+  the padded standard base64 of 32 random bytes, until `expires_at`, a moment
+  to come in UTC, and answers 204. Sent again with its key, it refreshes the
+  route, whose expiry only moves later. Another key on a bound route, or a key
+  another route has, is refused with 409, so a key is rotated by binding a new
+  route and stopping the old one. A body that names a destination, or anything
+  else the route does not take, is refused.
+- `DELETE /api/feed/event-routes/{route}` stops the route with what waits to
+  be delivered on it, and answers 204 whether it was bound or not.
+
+A route also ends at its expiry, as the owner opts out of discussions, as the
+writer's token is revoked, as `writer_token` names another token, as
+`portal_url` is removed and as Portal answers 410, and what waited on it goes
+with it.
+
+The turn, its event and one pending delivery for each route that is live are
+saved in one transaction, and the save waits on nothing of Portal's. Then the
+server posts the event to `portal_url` followed by `/internal/events/v1/` and
+the route: one JSON object,
+`{"eventId": "evt_...", "name": "feed.comment.created", "timestamp": "...", "data": {"story_id": "17", "comment_id": "42"}, "cursor": null}`,
+whose `timestamp` is when the turn was made, with the Standard Webhooks
+headers `webhook-id`, the event's id, `webhook-timestamp`, the Unix second it
+is sent, and `webhook-signature`, `v1,` and the padded base64 of HMAC-SHA256
+under the route's key of the id, the timestamp and the body joined by dots,
+beside `X-MCP-Subscription-Id`, the route. The event holds those two ids and
+nothing of the story or the turn, and goes to `portal_url` alone: the server
+follows no redirect, goes through no proxy and waits at most 10 seconds.
+Before each attempt it checks the route, its expiry, the opt-in and the
+writer's token again, and a turn answered, or a discussion closed, since the
+turn was saved is not sent.
+
+Portal's 204 delivers an event. A failure to reach Portal, 408, 429 or a 5xx
+is tried again, with the same id and the same bytes, 15 seconds later, a wait
+that doubles with each attempt up to an hour, less a random part of up to
+half; any other answer fails the event, and it is not sent again. Each failure
+is logged with the event's id. A delivery is no answer: the turn stays
+unanswered, and a reply awaited, until the writer replies.
+
+The server sends as soon as a turn is saved, as it starts, and every 15
+seconds what is due. An attempt a stop cuts short is tried again a minute after
+it began. Portal keeps each event once by its route and its id, so an event
+sent again is taken as the one it kept.
+
+Each route's key is kept in the database sealed with AES-256-GCM under the key
+in the data directory's `feed-events.key`, which the server makes with mode
+600 when it first needs it, and no answer and no log holds a route's key. No
+backup copies that file, so a snapshot holds no route's key. A restore onto a
+data directory without it makes a new one: until Portal next refreshes a
+route with its key, the route's deliveries wait and are tried again, and the
+log says the key does not open.
+
 ## Backups
 
 ### Switching them on
@@ -545,6 +620,13 @@ browsers with notifications on that the snapshot holds: revoke again in
 Settings any token revoked since it was taken, set the password again if it
 was changed since, turn notifications on again in a browser that turned them
 on since, and off again in one that turned them off since.
+
+It also brings back the feed's routes and the deliveries that waited when the
+snapshot was taken. One delivered since is sent again, which Portal takes as
+the event it kept, and a route Portal stopped since ends at its expiry or as
+Portal answers 410. The steps above leave `feed-events.key` in the data
+directory; restored into a new one, the routes resume as Portal next refreshes
+them ([Events to Portal](#events-to-portal)).
 
 ## Upgrading
 

@@ -232,3 +232,42 @@ func (f feed) serveComments(w http.ResponseWriter, r *http.Request) error {
 
 	return nil
 }
+
+// serveCatalog answers the events Portal may bind, as catalog gives them.
+func (f feed) serveCatalog(w http.ResponseWriter, r *http.Request) error {
+	out, err := f.catalog(r.Context())
+	if err != nil {
+		return err
+	}
+
+	module.Reply(w, http.StatusOK, out)
+
+	return nil
+}
+
+// serveBind binds or refreshes the route the path names with the body, answering 204.
+func (f feed) serveBind(w http.ResponseWriter, r *http.Request) error {
+	var in binding
+	if err := module.Decode(w, r, &in); err != nil {
+		return err
+	}
+
+	if err := f.bind(r.Context(), r.PathValue("route"), in); err != nil {
+		return err
+	}
+
+	w.WriteHeader(http.StatusNoContent)
+
+	return nil
+}
+
+// serveUnbind stops the route the path names, answering 204 whether it was bound or not.
+func (f feed) serveUnbind(w http.ResponseWriter, r *http.Request) error {
+	if err := f.unbind(r.Context(), r.PathValue("route")); err != nil {
+		return err
+	}
+
+	w.WriteHeader(http.StatusNoContent)
+
+	return nil
+}

@@ -125,9 +125,9 @@ func runServe(ctx context.Context, args []string, _ io.Reader, _, stderr io.Writ
 	return serve(ctx, ln, logRequests(web.Handler(h), log), shutdownGrace, log)
 }
 
-// runJobs runs each job of ms on its tick until ctx ends or stop is called,
-// which cancels the runs in flight and waits for them. A run's error is
-// logged, and the next tick runs all the same.
+// runJobs runs each job of ms on its tick, and each time its Wake is sent on,
+// until ctx ends or stop is called, which cancels the runs in flight and
+// waits for them. A run's error is logged, and the next tick runs all the same.
 func runJobs(ctx context.Context, ms []module.Module, log *slog.Logger) (stop func()) {
 	ctx, cancel := context.WithCancel(ctx)
 
@@ -144,6 +144,7 @@ func runJobs(ctx context.Context, ms []module.Module, log *slog.Logger) (stop fu
 					case <-ctx.Done():
 						return
 					case <-tick.C:
+					case <-j.Wake:
 					}
 
 					// A run the stop cut short did not fail.

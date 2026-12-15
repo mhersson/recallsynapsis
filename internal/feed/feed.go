@@ -7,9 +7,12 @@
 // stories it keeps the owner's feedback on each, which For you ranks by, their
 // preferences among publishers and their opt-in to discussions, and each
 // story's discussion, where the owner's session speaks as the owner and the
-// writer alone replies. It owns the tables stories, story_sources,
-// story_tags, story_feedback, feed_preferences, feed_settings, feed_rankings,
-// story_comments, story_answers and stories_fts.
+// writer alone replies. A new owner turn that awaits a reply is queued, with
+// the turn, for each route the writer bound, and posted signed to the
+// configured Portal. It owns the tables stories, story_sources, story_tags,
+// story_feedback, feed_preferences, feed_settings, feed_rankings,
+// story_comments, story_answers, stories_fts, feed_event_routes, feed_events
+// and feed_deliveries.
 package feed
 
 import (
@@ -38,7 +41,8 @@ import (
 // given again, and a comment's id orders it after its parent. Every row that
 // names another of the owner's carries the owner's id in a composite foreign
 // key, so the database itself refuses a reference across owners or, for a
-// comment and an answer, across stories, and answers each owner turn once. A
+// comment and an answer, across stories, and answers each owner turn once; a
+// route goes with its token and its user, and a delivery with its route. A
 // day is text, YYYY-MM-DD; a moment is Unix milliseconds. The search index
 // keeps no copy of the text, which a hit reads from the story, and a story
 // leaves it as it goes with its user.
@@ -171,6 +175,46 @@ CREATE TABLE story_answers (
 INSERT INTO story_answers (user_id, story_id, turn, reply) SELECT user_id, story_id, answers, id FROM story_comments WHERE answers IS NOT NULL;
 
 UPDATE story_comments SET label = iif(author_kind = 'owner', 'Owner', 'Assistant');
+`}, {Version: 5, SQL: `
+CREATE TABLE feed_event_routes (
+	route      TEXT PRIMARY KEY,
+	user_id    INTEGER NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+	token_id   INTEGER NOT NULL REFERENCES api_tokens (id) ON DELETE CASCADE,
+	key_sum    BLOB NOT NULL UNIQUE,
+	secret     BLOB NOT NULL,
+	expires_at INTEGER NOT NULL,
+	UNIQUE (user_id, route)
+) WITHOUT ROWID;
+
+CREATE INDEX feed_event_routes_token ON feed_event_routes (token_id);
+
+CREATE TABLE feed_events (
+	id         TEXT PRIMARY KEY,
+	user_id    INTEGER NOT NULL,
+	story_id   INTEGER NOT NULL,
+	comment_id INTEGER NOT NULL UNIQUE,
+	body       BLOB NOT NULL,
+	UNIQUE (user_id, id),
+	FOREIGN KEY (user_id, story_id) REFERENCES stories (user_id, id) ON DELETE CASCADE,
+	FOREIGN KEY (story_id, comment_id) REFERENCES story_comments (story_id, id) ON DELETE CASCADE
+) WITHOUT ROWID;
+
+CREATE TABLE feed_deliveries (
+	user_id  INTEGER NOT NULL,
+	route    TEXT NOT NULL,
+	event    TEXT NOT NULL,
+	state    TEXT NOT NULL CHECK (state IN ('pending', 'delivered', 'cancelled', 'failed')),
+	attempts INTEGER NOT NULL,
+	next_at  INTEGER NOT NULL,
+	error    TEXT NOT NULL,
+	PRIMARY KEY (user_id, route, event),
+	FOREIGN KEY (user_id, route) REFERENCES feed_event_routes (user_id, route) ON DELETE CASCADE,
+	FOREIGN KEY (user_id, event) REFERENCES feed_events (user_id, id) ON DELETE CASCADE
+) WITHOUT ROWID;
+
+CREATE INDEX feed_deliveries_event ON feed_deliveries (user_id, event);
+
+CREATE INDEX feed_deliveries_due ON feed_deliveries (next_at) WHERE state = 'pending';
 `}}
 
 const (
@@ -200,12 +244,19 @@ type settings struct {
 	// token's owner, or 0 for none. No id is given twice, so a token made
 	// later under the same name is not the writer.
 	WriterToken int64 `toml:"writer_token"`
+	// PortalURL is the private origin of the Portal the feed delivers its
+	// events to, or "" for none.
+	PortalURL string `toml:"portal_url"`
 }
 
-// Check refuses an id no token has.
+// Check refuses an id no token has and a Portal checkPortal refuses.
 func (s *settings) Check() error {
 	if s.WriterToken < 0 {
 		return fmt.Errorf("writer_token: %d is no token's id; 0 names none", s.WriterToken)
+	}
+
+	if s.PortalURL != "" {
+		return checkPortal(s.PortalURL)
 	}
 
 	return nil
@@ -214,14 +265,16 @@ func (s *settings) Check() error {
 type feed struct {
 	module.Deps
 	settings *settings
-	// enqueue, when set, runs in the transaction that adds a new owner turn a
-	// reply is awaited on, so what it queues commits with the turn or not at all.
-	enqueue func(context.Context, *sql.Tx, comment) error
+	events   *courier
 }
 
 // New builds the feed module.
 func New(d module.Deps) module.Module {
-	return feed{Deps: d, settings: &settings{}}.build()
+	return newFeed(d).build()
+}
+
+func newFeed(d module.Deps) feed {
+	return feed{Deps: d, settings: &settings{}, events: newCourier()}
 }
 
 // writer reports whether c is the API token writer_token names, the one the
@@ -249,7 +302,12 @@ func (f feed) build() module.Module {
 			{Pattern: "PATCH /api/feed/preferences", Access: module.Owner, Serve: f.serveSetControls},
 			{Pattern: "POST /api/feed/{id}/comments", Access: module.Owner, Serve: f.serveComment},
 			{Pattern: "GET /api/feed/{id}/comments", Access: module.Read, Serve: f.serveComments},
+			// The writer's token alone binds, so the session cookie and every other token are refused.
+			{Pattern: "GET /api/feed/event-routes", Access: module.Write, Serve: f.serveCatalog},
+			{Pattern: "PUT /api/feed/event-routes/{route}", Access: module.Write, Serve: f.serveBind},
+			{Pattern: "DELETE /api/feed/event-routes/{route}", Access: module.Write, Serve: f.serveUnbind},
 		},
+		Jobs: []module.Job{{Name: "events", Every: firstRetry, Wake: f.events.wake, Run: f.deliver}},
 	}
 }
 

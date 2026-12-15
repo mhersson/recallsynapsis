@@ -87,7 +87,7 @@ func TestEveryVerbAppliesTheMigrationsOfAModuleThatIsOff(t *testing.T) {
 
 			for _, table := range []string{
 				"stories", "story_sources", "story_tags", "story_feedback", "feed_preferences", "feed_settings", "feed_rankings", "story_comments",
-				"story_answers",
+				"story_answers", "feed_event_routes", "feed_events", "feed_deliveries",
 			} {
 				assert.True(t, hasTable(t, dir, table), table)
 			}
@@ -106,6 +106,7 @@ func TestAModuleTableTheBinaryCannotUseStopsTheStart(t *testing.T) {
 		{"a key of knowledge but enabled", "[modules.knowledge]\nenabled = true\ncapture_max_chars = 4000\n", "modules.knowledge.capture_max_chars"},
 		{"a key of feed but enabled", "[modules.feed]\nenabled = true\npage = 20\n", "modules.feed.page"},
 		{"a writer that is no token", "[modules.feed]\nwriter_token = -1\n", "modules.feed.writer_token"},
+		{"a Portal on plain http to another host", "[modules.feed]\nportal_url = \"http://portal.lan:8090\"\n", "modules.feed.portal_url"},
 	}
 	for _, tt := range tests {
 		for _, verb := range []string{"serve", "password"} {
@@ -400,4 +401,26 @@ func TestRunJobs(t *testing.T) {
 	}
 
 	assert.Equal(t, 1, strings.Count(logged.String(), "module=alpha job=sweep"), "the failed run is logged, the one the stop cut short is not")
+}
+
+func TestAJobRunsAsItIsWokenBetweenItsTicks(t *testing.T) {
+	t.Parallel()
+
+	wake, ran := make(chan struct{}, 1), make(chan struct{}, 1)
+	wake <- struct{}{}
+
+	ms := []module.Module{{Name: "alpha", Jobs: []module.Job{{Name: "send", Every: time.Hour, Wake: wake, Run: func(context.Context) error {
+		ran <- struct{}{}
+
+		return nil
+	}}}}}
+
+	stop := runJobs(t.Context(), ms, slog.New(slog.DiscardHandler))
+	defer stop()
+
+	within(t, ran, "a wake held as the server starts made no first run")
+
+	wake <- struct{}{}
+
+	within(t, ran, "a wake between the ticks made no run")
 }
