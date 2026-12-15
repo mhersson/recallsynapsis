@@ -261,6 +261,41 @@ func TestUpdateNoteChangesANoteAsRESTDoes(t *testing.T) {
 	}
 }
 
+func TestListingToolsKeepsTheMeaningOfNoteUpdates(t *testing.T) {
+	t.Parallel()
+
+	f := newFixture(t)
+	cs := f.client(t, f.laptop)
+	list, err := cs.ListTools(t.Context(), nil)
+	require.NoError(t, err)
+
+	i := slices.IndexFunc(list.Tools, func(tool *mcp.Tool) bool { return tool.Name == "update_note" })
+	require.NotEqual(t, -1, i)
+
+	input := list.Tools[i].InputSchema.(object)
+	props := input["properties"].(object)
+	assert.Equal(t, []any{"ref"}, input["required"])
+	assert.Equal(t, "boolean", props["inbox"].(object)["type"])
+	assert.Equal(t, "array", props["tags"].(object)["type"])
+
+	ref := use(t, cs, "create_note", object{"text": "Seeds", "tags": []string{"garden"}})["ref"]
+	kept := use(t, cs, "update_note", object{"ref": ref, "revision": 1, "title": "Peas", "inbox": nil, "tags": nil})
+	assert.Equal(t, true, kept["inbox"])
+	assert.Equal(t, []any{"garden"}, kept["tags"])
+
+	filed := use(t, cs, "update_note", object{"ref": ref, "revision": 2, "inbox": false})
+	assert.Equal(t, false, filed["inbox"])
+	assert.Equal(t, kept["tags"], filed["tags"])
+
+	fails(t, cs, "update_note", object{"ref": ref, "revision": 2, "tags": []string{}})
+	fails(t, cs, "update_note", object{"ref": ref, "revision": 3, "tags": []any{nil}})
+	assert.Equal(t, filed, use(t, cs, "get_note", object{"ref": ref}))
+
+	cleared := use(t, cs, "update_note", object{"ref": ref, "revision": 3, "tags": []string{}})
+	assert.Equal(t, []any{}, cleared["tags"])
+	assert.InDelta(t, 4, cleared["revision"], 0)
+}
+
 func TestNoToolFindsANoteInTheTrash(t *testing.T) {
 	t.Parallel()
 

@@ -6,8 +6,10 @@ import (
 	"fmt"
 	"net/http"
 	"regexp"
+	"slices"
 	"time"
 
+	"github.com/google/jsonschema-go/jsonschema"
 	sdkauth "github.com/modelcontextprotocol/go-sdk/auth"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
@@ -80,6 +82,8 @@ func (s *server) mcp() http.Handler {
 	srv := mcp.NewServer(&mcp.Implementation{Name: "recallsynapsis", Version: s.Version},
 		&mcp.ServerOptions{Instructions: instructions, Capabilities: &mcp.ServerCapabilities{Tools: &mcp.ToolCapabilities{}}})
 
+	srv.AddReceivingMiddleware(listInputTypes)
+
 	tools := []module.Tool{
 		module.NewTool("list_areas", "List the owner's areas, the personal area and the projects, "+
 			"each with its slug, its name, its kind and the first paragraph of its brief, which says what it is. "+
@@ -128,6 +132,54 @@ func (s *server) mcp() http.Handler {
 
 	// An API token lasts until it is revoked, so it has no expiry to check.
 	return sdkauth.RequireBearerToken(s.verify, &sdkauth.RequireBearerTokenOptions{AllowMissingExpiration: true})(h)
+}
+
+// Some clients forward the whole tool list to an API that expects a single
+// type. Change only the listing: the SDK also uses its schemas to check calls.
+func listInputTypes(next mcp.MethodHandler) mcp.MethodHandler {
+	return func(ctx context.Context, method string, req mcp.Request) (mcp.Result, error) {
+		res, err := next(ctx, method, req)
+
+		list, ok := res.(*mcp.ListToolsResult)
+		if err != nil || !ok {
+			return res, err
+		}
+
+		// The SDK gives each list its own slice but shares the tools across requests.
+		for i, tool := range list.Tools {
+			if schema, ok := tool.InputSchema.(*jsonschema.Schema); ok {
+				input := schema.CloneSchemas()
+				dropNull(input)
+
+				listed := *tool
+				listed.InputSchema = input
+				list.Tools[i] = &listed
+			}
+		}
+
+		return list, nil
+	}
+}
+
+// The SDK infers a pair of null and one concrete type for pointers and slices.
+// CloneSchemas shares the Types slice, so never edit its elements in place.
+func dropNull(s *jsonschema.Schema) {
+	if s == nil {
+		return
+	}
+
+	if len(s.Types) == 2 {
+		if i := slices.Index(s.Types, "null"); i >= 0 {
+			s.Type, s.Types = s.Types[1-i], nil
+		}
+	}
+
+	for _, p := range s.Properties {
+		dropNull(p)
+	}
+
+	dropNull(s.Items)
+	dropNull(s.AdditionalProperties)
 }
 
 // verify is the SDK's check of a bearer token: it keeps the token's caller in
