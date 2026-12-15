@@ -128,6 +128,22 @@ nothing checks that, and a push service may refuse what an `http` one signs.
 | --- | --- | --- |
 | `enabled` | `false` | whether push is on |
 
+`[modules.feed]` is the feed module: the owner's private stories of what
+publications report, each with what it proposes for one of their projects or
+a new one, kept apart from the facts, the owner's feedback on each, their
+preferences among publishers, and each story's discussion between the owner
+and an agent. It has no key but `enabled`. Its tables are in every database,
+on or off, and it serves no route, MCP tool or page, so switched on it is
+only named among the session's modules. Its caps are fixed and are no keys:
+a publication key, a headline, a publisher, a proposed feature and a
+comment's label are each one line of at most 200 characters, a summary, a
+rationale, an experiment and a comment at most 4,000, an address and an alt
+text at most 500, and a story has at most 20 supplemental sources and 20 tags.
+
+| Key | Default | Meaning |
+| --- | --- | --- |
+| `enabled` | `false` | whether the feed is on |
+
 A whole file, with `listen`, `backup.at`, `backup.keep`, both
 `capture_max_chars`, `file_max_mib` and `week_start` at their defaults:
 
@@ -159,5 +175,8 @@ enabled = true
 enabled = true
 
 [modules.push]
+enabled = true
+
+[modules.feed]
 enabled = true
 ```

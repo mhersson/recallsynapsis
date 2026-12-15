@@ -112,3 +112,82 @@ func TestADatabaseFromBeforeTheBriefOpensWithEachDescriptionAsItsBrief(t *testin
 	require.NoError(t, d.store.QueryRowContext(t.Context(), `SELECT area_id FROM tasks WHERE id = 1`).Scan(&taskArea))
 	assert.Equal(t, []int64{2, 3}, []int64{noteArea, taskArea}, "every note and task is still in its area")
 }
+
+// schema is every table, index and trigger of the database with its SQL, and
+// each migration its ledger holds.
+func schema(t *testing.T, st *store.Store) []string {
+	t.Helper()
+
+	rs, err := st.QueryContext(t.Context(), `SELECT type || ' ' || name || ' ' || coalesce(sql, '') FROM sqlite_schema
+		UNION ALL SELECT owner || ' ' || version FROM schema_migrations ORDER BY 1`)
+	require.NoError(t, err)
+
+	defer rs.Close()
+
+	var out []string
+
+	for rs.Next() {
+		var s string
+		require.NoError(t, rs.Scan(&s))
+
+		out = append(out, s)
+	}
+
+	require.NoError(t, rs.Err())
+
+	return out
+}
+
+func TestADatabaseFromBeforeTheFeedGainsTheCleanSchemaAndKeepsItsRows(t *testing.T) {
+	t.Parallel()
+
+	clean, err := openData(t.Context(), filepath.Join(t.TempDir(), "data"), writeConfig(t, t.TempDir(), validConfig), nil)
+	require.NoError(t, err)
+
+	want := schema(t, clean.store)
+	require.NoError(t, clean.store.Close())
+
+	dir := filepath.Join(t.TempDir(), "data")
+	require.NoError(t, os.Mkdir(dir, 0o700))
+
+	// The schema as the binary before the feed leaves it, with a note in it.
+	st, err := store.Open(t.Context(), filepath.Join(dir, "recallsynapsis.db"), migrations)
+	require.NoError(t, err)
+
+	for _, build := range modules {
+		m := build(module.Deps{})
+		if m.Name == "feed" {
+			continue
+		}
+
+		ms := slices.Clone(m.Migrations)
+		for i := range ms {
+			ms[i].Owner = m.Name
+		}
+
+		require.NoError(t, st.Migrate(t.Context(), ms))
+	}
+
+	for _, q := range []string{
+		`INSERT INTO users (id, name, created_at) VALUES (1, 'ada', 0)`,
+		`INSERT INTO areas (id, user_id, kind, name, name_fold, slug) VALUES (1, 1, 'personal', 'Personal', 'personal', 'personal')`,
+		`INSERT INTO notes (id, user_id, area_id, kind, title, body, inbox, revision, source, created_at, changed_at)
+			VALUES (1, 1, 1, 'note', 'Takrennene', '', 0, 1, 'web', 1, 1)`,
+	} {
+		_, err := st.ExecContext(t.Context(), q)
+		require.NoError(t, err, q)
+	}
+
+	require.NoError(t, st.Close())
+
+	d, err := openData(t.Context(), dir, writeConfig(t, t.TempDir(), validConfig+"[modules.feed]\nenabled = true\n"), nil)
+	require.NoError(t, err)
+
+	t.Cleanup(func() { _ = d.store.Close() })
+
+	assert.Equal(t, want, schema(t, d.store), "the feed's tables, indexes and migration, as a clean database has them")
+
+	var title string
+	require.NoError(t, d.store.QueryRowContext(t.Context(), `SELECT title FROM notes WHERE id = 1`).Scan(&title))
+	assert.Equal(t, "Takrennene", title)
+}

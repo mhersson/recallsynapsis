@@ -161,9 +161,9 @@ Every package states its one responsibility in its package comment, and
   `run(args, stdin, stdout, stderr)`, which the tests call in process; each
   verb registers itself from an `init` in its own file. `datadir.go` holds
   `modules`, the list of the binary's feature modules, which is notes, tasks,
-  calendar, knowledge and push, with the fake after it in the tests, and every
-  verb that opens the database builds them all, so every module's migrations
-  run whether it is on or not, and gives them the configuration's
+  calendar, knowledge, push and feed, with the fake after it in the tests, and
+  every verb that opens the database builds them all, so every module's
+  migrations run whether it is on or not, and gives them the configuration's
   `public_url`.
   `serve` gives the modules the hub of the event streams, whose streams end
   as a signal begins the shutdown, runs the jobs of the modules switched on
@@ -353,6 +353,48 @@ Every package states its one responsibility in its package comment, and
   module switched on has the item, finds what links to one, and hands a
   message for a user to each module that delivers. It owns the tables `areas`
   and `area_revisions`.
+- `internal/feed`: the feed module. It keeps each user's private stories, and
+  builds its schema alone: no route, MCP tool, job, search, link or delivery,
+  so a session is offered nothing of it but its name among the modules while
+  it is on, and its operations are the package's own, which its tests call. A
+  story keeps its facts: a publication key, stable and unique among the
+  owner's stories; the caller's source that made it; a headline and a
+  publisher; a summary, Markdown; the canonical source, an http or https
+  address with no user; the day it was published, `YYYY-MM-DD`; when it was
+  ingested; up to 20 supplemental sources, each a publisher and an address, in
+  their order, no address given twice; up to 20 tags, lower-cased without any
+  `#` they start with, each of at most 40 characters with no space; and a link
+  or an image, with its address and its alt text, or neither. A key, a
+  headline, a publisher, a feature and a label are each one line of at most
+  200 characters, a summary, a rationale, an experiment and a comment's body
+  at most 4,000, and an address and an alt text at most 500. Apart from the
+  facts it keeps the proposal: a feature, a rationale and an experiment, which
+  may be empty, for a project of the owner's that is not archived, named by
+  its slug or its name, or for a new project when it names none; an archived
+  project keeps the stories that name it. A story may name its predecessor, a
+  story of the owner's that it substantially updates and that no other story
+  updates. A story is made and never changed. A list gives the owner's
+  stories, of one project when it names one, the newest ingested first, 50 at
+  a time, older than a story given. The owner's feedback on a story is kept
+  apart from it: a bookmark, a vote of 1, 0 or -1, and whether its discussion
+  is closed, each changed alone, each with the moment it was set, null while
+  it is not, and kept while it is set again. The owner prefers or mutes a
+  publisher, named in any case of its ASCII letters. A comment is of one
+  story: its author's kind, `owner` for the session cookie and `agent` for a
+  token, since no token is named `web`; its source; a label, its source when
+  given none; a body, Markdown; the comment of the same story it replies
+  under, or none; and the client's request key, unique among the owner's
+  comments, so a request sent again gives the comment it made and another
+  with that key is a conflict. An agent's comment is a reply that names the
+  owner's comment of the same story it answers, which no other answers; the
+  owner's answers none. A closed discussion takes no comment. A thread gives
+  each comment after the one it replies under, and those under one in the
+  order they were made. Every row that names another of the owner's carries
+  the owner's id in a composite foreign key, so the database refuses a
+  predecessor, feedback or a comment across owners and a parent or an answer
+  across stories, and each row goes with its user. It owns the tables
+  `stories`, `story_sources`, `story_tags`, `story_feedback`,
+  `feed_preferences` and `story_comments`.
 - `internal/knowledge`: the knowledge module. It keeps the decisions that
   shape each user's projects, each in one project, named by the area's slug:
   what was decided, one line of at most 200 characters; why, at most 2,000;

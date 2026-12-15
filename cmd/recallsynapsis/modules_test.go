@@ -84,6 +84,10 @@ func TestEveryVerbAppliesTheMigrationsOfAModuleThatIsOff(t *testing.T) {
 			assert.True(t, hasTable(t, dir, "decision_revisions"))
 			assert.True(t, hasTable(t, dir, "push_subscriptions"))
 			assert.True(t, hasTable(t, dir, "push_key"))
+
+			for _, table := range []string{"stories", "story_sources", "story_tags", "story_feedback", "feed_preferences", "story_comments"} {
+				assert.True(t, hasTable(t, dir, table), table)
+			}
 		})
 	}
 }
@@ -97,6 +101,7 @@ func TestAModuleTableTheBinaryCannotUseStopsTheStart(t *testing.T) {
 		{"an unknown key of notes", "[modules.notes]\ncolour = \"red\"\n", "modules.notes.colour"},
 		{"a first day of the week that is none", "[modules.tasks]\nweek_start = \"someday\"\n", "modules.tasks.week_start"},
 		{"a key of knowledge but enabled", "[modules.knowledge]\nenabled = true\ncapture_max_chars = 4000\n", "modules.knowledge.capture_max_chars"},
+		{"a key of feed but enabled", "[modules.feed]\nenabled = true\npage = 20\n", "modules.feed.page"},
 	}
 	for _, tt := range tests {
 		for _, verb := range []string{"serve", "password"} {
@@ -182,7 +187,8 @@ func TestEveryToolOfTheBinaryAsClaudeCodeReadsIt(t *testing.T) {
 
 	for _, on := range []bool{true, false} {
 		config := writeConfig(t, t.TempDir(), validConfig+fakeOn+"[modules.notes]\nenabled = true\n[modules.tasks]\nenabled = true\n"+
-			"[modules.push]\nenabled = true\n[modules.calendar]\nenabled = true\n[modules.knowledge]\nenabled = "+strconv.FormatBool(on)+"\n")
+			"[modules.push]\nenabled = true\n[modules.calendar]\nenabled = true\n[modules.feed]\nenabled = true\n[modules.knowledge]\nenabled = "+
+			strconv.FormatBool(on)+"\n")
 
 		d, err := openData(t.Context(), filepath.Join(t.TempDir(), "data"), config, nil)
 		require.NoError(t, err)

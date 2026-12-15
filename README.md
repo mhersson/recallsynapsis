@@ -26,7 +26,7 @@ session renames a project or archives one.
 - The owner signs in with a name and a password. AI clients and scripts use API
   tokens made in Settings, each with read or write access.
 - What it keeps comes from feature modules, each switched on in the
-  configuration. This build has five. Notes keeps notes and ideas in the areas,
+  configuration. This build has six. Notes keeps notes and ideas in the areas,
   with their tags, links, attached files and history, an inbox of captures that
   wait to be filed, an archive and a trash. In the web app, Capture saves a
   thought and the Inbox files it, archives it or trashes it. Notes lists
@@ -170,6 +170,13 @@ session renames a project or archives one.
   a morning hour. Each kind is switched, and its hour or wait set, in Settings
   under Notifications too, with the session cookie alone: a switch applies the
   moment it is flipped, and an hour or a wait waits for Save.
+- Feed keeps the owner's private stories: what a publication reported, with
+  its sources, tags and a link or an image, and apart from those facts what it
+  proposes for one of their projects or a new one, an update naming the story
+  it updates; the owner's bookmark and vote on each and whether its discussion
+  is closed; their preferences among publishers; and each story's discussion,
+  where an agent's reply answers one of the owner's comments. It has no REST
+  route, MCP tool or page, so on or off it shows nothing.
 - Its search, in the web app, at `GET /api/search` and as the MCP tool
   `search`, asks every module switched on. Notes finds the notes, archived or
   not, that hold every word given, in their title, body or tags, Tasks the
