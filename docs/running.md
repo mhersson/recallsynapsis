@@ -136,6 +136,14 @@ owner to allow it.
 | `get_knowledge` | `read` | gives a project's brief whole, with its revision, and each decision that stands as its line, its day and its ref, and how many are replaced, with `full` each in full and with `replaced` the replaced too; or one decision in full, with what it replaced or what replaced it and what links to it | free |
 | `update_knowledge` | `write` | adds and mends 1 to 20 decisions of one project in one package, all or none, with the owner's words kept on every revision it writes | needs a tap |
 
+`tools/list` gives each input a single type so that clients which cannot read
+a list of types can load all the tools. Omit optional arguments when you
+have no value to give. For example, omitting `inbox` from `list_notes`
+includes both filed notes and inbox captures, while `false` selects filed
+notes. On `update_note`, leaving out `tags` or `links` keeps them and `[]`
+clears them. The server still accepts `null` where it meant omission, but a
+client checking the advertised schema can reject it before sending the call.
+
 `update_area`, `create_event`, `update_event` and `update_knowledge` carry
 Claude Code's marker: `"_meta": {"anthropic/requiresUserInteraction": true}` on
 their entries in `tools/list`. Claude Code then asks its user before every call

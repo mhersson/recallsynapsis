@@ -148,6 +148,26 @@ func (b bearer) RoundTrip(r *http.Request) (*http.Response, error) {
 	return http.DefaultTransport.RoundTrip(r)
 }
 
+// One type list can keep a client with a single-type schema from loading any tools.
+func checkInputTypes(t *testing.T, path string, schema any) {
+	t.Helper()
+
+	node := schema.(map[string]any)
+	assert.IsType(t, "", node["type"], path)
+
+	if props, ok := node["properties"].(map[string]any); ok {
+		for name, prop := range props {
+			checkInputTypes(t, path+"."+name, prop)
+		}
+	}
+
+	for _, key := range []string{"items", "additionalProperties"} {
+		if child, ok := node[key].(map[string]any); ok {
+			checkInputTypes(t, path+"."+key, child)
+		}
+	}
+}
+
 // Claude Code cuts a tool's description at 4,096 characters, and asks its user
 // before every call of a tool that carries the marker.
 func TestEveryToolOfTheBinaryAsClaudeCodeReadsIt(t *testing.T) {
@@ -197,6 +217,7 @@ func TestEveryToolOfTheBinaryAsClaudeCodeReadsIt(t *testing.T) {
 
 		for _, tl := range res.Tools {
 			names = append(names, tl.Name)
+			checkInputTypes(t, tl.Name, tl.InputSchema)
 			assert.LessOrEqual(t, utf8.RuneCountInString(tl.Description), 4096, tl.Name)
 
 			if tl.Meta != nil {
