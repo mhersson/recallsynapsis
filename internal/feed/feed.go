@@ -8,7 +8,7 @@
 // preferences among publishers and their opt-in to discussions, and each
 // story's discussion between the owner and an agent. It owns the tables
 // stories, story_sources, story_tags, story_feedback, feed_preferences,
-// feed_settings, story_comments and stories_fts.
+// feed_settings, feed_rankings, story_comments and stories_fts.
 package feed
 
 import (
@@ -146,6 +146,14 @@ CREATE TABLE feed_settings (
 );
 
 CREATE INDEX story_feedback_saved ON story_feedback (user_id, bookmarked_at, story_id) WHERE bookmarked_at IS NOT NULL;
+
+CREATE TABLE feed_rankings (
+	id      INTEGER PRIMARY KEY AUTOINCREMENT,
+	user_id INTEGER NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+	tastes  TEXT NOT NULL
+);
+
+CREATE INDEX feed_rankings_user ON feed_rankings (user_id, id);
 `}}
 
 const (
@@ -824,8 +832,9 @@ type page struct {
 // page read later goes on from where the one before ended. Saved gives the
 // stories bookmarked, the most recently first, and its next holds the last
 // one's bookmark, so a story saved or unsaved since moves no page. For you
-// gives the ranking of rank, and its next holds the moment and the tastes the
-// first page ranked by, so a page goes on in that ranking whatever changed since.
+// gives the ranking of rank, and its next holds the moment of its first page
+// and names the tastes it ranked by, so a page goes on in that ranking
+// whatever changed since.
 func (f feed) list(ctx context.Context, in filter) (page, error) {
 	c, _ := module.CallerFrom(ctx)
 
@@ -938,7 +947,8 @@ func (f feed) list(ctx context.Context, in filter) (page, error) {
 
 		switch in.Order {
 		case forYou:
-			out.Next = cursor{After: last.ID, At: ranked.At, Tastes: ranked.Tastes}.String()
+			ranked.After = last.ID
+			out.Next = ranked.String()
 		case saved:
 			out.Next = cursor{After: last.ID, At: last.Feedback.BookmarkedAt.UnixMilli()}.String()
 		default:

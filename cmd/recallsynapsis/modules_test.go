@@ -85,7 +85,7 @@ func TestEveryVerbAppliesTheMigrationsOfAModuleThatIsOff(t *testing.T) {
 			assert.True(t, hasTable(t, dir, "push_subscriptions"))
 			assert.True(t, hasTable(t, dir, "push_key"))
 
-			for _, table := range []string{"stories", "story_sources", "story_tags", "story_feedback", "feed_preferences", "feed_settings", "story_comments"} {
+			for _, table := range []string{"stories", "story_sources", "story_tags", "story_feedback", "feed_preferences", "feed_settings", "feed_rankings", "story_comments"} {
 				assert.True(t, hasTable(t, dir, table), table)
 			}
 		})

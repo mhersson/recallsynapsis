@@ -2,6 +2,7 @@ package feed
 
 import (
 	"strconv"
+	"strings"
 	"testing"
 	"time"
 
@@ -351,7 +352,7 @@ func TestSavedGivesTheBookmarksTheLatestFirstThroughItsPages(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, []int64{c.ID, b.ID, a.ID}, ids(all), "saved again, it is saved now")
 
-	for _, before := range []string{a.StoryID, cursor{After: a.ID, At: 1, Tastes: &tastes{}}.String()} {
+	for _, before := range []string{a.StoryID, cursor{After: a.ID, At: 1, Ranking: 1}.String()} {
 		_, err := fx.feed.list(ada, filter{Order: saved, Before: before})
 		require.ErrorIs(t, err, store.ErrInvalid, before)
 	}
@@ -362,4 +363,58 @@ func TestSavedGivesTheBookmarksTheLatestFirstThroughItsPages(t *testing.T) {
 	theirs, err := fx.feed.list(fx.as("grace", "web"), filter{Order: saved})
 	require.NoError(t, err)
 	assert.Empty(t, theirs.Stories)
+}
+
+func TestForYouNamesItsTastesSoItsNextStaysShort(t *testing.T) {
+	t.Parallel()
+
+	fx := newFixture(t)
+	ada := fx.as("ada", "web")
+
+	for i := range 2 * maxTags {
+		s := fx.make(t, "ada", tale("k"+strconv.Itoa(i), strings.Repeat("p", maxLine-3)+strconv.Itoa(i), "2026-12-14", "", "t"+strconv.Itoa(i)))
+
+		_, err := fx.feed.react(ada, s.ID, react{Vote: new(1)})
+		require.NoError(t, err)
+	}
+
+	for n := range 3 {
+		var picks []pick
+		for i := range maxPicks {
+			picks = append(picks, pick{strings.Repeat("m", maxLine-4) + strconv.Itoa(n*maxPicks+i), "mute"})
+		}
+
+		_, err := fx.feed.setControls(ada, adjust{Sources: picks})
+		require.NoError(t, err)
+	}
+
+	first, err := fx.feed.list(ada, filter{Order: forYou, Limit: 1})
+	require.NoError(t, err)
+	assert.Less(t, len(first.Next), 100, "150 muted sources and the strongest tastes, named in a few bytes")
+
+	again, err := fx.feed.list(ada, filter{Order: forYou, Limit: 1})
+	require.NoError(t, err)
+	assert.Equal(t, first.Next, again.Next, "the same tastes at the same moment are the same ranking")
+	assert.Equal(t, 1, fx.count(t, "feed_rankings"), "kept once")
+
+	second, err := fx.feed.list(ada, filter{Order: forYou, Limit: 1, Before: first.Next})
+	require.NoError(t, err)
+	assert.NotEqual(t, ids(first), ids(second))
+
+	// Each change of the tastes read since makes a ranking, and the owner keeps the newest alone.
+	for i := range keptRankings {
+		fx.prefer(t, "ada", "Wired"+strconv.Itoa(i), "prefer")
+
+		_, err := fx.feed.list(ada, filter{Order: forYou})
+		require.NoError(t, err)
+	}
+
+	assert.Equal(t, keptRankings, fx.count(t, "feed_rankings"))
+
+	_, err = fx.feed.list(ada, filter{Order: forYou, Before: first.Next})
+	require.ErrorIs(t, err, store.ErrNotFound, "a ranking no longer kept is read again from its first page")
+
+	_, err = fx.feed.list(fx.as("grace", "web"), filter{Order: forYou})
+	require.NoError(t, err)
+	assert.Equal(t, keptRankings+1, fx.count(t, "feed_rankings"), "grace keeps her own")
 }

@@ -3,8 +3,10 @@ package feed
 import (
 	"cmp"
 	"context"
+	"database/sql"
 	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"slices"
 	"strings"
@@ -16,15 +18,16 @@ import (
 
 // For you's bounds and weights. A weight is in days of recency: it moves a story up, or down when negative.
 const (
-	maxRanked   = 500 // the newest stories For you ranks
-	maxTastes   = 20  // the topics, and the sources only voted on, For you weighs: the strongest
-	fullVotes   = 4   // the net votes on a topic or a source that give it its full weight
-	tasteDays   = 1.0 // a topic's or a source's full weight
-	preferDays  = 2.0 // a source the owner prefers
-	projectDays = 1.0 // a story for one of the owner's projects
-	varietyDays = 0.5 // for each story of its source ranked above it, at most maxRepeats
-	maxRepeats  = 3
-	freshEvery  = 5 // every fifth place goes to a story whose topics and source carry no weight
+	maxRanked    = 500 // the newest stories For you ranks
+	maxTastes    = 20  // the topics, and the sources only voted on, For you weighs: the strongest
+	keptRankings = 10  // the newest rankings of an owner's whose tastes are kept for their next pages
+	fullVotes    = 4   // the net votes on a topic or a source that give it its full weight
+	tasteDays    = 1.0 // a topic's or a source's full weight
+	preferDays   = 2.0 // a source the owner prefers
+	projectDays  = 1.0 // a story for one of the owner's projects
+	varietyDays  = 0.5 // for each story of its source ranked above it, at most maxRepeats
+	maxRepeats   = 3
+	freshEvery   = 5 // every fifth place goes to a story whose topics and source carry no weight
 )
 
 // taste is a topic's or a source's weight in For you.
@@ -146,9 +149,10 @@ func fold(s string) string {
 
 // cursor is where a page of Saved or For you ended, as its next gives it.
 type cursor struct {
-	After  int64   `json:"after"`            // the last story given
-	At     int64   `json:"at"`               // Saved: its bookmark's moment; For you: the ranking's; in Unix milliseconds
-	Tastes *tastes `json:"tastes,omitempty"` // For you: what it ranked by
+	After   int64   `json:"after"`             // the last story given
+	At      int64   `json:"at"`                // Saved: its bookmark's moment; For you: the ranking's; in Unix milliseconds
+	Ranking int64   `json:"ranking,omitempty"` // For you: the feed_rankings row that keeps what it ranked by
+	Tastes  *tastes `json:"-"`                 // For you: what that row keeps
 }
 
 // String gives c as next does: its JSON in base64url.
@@ -167,23 +171,82 @@ func parseCursor(s string, ranked bool) (cursor, error) {
 		err = json.Unmarshal(b, &c)
 	}
 
-	if err != nil || c.After < 1 || c.At < 1 || (c.Tastes != nil) != ranked {
+	if err != nil || c.After < 1 || c.At < 1 || (c.Ranking > 0) != ranked || c.Ranking < 0 {
 		return cursor{}, fmt.Errorf("before is not a next a page of this order gave: %w", store.ErrInvalid)
 	}
 
 	return c, nil
 }
 
-// ranking gives what a page of For you ranks by: before's, or for its first
-// page the caller's tastes as they are now, at this moment.
+// ranking gives what a page of For you ranks by: the tastes before's ranking
+// kept, or for its first page the caller's tastes as they are now, at this
+// moment. A first page keeps its tastes in a row of their own, or in the
+// caller's newest when that holds the same, and the caller keeps their
+// keptRankings newest, so a next stays short whatever the owner prefers or
+// mutes, and one whose row is gone is refused.
 func (f feed) ranking(ctx context.Context, before string) (cursor, error) {
+	c, _ := module.CallerFrom(ctx)
+
 	if before != "" {
-		return parseCursor(before, true)
+		at, err := parseCursor(before, true)
+		if err != nil {
+			return cursor{}, err
+		}
+
+		var kept string
+
+		err = f.Store.QueryRowContext(ctx, `SELECT tastes FROM feed_rankings WHERE user_id = ? AND id = ?`, c.UserID, at.Ranking).Scan(&kept)
+		if errors.Is(err, sql.ErrNoRows) {
+			return cursor{}, fmt.Errorf("the ranking before names is gone; read For you from its first page: %w", store.ErrNotFound)
+		}
+
+		if err == nil {
+			at.Tastes = &tastes{}
+			err = json.Unmarshal([]byte(kept), at.Tastes)
+		}
+
+		if err != nil {
+			return cursor{}, fmt.Errorf("feed: ranking: %w", err)
+		}
+
+		return at, nil
 	}
 
 	t, err := f.tastesOf(ctx)
+	if err != nil {
+		return cursor{}, err
+	}
 
-	return cursor{At: f.Now().UnixMilli(), Tastes: &t}, err
+	b, _ := json.Marshal(t)
+	out := cursor{At: f.Now().UnixMilli(), Tastes: &t}
+
+	err = f.Store.Tx(ctx, func(tx *sql.Tx) error {
+		var newest string
+
+		err := tx.QueryRowContext(ctx, `SELECT id, tastes FROM feed_rankings WHERE user_id = ? ORDER BY id DESC LIMIT 1`, c.UserID).
+			Scan(&out.Ranking, &newest)
+
+		switch {
+		case err == nil && newest == string(b):
+			return nil
+		case err != nil && !errors.Is(err, sql.ErrNoRows):
+			return fmt.Errorf("feed: ranking: %w", err)
+		}
+
+		if err := tx.QueryRowContext(ctx, `INSERT INTO feed_rankings (user_id, tastes) VALUES (?, ?) RETURNING id`, c.UserID, string(b)).
+			Scan(&out.Ranking); err != nil {
+			return fmt.Errorf("feed: ranking: %w", err)
+		}
+
+		if _, err := tx.ExecContext(ctx, `DELETE FROM feed_rankings WHERE user_id = ?1
+			AND id NOT IN (SELECT id FROM feed_rankings WHERE user_id = ?1 ORDER BY id DESC LIMIT ?2)`, c.UserID, keptRankings); err != nil {
+			return fmt.Errorf("feed: ranking: %w", err)
+		}
+
+		return nil
+	})
+
+	return out, err
 }
 
 // rank orders the stories For you ranks at c's moment, as c's tastes weigh

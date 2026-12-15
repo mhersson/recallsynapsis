@@ -448,10 +448,14 @@ Every package states its one responsibility in its package comment, and
   story of a publisher then loses half a day for each of that publisher's
   ranked above it, at most three, ties go to the newest published, then the
   newest made, and every fifth place goes to the best story none of whose
-  tags and publisher carries a weight, while one is left. Its `next` holds
-  the ranking's moment and tastes, so a later page goes on in that ranking
-  whatever changed since, and a first page ranks again. A muted publisher's
-  stories stay in Latest, Saved and search. A comment is of one story: its
+  tags and publisher carries a weight, while one is left. A first page keeps
+  the tastes it ranked by in a row of its own, or in the owner's newest when
+  that holds the same, and an owner keeps their 10 newest; its `next` holds
+  the ranking's moment and names that row, so it stays a few dozen bytes
+  however many publishers the owner prefers or mutes, a later page goes on
+  in that ranking whatever changed since, one whose row is gone is refused,
+  and a first page ranks again. A muted publisher's stories stay in Latest,
+  Saved and search. A comment is of one story: its
   author's kind, `owner` for the session cookie and `agent` for a token, since
   no token is named `web`; its source; a label, its source when given none; a
   body, Markdown; the comment of the same story it replies under, or none; and
@@ -467,7 +471,8 @@ Every package states its one responsibility in its package comment, and
   predecessor, feedback or a comment across owners and a parent or an answer
   across stories, and each row goes with its user. It owns the tables
   `stories`, `story_sources`, `story_tags`, `story_feedback`,
-  `feed_preferences`, `feed_settings`, `story_comments` and `stories_fts`.
+  `feed_preferences`, `feed_settings`, `feed_rankings`, `story_comments` and
+  `stories_fts`.
 - `internal/knowledge`: the knowledge module. It keeps the decisions that
   shape each user's projects, each in one project, named by the area's slug:
   what was decided, one line of at most 200 characters; why, at most 2,000;
