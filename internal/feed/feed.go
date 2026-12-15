@@ -6,9 +6,10 @@
 // and every token of the owner reads, lists and searches them. Beside the
 // stories it keeps the owner's feedback on each, which For you ranks by, their
 // preferences among publishers and their opt-in to discussions, and each
-// story's discussion between the owner and an agent. It owns the tables
-// stories, story_sources, story_tags, story_feedback, feed_preferences,
-// feed_settings, feed_rankings, story_comments and stories_fts.
+// story's discussion, where the owner's session speaks as the owner and the
+// writer alone replies. It owns the tables stories, story_sources,
+// story_tags, story_feedback, feed_preferences, feed_settings, feed_rankings,
+// story_comments, story_answers and stories_fts.
 package feed
 
 import (
@@ -37,9 +38,10 @@ import (
 // given again, and a comment's id orders it after its parent. Every row that
 // names another of the owner's carries the owner's id in a composite foreign
 // key, so the database itself refuses a reference across owners or, for a
-// comment, across stories. A day is text, YYYY-MM-DD; a moment is Unix
-// milliseconds. The search index keeps no copy of the text, which a hit reads
-// from the story, and a story leaves it as it goes with its user.
+// comment and an answer, across stories, and answers each owner turn once. A
+// day is text, YYYY-MM-DD; a moment is Unix milliseconds. The search index
+// keeps no copy of the text, which a hit reads from the story, and a story
+// leaves it as it goes with its user.
 var migrations = []store.Migration{{Version: 1, SQL: `
 CREATE TABLE stories (
 	id              INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -154,14 +156,29 @@ CREATE TABLE feed_rankings (
 );
 
 CREATE INDEX feed_rankings_user ON feed_rankings (user_id, id);
+`}, {Version: 4, SQL: `
+CREATE TABLE story_answers (
+	user_id  INTEGER NOT NULL,
+	story_id INTEGER NOT NULL,
+	turn     INTEGER NOT NULL,
+	reply    INTEGER NOT NULL,
+	PRIMARY KEY (story_id, turn),
+	FOREIGN KEY (user_id, story_id) REFERENCES stories (user_id, id) ON DELETE CASCADE,
+	FOREIGN KEY (story_id, turn) REFERENCES story_comments (story_id, id),
+	FOREIGN KEY (story_id, reply) REFERENCES story_comments (story_id, id)
+) WITHOUT ROWID;
+
+INSERT INTO story_answers (user_id, story_id, turn, reply) SELECT user_id, story_id, answers, id FROM story_comments WHERE answers IS NOT NULL;
+
+UPDATE story_comments SET label = iif(author_kind = 'owner', 'Owner', 'Assistant');
 `}}
 
 const (
 	name = "feed"
 
-	maxLine     = 200  // a key, a headline, a publisher, a feature, a label
+	maxLine     = 200  // a key, a headline, a publisher, a feature, a retry key
 	maxURL      = 500  // a URL and an alt text
-	maxText     = 4000 // a summary, a rationale, an experiment, a comment
+	maxText     = 4000 // a summary, a rationale, an experiment, a comment's text
 	maxSources  = 20
 	maxTags     = 20
 	maxTag      = 40
@@ -197,11 +214,20 @@ func (s *settings) Check() error {
 type feed struct {
 	module.Deps
 	settings *settings
+	// enqueue, when set, runs in the transaction that adds a new owner turn a
+	// reply is awaited on, so what it queues commits with the turn or not at all.
+	enqueue func(context.Context, *sql.Tx, comment) error
 }
 
 // New builds the feed module.
 func New(d module.Deps) module.Module {
-	return feed{d, &settings{}}.build()
+	return feed{Deps: d, settings: &settings{}}.build()
+}
+
+// writer reports whether c is the API token writer_token names, the one the
+// feed trusts to publish and to reply as the owner's assistant.
+func (f feed) writer(c module.Caller) bool {
+	return c.TokenID != 0 && c.TokenID == f.settings.WriterToken
 }
 
 // build gives the module of f, whose settings its table is decoded into.
@@ -221,6 +247,8 @@ func (f feed) build() module.Module {
 			{Pattern: "PATCH /api/feed/{id}/feedback", Access: module.Owner, Serve: f.serveReact},
 			{Pattern: "GET /api/feed/preferences", Access: module.Owner, Serve: f.serveControls},
 			{Pattern: "PATCH /api/feed/preferences", Access: module.Owner, Serve: f.serveSetControls},
+			{Pattern: "POST /api/feed/{id}/comments", Access: module.Owner, Serve: f.serveComment},
+			{Pattern: "GET /api/feed/{id}/comments", Access: module.Read, Serve: f.serveComments},
 		},
 	}
 }
@@ -314,6 +342,7 @@ type detail struct {
 	story
 	Area       *area         `json:"area"`   // the project it proposes for, or null for a new project
 	Thread     []comment     `json:"thread"` // its discussion, as thread gives it
+	Discussion talk          `json:"discussion"`
 	LinkedFrom []module.Item `json:"linked_from"`
 }
 
@@ -609,11 +638,11 @@ func moment(ms sql.NullInt64) *time.Time {
 	return &t
 }
 
-// parseID gives the id a story_id names: a positive decimal, written as it is read.
+// parseID gives the id a story_id or a comment_id names: a positive decimal, written as it is read.
 func parseID(field, s string) (int64, error) {
 	id, err := strconv.ParseInt(s, 10, 64)
 	if err != nil || id < 1 || strconv.FormatInt(id, 10) != s {
-		return 0, fmt.Errorf("%s %q is not a story_id, a positive decimal such as \"42\": %w", field, s, store.ErrInvalid)
+		return 0, fmt.Errorf("%s %q is not an id, a positive decimal such as \"42\": %w", field, s, store.ErrInvalid)
 	}
 
 	return id, nil
@@ -629,7 +658,7 @@ func parseID(field, s string) (int64, error) {
 func (f feed) create(ctx context.Context, d draft) (posted, error) {
 	c, _ := module.CallerFrom(ctx)
 
-	if c.TokenID != 0 && c.TokenID != f.settings.WriterToken {
+	if c.TokenID != 0 && !f.writer(c) {
 		return posted{}, &module.Refusal{Status: http.StatusForbidden, Text: "only the web app and the API token writer_token names publish a story"}
 	}
 
@@ -765,7 +794,7 @@ func (f feed) get(ctx context.Context, id int64) (story, error) {
 }
 
 // read gives the caller's story with the id in full: with the project it
-// proposes for, its discussion and the items that link to it.
+// proposes for, its discussion and its state, and the items that link to it.
 func (f feed) read(ctx context.Context, id int64) (detail, error) {
 	s, err := f.get(ctx, id)
 	if err != nil {
@@ -786,6 +815,10 @@ func (f feed) read(ctx context.Context, id int64) (detail, error) {
 	}
 
 	if out.Thread, err = f.thread(ctx, id); err != nil {
+		return detail{}, err
+	}
+
+	if out.Discussion, err = f.talk(ctx, f.Store, id); err != nil {
 		return detail{}, err
 	}
 

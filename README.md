@@ -175,18 +175,25 @@ session renames a project or archives one.
   proposes for one of their projects or a new one, an update naming the story
   it updates; the owner's bookmark and vote on each and whether its discussion
   is closed; their preferences among publishers and their opt-in to
-  discussions; and each story's discussion, where an agent's reply answers
-  one of the owner's comments. The owner's session and the one API token the
-  configuration names as the feed's writer publish a story, at
-  `POST /api/feed` or with the MCP tool `create_feed_post`, once per
-  publication key and address: sent again, it gives the story it made. Every
+  discussions; and each story's discussion between the owner and their
+  assistant. The owner's session and the one API token the configuration
+  names as the feed's writer publish a story, at `POST /api/feed` or with the
+  MCP tool `create_feed_post`, once per publication key and address: sent
+  again, it gives the story it made. Every
   token of the owner reads the feed at `GET /api/feed` and with
   `list_feed_posts`, in Latest, the newest published first, in Saved, the
   latest saved first, or in For you, and one story in full, with its
   discussion, at `GET /api/feed/{id}` and with `get_feed_post`. Only the
   owner's session saves a story and votes it up or down, each set to the
   value it sends, and sets their preferences; an agent reads the feedback
-  and what For you weighs with `list_feed_feedback`. It has no page yet.
+  and what For you weighs with `list_feed_feedback`. Only the owner's
+  session comments on a story, at `POST /api/feed/{id}/comments`, and only
+  the writer replies, with `reply_feed_comment`, naming the last of the
+  owner's turns it answers, which answers each earlier turn still
+  unanswered too; a turn is answered once, and a retry gives what it made.
+  The discussion is read in pages at `GET /api/feed/{id}/comments`, with
+  the turns still unanswered and whether a reply is awaited, which it is
+  only while the owner opts in to discussions. It has no page yet.
   For you scores a story minus its age in days, plus a day when it is for
   one of the owner's projects, plus the mean weight of its tags and the
   weight of its publisher: the owner's net votes on the stories of each, a

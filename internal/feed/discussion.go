@@ -4,37 +4,76 @@ import (
 	"cmp"
 	"context"
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"fmt"
+	"net/http"
 	"strconv"
-	"strings"
 	"time"
 
 	"github.com/mhersson/recallsynapsis/internal/module"
 	"github.com/mhersson/recallsynapsis/internal/store"
 )
 
-// say is a comment to add to a story's discussion.
-type say struct {
-	Parent  int64  `json:"parent"`      // a comment of the same story it replies under, or 0
-	Answers int64  `json:"answers"`     // an agent's reply: the owner's comment it answers
-	Label   string `json:"label"`       // the author as shown; its source when left out
-	Body    string `json:"body"`        // Markdown
-	Key     string `json:"request_key"` // the client's, unique among the owner's comments
+// labels are the authors a comment shows, by its kind, so no request names one.
+var labels = map[string]string{"owner": "Owner", "agent": "Assistant"}
+
+// post is a comment to add to a story's discussion.
+type post struct {
+	Under int64  // the comment of the story it is under, or 0; a reply's is the last owner turn it answers
+	Text  string // Markdown
+	Key   string // the client's retry key, unique among the owner's comments
 }
 
-// comment is one turn of a story's discussion.
+// comment is one turn of a story's discussion. Each id in it is a positive
+// decimal, or "" for none.
 type comment struct {
-	ID      int64     `json:"id"`
-	StoryID string    `json:"story_id"`
-	Kind    string    `json:"kind"`   // "owner" for the session cookie, else "agent"
-	Author  string    `json:"author"` // "web" or a token's name
-	Label   string    `json:"label"`
-	Body    string    `json:"body"`
-	Parent  int64     `json:"parent"`  // 0 for none
-	Answers int64     `json:"answers"` // 0 for none
-	Key     string    `json:"request_key"`
-	At      time.Time `json:"at"`
+	ID        int64     `json:"-"`
+	CommentID string    `json:"comment_id"`
+	StoryID   string    `json:"story_id"`
+	Kind      string    `json:"kind"`   // "owner" for the session cookie, "agent" for the writer's token
+	Author    string    `json:"author"` // "web" or the writer token's name
+	Label     string    `json:"label"`  // as labels gives it
+	Text      string    `json:"text"`
+	Parent    string    `json:"parent"`  // the comment it is under
+	Answers   string    `json:"answers"` // a reply's: the last owner turn it answers
+	Key       string    `json:"retry_key"`
+	At        time.Time `json:"at"`
+}
+
+// talk is the state of a story's discussion, as a page picks it up again.
+type talk struct {
+	Comments   int      `json:"comments"`
+	Unanswered []string `json:"unanswered"` // the owner's turns no reply answers, by comment_id, oldest first
+	Closed     bool     `json:"closed"`
+	// Waiting is whether a reply is awaited: the owner opts in to
+	// discussions, the feed has a writer, and the open discussion has a turn unanswered.
+	Waiting bool `json:"waiting"`
+}
+
+// said is what adding a comment gives.
+type said struct {
+	// Status is created; replayed when its retry key made the comment
+	// already; or covered when a reply's turn was answered already.
+	Status     string  `json:"status"`
+	Comment    comment `json:"comment"` // the comment made, the one the key made, or the reply that answered the turn
+	Discussion talk    `json:"discussion"`
+}
+
+// turns is a page of a discussion, in the order its comments were made.
+type turns struct {
+	Comments   []comment `json:"comments"`
+	Next       string    `json:"next"` // the comment_id to give as after to read on; "" at the last
+	Discussion talk      `json:"discussion"`
+}
+
+// decimal is id as a comment gives it: "" for none.
+func decimal(id int64) string {
+	if id == 0 {
+		return ""
+	}
+
+	return strconv.FormatInt(id, 10)
 }
 
 // commentColumns are a comment's, in the order scanComment reads them.
@@ -43,142 +82,261 @@ const commentColumns = `id, story_id, author_kind, author, label, body, coalesce
 // scanComment reads a comment of commentColumns.
 func scanComment(sc interface{ Scan(dest ...any) error }) (comment, error) {
 	var (
-		c         comment
-		story, at int64
+		c                          comment
+		story, parent, answers, at int64
 	)
 
-	if err := sc.Scan(&c.ID, &story, &c.Kind, &c.Author, &c.Label, &c.Body, &c.Parent, &c.Answers, &c.Key, &at); err != nil {
+	if err := sc.Scan(&c.ID, &story, &c.Kind, &c.Author, &c.Label, &c.Text, &parent, &answers, &c.Key, &at); err != nil {
 		return comment{}, err
 	}
 
-	c.StoryID, c.At = strconv.FormatInt(story, 10), time.UnixMilli(at).UTC()
+	c.CommentID, c.StoryID, c.Parent, c.Answers = decimal(c.ID), decimal(story), decimal(parent), decimal(answers)
+	c.At = time.UnixMilli(at).UTC()
 
 	return c, nil
 }
 
-// comment adds s to the discussion of the caller's story with the id, and
-// gives it. The session cookie speaks as the owner, a token as an agent, and
-// an agent's comment is a reply that answers one of the owner's, each answered
-// once. A request key the owner has used gives the comment it made when s asks
-// for that again, and is a conflict otherwise.
-func (f feed) comment(ctx context.Context, id int64, s say) (comment, error) {
+// comment adds p to the discussion of the caller's story with the id. The
+// session cookie adds the owner's turn, and the writer's token alone a reply,
+// which answers the owner's turn it is under and each earlier one of the
+// story still unanswered, so a later turn stays unanswered. A retry key the
+// owner has gives the comment it made when p asks for that again, and is a
+// conflict otherwise. A new turn a reply is awaited on is queued in its own
+// transaction, and a new comment is told to the owner's pages once stored.
+func (f feed) comment(ctx context.Context, id int64, p post) (said, error) {
 	c, _ := module.CallerFrom(ctx)
 
-	// No token is named "web", so the source tells the cookie.
-	kind := "agent"
-	if c.Source == "web" {
-		kind = "owner"
+	want := comment{StoryID: decimal(id), Kind: "owner", Author: c.Source, Parent: decimal(p.Under)}
+
+	if c.TokenID != 0 {
+		if !f.writer(c) {
+			return said{}, &module.Refusal{Status: http.StatusForbidden, Text: "only the API token writer_token names replies in a discussion"}
+		}
+
+		if p.Under == 0 {
+			return said{}, fmt.Errorf("a reply names the owner's turn it answers: %w", store.ErrInvalid)
+		}
+
+		want.Kind, want.Answers = "agent", want.Parent
 	}
 
-	s.Label = cmp.Or(strings.TrimSpace(s.Label), c.Source)
-
-	for _, e := range []error{
-		clean("label", &s.Label, 1, maxLine, false),
-		clean("body", &s.Body, 1, maxText, true),
-		clean("request key", &s.Key, 1, maxLine, false),
-	} {
+	for _, e := range []error{clean("text", &p.Text, 1, maxText, true), clean("retry key", &p.Key, 1, maxLine, false)} {
 		if e != nil {
-			return comment{}, e
+			return said{}, e
 		}
 	}
 
-	switch {
-	case kind == "owner" && s.Answers != 0:
-		return comment{}, fmt.Errorf("the owner's comment answers none: %w", store.ErrInvalid)
-	case kind == "agent" && s.Answers == 0:
-		return comment{}, fmt.Errorf("an agent's comment is a reply, and names the owner's comment it answers: %w", store.ErrInvalid)
-	}
+	want.Label, want.Text, want.Key = labels[want.Kind], p.Text, p.Key
 
-	ref := module.NewRef(name, id)
-	want := comment{StoryID: strconv.FormatInt(id, 10), Kind: kind, Author: c.Source, Label: s.Label, Body: s.Body, Parent: s.Parent, Answers: s.Answers, Key: s.Key}
-
-	var out comment
+	var (
+		out  said
+		area int64
+	)
 
 	err := f.Store.Tx(ctx, func(tx *sql.Tx) error {
-		var err error
-
-		out, err = scanComment(tx.QueryRowContext(ctx, `SELECT `+commentColumns+` FROM story_comments WHERE user_id = ? AND request_key = ?`,
-			c.UserID, s.Key))
-		if err == nil {
-			was := out
-			was.ID, was.At = 0, time.Time{}
-
-			if was != want {
-				return fmt.Errorf("the request key %q made comment %d, which asked for another: %w", s.Key, out.ID, store.ErrConflict)
-			}
-
-			return nil
-		}
-
-		if !errors.Is(err, sql.ErrNoRows) {
-			return fmt.Errorf("feed: comment: %w", err)
-		}
-
-		var closed bool
-
-		err = tx.QueryRowContext(ctx, `SELECT f.closed_at IS NOT NULL FROM stories s
-			LEFT JOIN story_feedback f ON f.user_id = s.user_id AND f.story_id = s.id WHERE s.user_id = ? AND s.id = ?`, c.UserID, id).Scan(&closed)
+		was, err := scanComment(tx.QueryRowContext(ctx, `SELECT `+commentColumns+` FROM story_comments WHERE user_id = ? AND request_key = ?`,
+			c.UserID, p.Key))
 
 		switch {
+		case err == nil:
+			out = said{Status: "replayed", Comment: was}
+			was.ID, was.CommentID, was.At = 0, "", time.Time{}
+
+			if was != want {
+				return fmt.Errorf("the retry key %q made comment %s, which asked for another: %w", p.Key, out.Comment.CommentID, store.ErrConflict)
+			}
 		case errors.Is(err, sql.ErrNoRows):
-			return fmt.Errorf("story %s: %w", ref, store.ErrNotFound)
-		case err != nil:
+			if out, area, err = f.add(ctx, tx, id, p.Under, want); err != nil {
+				return err
+			}
+		default:
 			return fmt.Errorf("feed: comment: %w", err)
-		case closed:
-			return fmt.Errorf("the discussion of %s is closed: %w", ref, store.ErrConflict)
 		}
 
-		if err := checkComment(ctx, tx, id, s.Parent, "parent", ""); err != nil {
+		if out.Discussion, err = f.talk(ctx, tx, id); err != nil {
 			return err
 		}
 
-		if err := checkComment(ctx, tx, id, s.Answers, "answers", "owner"); err != nil {
-			return err
-		}
-
-		out, err = scanComment(tx.QueryRowContext(ctx, `INSERT INTO story_comments (user_id, story_id, author_kind, author, label, body,
-			parent_id, answers, request_key, created_at) VALUES (?, ?, ?, ?, ?, ?, nullif(?, 0), nullif(?, 0), ?, ?) RETURNING `+commentColumns,
-			c.UserID, id, kind, c.Source, s.Label, s.Body, s.Parent, s.Answers, s.Key, f.Now().UnixMilli()))
-
-		// The request key is free, so only what it answers can be taken.
-		if store.IsUniqueViolation(err) {
-			return fmt.Errorf("comment %d is answered already: %w", s.Answers, store.ErrConflict)
-		}
-
-		if err != nil {
-			return fmt.Errorf("feed: comment: %w", err)
+		if out.Status == "created" && want.Kind == "owner" && out.Discussion.Waiting && f.enqueue != nil {
+			return f.enqueue(ctx, tx, out.Comment)
 		}
 
 		return nil
 	})
 	if err != nil {
-		return comment{}, err
+		return said{}, err
+	}
+
+	if out.Status == "created" {
+		kind := "comment"
+		if want.Kind == "agent" {
+			kind = "reply"
+		}
+
+		f.Changed(ctx, module.Change{Module: name, Kind: kind, ID: id, Area: area, StoryID: want.StoryID, CommentID: out.Comment.CommentID})
 	}
 
 	return out, nil
 }
 
-// checkComment refuses the comment named field unless it is 0 or a comment of the
-// story, and one of the author kind when kind is not "".
-func checkComment(ctx context.Context, tx *sql.Tx, story, id int64, field, kind string) error {
-	if id == 0 {
-		return nil
+// add writes w in tx as a new comment of the caller's story with the id,
+// under its comment under, and gives it with the story's area, or 0 for a
+// new project. A reply records each turn it answers, or, when its turn was
+// answered already, writes nothing and gives the reply that answered it.
+func (f feed) add(ctx context.Context, tx *sql.Tx, id, under int64, w comment) (said, int64, error) {
+	c, _ := module.CallerFrom(ctx)
+	ref := module.NewRef(name, id)
+
+	field, answers := "parent", int64(0)
+	if w.Kind == "agent" {
+		field, answers = "comment_id", under
 	}
 
-	var got string
+	var (
+		area   int64
+		closed bool
+	)
 
-	err := tx.QueryRowContext(ctx, `SELECT author_kind FROM story_comments WHERE story_id = ? AND id = ?`, story, id).Scan(&got)
-
-	switch {
-	case errors.Is(err, sql.ErrNoRows):
-		return fmt.Errorf("%s %d is no comment of %s: %w", field, id, module.NewRef(name, story), store.ErrInvalid)
-	case err != nil:
-		return fmt.Errorf("feed: comment: %w", err)
-	case kind != "" && got != kind:
-		return fmt.Errorf("%s %d is no comment of the %s: %w", field, id, kind, store.ErrInvalid)
+	err := tx.QueryRowContext(ctx, `SELECT coalesce(s.area_id, 0), f.closed_at IS NOT NULL FROM stories s
+		LEFT JOIN story_feedback f ON f.user_id = s.user_id AND f.story_id = s.id WHERE s.user_id = ? AND s.id = ?`, c.UserID, id).Scan(&area, &closed)
+	if errors.Is(err, sql.ErrNoRows) {
+		return said{}, 0, fmt.Errorf("story %s: %w", ref, store.ErrNotFound)
 	}
 
-	return nil
+	if err != nil {
+		return said{}, 0, fmt.Errorf("feed: comment: %w", err)
+	}
+
+	if under != 0 {
+		var kind string
+
+		err := tx.QueryRowContext(ctx, `SELECT author_kind FROM story_comments WHERE story_id = ? AND id = ?`, id, under).Scan(&kind)
+
+		switch {
+		case errors.Is(err, sql.ErrNoRows):
+			return said{}, 0, fmt.Errorf("%s %d is no comment of %s: %w", field, under, ref, store.ErrInvalid)
+		case err != nil:
+			return said{}, 0, fmt.Errorf("feed: comment: %w", err)
+		case answers != 0 && kind != "owner":
+			return said{}, 0, fmt.Errorf("comment_id %d is no turn of the owner's: %w", under, store.ErrInvalid)
+		}
+	}
+
+	if answers != 0 {
+		by, err := scanComment(tx.QueryRowContext(ctx, `SELECT `+commentColumns+` FROM story_comments
+			WHERE id = (SELECT reply FROM story_answers WHERE story_id = ? AND turn = ?)`, id, answers))
+
+		switch {
+		case err == nil:
+			return said{Status: "covered", Comment: by}, area, nil
+		case !errors.Is(err, sql.ErrNoRows):
+			return said{}, 0, fmt.Errorf("feed: comment: %w", err)
+		}
+	}
+
+	if closed {
+		return said{}, 0, fmt.Errorf("the discussion of %s is closed: %w", ref, store.ErrConflict)
+	}
+
+	made, err := scanComment(tx.QueryRowContext(ctx, `INSERT INTO story_comments (user_id, story_id, author_kind, author, label, body,
+		parent_id, answers, request_key, created_at) VALUES (?, ?, ?, ?, ?, ?, nullif(?, 0), nullif(?, 0), ?, ?) RETURNING `+commentColumns,
+		c.UserID, id, w.Kind, w.Author, w.Label, w.Text, under, answers, w.Key, f.Now().UnixMilli()))
+	if err != nil {
+		return said{}, 0, fmt.Errorf("feed: comment: %w", err)
+	}
+
+	if answers != 0 {
+		if _, err := tx.ExecContext(ctx, `INSERT INTO story_answers (user_id, story_id, turn, reply)
+			SELECT user_id, story_id, id, ?3 FROM story_comments c WHERE story_id = ?1 AND author_kind = 'owner' AND id <= ?2
+				AND NOT EXISTS (SELECT 1 FROM story_answers WHERE story_id = c.story_id AND turn = c.id)`, id, answers, made.ID); err != nil {
+			return said{}, 0, fmt.Errorf("feed: comment: %w", err)
+		}
+	}
+
+	return said{Status: "created", Comment: made}, area, nil
+}
+
+// querier reads in a transaction or out of one.
+type querier interface {
+	QueryRowContext(ctx context.Context, query string, args ...any) *sql.Row
+}
+
+// talk gives the state of the discussion of the caller's story with the id, read through q.
+func (f feed) talk(ctx context.Context, q querier, id int64) (talk, error) {
+	c, _ := module.CallerFrom(ctx)
+
+	var (
+		t          talk
+		unanswered string
+		opted      bool
+	)
+
+	err := q.QueryRowContext(ctx, `SELECT (SELECT count(*) FROM story_comments WHERE story_id = s.id),
+			(SELECT json_group_array(cast(id AS TEXT) ORDER BY id) FROM story_comments c WHERE story_id = s.id AND author_kind = 'owner'
+				AND NOT EXISTS (SELECT 1 FROM story_answers WHERE story_id = c.story_id AND turn = c.id)),
+			f.closed_at IS NOT NULL, coalesce((SELECT discussion FROM feed_settings WHERE user_id = s.user_id), 0)
+		FROM stories s LEFT JOIN story_feedback f ON f.user_id = s.user_id AND f.story_id = s.id WHERE s.user_id = ? AND s.id = ?`,
+		c.UserID, id).Scan(&t.Comments, &unanswered, &t.Closed, &opted)
+	if errors.Is(err, sql.ErrNoRows) {
+		return talk{}, fmt.Errorf("story %s: %w", module.NewRef(name, id), store.ErrNotFound)
+	}
+
+	if err == nil {
+		err = json.Unmarshal([]byte(unanswered), &t.Unanswered)
+	}
+
+	if err != nil {
+		return talk{}, fmt.Errorf("feed: discussion: %w", err)
+	}
+
+	t.Waiting = opted && f.settings.WriterToken != 0 && !t.Closed && len(t.Unanswered) > 0
+
+	return t, nil
+}
+
+// comments gives the comments of the discussion of the caller's story with
+// the id made after the comment after, or from the first when it is 0, the
+// oldest first and at most limit, 20 when it is 0, with the state of the discussion.
+func (f feed) comments(ctx context.Context, id, after int64, limit int) (turns, error) {
+	if limit < 0 || limit > maxPage {
+		return turns{}, fmt.Errorf("limit is at most %d: %w", maxPage, store.ErrInvalid)
+	}
+
+	t, err := f.talk(ctx, f.Store, id)
+	if err != nil {
+		return turns{}, err
+	}
+
+	limit = cmp.Or(limit, defaultPage)
+
+	rs, err := f.Store.QueryContext(ctx, `SELECT `+commentColumns+` FROM story_comments WHERE story_id = ? AND id > ? ORDER BY id LIMIT ?`,
+		id, after, limit+1)
+	if err != nil {
+		return turns{}, fmt.Errorf("feed: discussion: %w", err)
+	}
+	defer rs.Close()
+
+	out := turns{Comments: []comment{}, Discussion: t}
+
+	for rs.Next() {
+		cm, err := scanComment(rs)
+		if err != nil {
+			return turns{}, fmt.Errorf("feed: discussion: %w", err)
+		}
+
+		out.Comments = append(out.Comments, cm)
+	}
+
+	if err := rs.Err(); err != nil {
+		return turns{}, fmt.Errorf("feed: discussion: %w", err)
+	}
+
+	if len(out.Comments) > limit {
+		out.Comments = out.Comments[:limit]
+		out.Next = out.Comments[limit-1].CommentID
+	}
+
+	return out, nil
 }
 
 // thread gives the discussion of the caller's story with the id: each comment

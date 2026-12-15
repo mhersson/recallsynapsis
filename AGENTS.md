@@ -93,7 +93,9 @@ After a change to `web/`, look at the screen before you finish.
   November 2026, and whose areas each have a brief, `recallsynapsis` one of
   four paragraphs at its third revision. Beside them it holds two stories of
   the feed, one that proposes an experiment for `recallsynapsis`, saved and
-  voted up, and one a new project, which the harness serves to no page. Its `palette` is `copper`, `catppuccin`,
+  voted up, with a discussion of the owner's question, the assistant's reply
+  and the owner's follow-up, which waits, and one a new project, which the
+  harness serves to no page. Its `palette` is `copper`, `catppuccin`,
   `stratus`, `exlibris` or `relay`, its `theme` is `dark` or `light`, and its `path` picks the
   route, for example `path=/settings`. `click=TEXT` clicks the first button,
   link, summary or label whose text, or label, starts with TEXT, in the
@@ -372,12 +374,13 @@ Every package states its one responsibility in its package comment, and
   YouTube video, which a page opens at YouTube and never plays; an image is a
   clean path of this server under `/api/`, so a page shows it from its own
   origin behind the owner's access. Nothing of the feed fetches an address. A
-  key, a headline, a publisher, a feature and a label are each one line of at
-  most 200 characters, a summary, a rationale, an experiment and a comment's
-  body at most 4,000, and an address and an alt text at most 500. Apart from
-  the facts it keeps the proposal: a feature, a rationale and an experiment,
-  which may be empty, for a project of the owner's that is not archived, named
-  by its slug or its name, or for a new project when it names none; an
+  key, a headline, a publisher, a feature and a retry key are each one line
+  of at most 200 characters, a summary, a rationale, an experiment and a
+  comment's text at most 4,000, and an address and an alt text at most 500.
+  Apart from the facts it keeps the proposal: a feature, a rationale and an
+  experiment, which may be empty, for a project of the owner's that is not
+  archived, named by its slug or its name, or for a new project when it names
+  none; an
   archived project keeps the stories that name it. A story may name its
   predecessor by its `story_id`, a story of the owner's that it substantially
   updates and that no other story updates. A story is made and never changed:
@@ -390,7 +393,7 @@ Every package states its one responsibility in its package comment, and
   writer, and no input names a creator. A story is read with `story_id`, its
   id as a positive decimal string, beside its ref `feed:ID`, and in full with
   the project it proposes for, its slug, its name and whether it is archived,
-  or null, its discussion as a thread gives it, closed or not, and the items
+  or null, its discussion as a thread gives it and its state, and the items
   that link to it, each as the core resolves it. Latest gives the owner's
   stories the newest published first, and of one day the newest made first,
   20 a page unless asked for at most 50, after the story `before` names, with
@@ -406,14 +409,16 @@ Every package states its one responsibility in its package comment, and
   a story updates it. A story made is told to the owner's open streams once
   it is stored, with `story_id` beside `id` and the area 0 for a new project.
   Its routes are `GET` and `POST /api/feed`, `GET /api/feed/{id}`,
-  `GET /api/feed/feedback`, `PATCH /api/feed/{id}/feedback` and `GET` and
-  `PATCH /api/feed/preferences`, and its MCP tools `create_feed_post`, which
-  asks for `write`, `list_feed_posts`, `get_feed_post` and
-  `list_feed_feedback`, each calling what a route calls; every route and tool
-  that reads asks for `read`, but the preferences' `GET`. The owner's
-  feedback on a story is kept apart from it: a bookmark, a vote of 1, 0 or
-  -1, and whether its discussion is closed, each changed alone, each with the
-  moment it was set, null while it is not, and kept while it is set again.
+  `GET /api/feed/feedback`, `PATCH /api/feed/{id}/feedback`, `GET` and
+  `PATCH /api/feed/preferences` and `GET` and `POST /api/feed/{id}/comments`,
+  and its MCP tools `create_feed_post` and `reply_feed_comment`, which ask
+  for `write`, `list_feed_posts`, `get_feed_post` and `list_feed_feedback`,
+  each calling what a route calls but `reply_feed_comment`, which no route
+  offers; every route and tool that reads asks for `read`, but the
+  preferences' `GET`. The owner's feedback on a story is kept apart from it:
+  a bookmark, a vote of 1, 0 or -1, and whether its discussion is closed, each
+  changed alone, each with the moment it was set, null while it is not, and
+  kept while it is set again.
   Only the session cookie sets the bookmark and the vote, at
   `PATCH /api/feed/{id}/feedback`, each to the value it gives, so a request
   sent again changes nothing and a vote switched or cleared leaves the
@@ -455,24 +460,45 @@ Every package states its one responsibility in its package comment, and
   however many publishers the owner prefers or mutes, a later page goes on
   in that ranking whatever changed since, one whose row is gone is refused,
   and a first page ranks again. A muted publisher's stories stay in Latest,
-  Saved and search. A comment is of one story: its
-  author's kind, `owner` for the session cookie and `agent` for a token, since
-  no token is named `web`; its source; a label, its source when given none; a
-  body, Markdown; the comment of the same story it replies under, or none; and
-  the client's request key, unique among the owner's comments, so a request
-  sent again gives the comment it made and another with that key is a
-  conflict. An agent's comment is a reply that names the owner's comment of
-  the same story it answers, which no other answers; the owner's answers none.
-  A closed discussion takes no comment. A thread gives each comment after the
-  one it replies under, and those under one in the order they were made. The
-  comments have no route or tool: they are the package's own operations,
-  which its tests call. Every row that names another of the owner's carries
-  the owner's id in a composite foreign key, so the database refuses a
-  predecessor, feedback or a comment across owners and a parent or an answer
-  across stories, and each row goes with its user. It owns the tables
-  `stories`, `story_sources`, `story_tags`, `story_feedback`,
-  `feed_preferences`, `feed_settings`, `feed_rankings`, `story_comments` and
-  `stories_fts`.
+  Saved and search. A comment is of one story: its author's kind, `owner`
+  for the owner's session and `agent` for the writer's token, and no other
+  token comments; its author, `web` or the writer's name, taken from the
+  token and never from a body; its label, `Owner` or `Assistant` by its kind
+  alone; a text, Markdown; the comment of the same story it is under, or
+  none; and the client's retry key, unique among the owner's comments, so a
+  request sent again gives the comment it made, as `replayed`, and another
+  with that key is a conflict. Only the session posts the owner's turn, at
+  `POST /api/feed/{id}/comments` with the CSRF header, under any comment of
+  the story or none. Only the writer replies, with `reply_feed_comment`,
+  naming by its `comment_id` the last owner turn of the story it answers: the
+  reply is under that turn and answers it and each earlier turn of the story
+  still unanswered, so a later turn stays unanswered, and the database
+  answers each turn once, so a reply to a turn answered already, sent at once
+  or late, writes nothing and gives the reply that answered it, as
+  `covered`. A closed discussion takes no comment. A thread gives each
+  comment after the one it is under, and those under one in the order they
+  were made. `GET /api/feed/{id}/comments` gives the comments made after the
+  one `after` names, the oldest first, 20 a page unless asked for at most 50,
+  with `next` the `comment_id` to read on from, so a page that opens its
+  stream again reads from the last comment it holds. A comment's answer, a
+  page and a story in full give the discussion's state: how many comments it
+  holds, the owner's turns unanswered, the oldest first, whether it is
+  closed, and `waiting`, true only while the owner opts in to discussions, the
+  feed has a writer and the open discussion has a turn unanswered. A new
+  owner turn that makes a reply awaited is handed, in its own transaction, to
+  the module's `enqueue` hook when one is set, and the binary sets none, so
+  what a hook queues commits with the turn or not at all; no reply, retry or
+  other change reaches it, so no reply calls for another. A new comment is
+  told to the owner's open streams once it is stored, as `comment` for the
+  owner's turn and `reply` for the writer's, with the story's `story_id` and
+  the comment's `comment_id`. A discussion's texts are data: the feed keeps
+  and gives them, trimmed, and runs or sends none of them. Every row that names
+  another of the owner's carries the owner's id in a composite foreign key,
+  so the database refuses a predecessor, feedback, a comment or an answer
+  across owners and a parent or an answer across stories, and each row goes
+  with its user. It owns the tables `stories`, `story_sources`, `story_tags`,
+  `story_feedback`, `feed_preferences`, `feed_settings`, `feed_rankings`,
+  `story_comments`, `story_answers` and `stories_fts`.
 - `internal/knowledge`: the knowledge module. It keeps the decisions that
   shape each user's projects, each in one project, named by the area's slug:
   what was decided, one line of at most 200 characters; why, at most 2,000;
@@ -525,9 +551,9 @@ Every package states its one responsibility in its package comment, and
   modules switched on that deliver and returns nothing, and `PublicURL`; and
   the shapes they exchange, among them the `Area`, with its brief, the brief's
   revision, when it changed and what changed it, the `Change` an open page
-  hears of, with a feed story's `story_id`, and the `Message`: a title, a
-  text, the path a tap opens and a tag, by which a newer message replaces an
-  older one.
+  hears of, with a feed story's `story_id` and a feed comment's `comment_id`,
+  and the `Message`: a title, a text, the path a tap opens and a tag, by
+  which a newer message replaces an older one.
   `NewTool` makes a tool from a typed function, so no module touches the MCP
   SDK, and `Asked` marks one with `_meta`
   `"anthropic/requiresUserInteraction": true` in `tools/list`, so Claude Code

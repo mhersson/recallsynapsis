@@ -156,3 +156,79 @@ func (f feed) serveSetControls(w http.ResponseWriter, r *http.Request) error {
 
 	return nil
 }
+
+// serveComment adds the owner's turn the body gives to the story's discussion,
+// answering 201 with it, or 200 with the turn its retry_key made.
+func (f feed) serveComment(w http.ResponseWriter, r *http.Request) error {
+	id, err := parseID("story_id", r.PathValue("id"))
+	if err != nil {
+		return fmt.Errorf("story %q: %w", r.PathValue("id"), store.ErrNotFound)
+	}
+
+	var in struct {
+		Text     string `json:"text"`
+		Parent   string `json:"parent"`
+		RetryKey string `json:"retry_key"`
+	}
+
+	if err := module.Decode(w, r, &in); err != nil {
+		return err
+	}
+
+	var parent int64
+	if in.Parent != "" {
+		if parent, err = parseID("parent", in.Parent); err != nil {
+			return err
+		}
+	}
+
+	out, err := f.comment(r.Context(), id, post{Under: parent, Text: in.Text, Key: in.RetryKey})
+	if err != nil {
+		return err
+	}
+
+	status := http.StatusOK
+	if out.Status == "created" {
+		status = http.StatusCreated
+	}
+
+	module.Reply(w, status, out)
+
+	return nil
+}
+
+// serveComments answers the comments of the story's discussion made after the
+// comment ?after= names, ?limit= at most, with the discussion's state.
+func (f feed) serveComments(w http.ResponseWriter, r *http.Request) error {
+	id, err := parseID("story_id", r.PathValue("id"))
+	if err != nil {
+		return fmt.Errorf("story %q: %w", r.PathValue("id"), store.ErrNotFound)
+	}
+
+	var (
+		q     = r.URL.Query()
+		after int64
+		limit int
+	)
+
+	if a := q.Get("after"); a != "" {
+		if after, err = parseID("after", a); err != nil {
+			return err
+		}
+	}
+
+	if l := q.Get("limit"); l != "" {
+		if limit, err = strconv.Atoi(l); err != nil {
+			return fmt.Errorf("limit %q is not a number: %w", l, store.ErrInvalid)
+		}
+	}
+
+	out, err := f.comments(r.Context(), id, after, limit)
+	if err != nil {
+		return err
+	}
+
+	module.Reply(w, http.StatusOK, out)
+
+	return nil
+}

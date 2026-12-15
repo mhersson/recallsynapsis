@@ -132,26 +132,28 @@ nothing checks that, and a push service may refuse what an `http` one signs.
 publications report, each with what it proposes for one of their projects or
 a new one, kept apart from the facts, the owner's feedback on each, their
 preferences among publishers and their opt-in to discussions, and each
-story's discussion between the owner and an agent. Its tables are in every
-database, on or off. Switched on, it serves its routes under `/api/feed` and
-its MCP tools, and has no page yet.
+story's discussion between the owner and their assistant. Its tables are in
+every database, on or off. Switched on, it serves its routes under
+`/api/feed` and its MCP tools, and has no page yet.
 The owner's session publishes a story, and so does the one API token
-`writer_token` names, as the token's owner; no other token does. A token's id
-is never given again, so a token revoked and made again under its name is not
-the writer until `writer_token` names its new id. `GET /api/tokens`, opened
-in a browser signed in to the web app, gives each token's id. Its caps are
-fixed and are no keys: a publication key, a headline, a publisher, a proposed
-feature and a comment's label are each one line of at most 200 characters, a
-summary, a rationale, an experiment and a comment at most 4,000, an address
-and an alt text at most 500, and a story has at most 20 supplemental sources
-and 20 tags. A list gives at most 50 stories a page, For you ranks the 500
-newest, and one change of the preferences sets those of at most 50
-publishers.
+`writer_token` names, as the token's owner; no other token does. That token
+is also the one that replies in a story's discussion, as the owner's
+assistant, while the owner's turns come from their session alone. A token's
+id is never given again, so a token revoked and made again under its name is
+not the writer until `writer_token` names its new id. `GET /api/tokens`,
+opened in a browser signed in to the web app, gives each token's id. Its caps
+are fixed and are no keys: a publication key, a headline, a publisher, a
+proposed feature and a comment's retry key are each one line of at most 200
+characters, a summary, a rationale, an experiment and a comment at most
+4,000, an address and an alt text at most 500, and a story has at most 20
+supplemental sources and 20 tags. A list gives at most 50 stories a page, a
+page of a discussion at most 50 comments, For you ranks the 500 newest, and
+one change of the preferences sets those of at most 50 publishers.
 
 | Key | Default | Meaning |
 | --- | --- | --- |
 | `enabled` | `false` | whether the feed is on |
-| `writer_token` | `0` | the id of the API token that publishes as the owner's writer; `0` for none |
+| `writer_token` | `0` | the id of the API token that publishes as the owner's writer and replies in a story's discussion as their assistant; `0` for none |
 
 A whole file, with `listen`, `backup.at`, `backup.keep`, both
 `capture_max_chars`, `file_max_mib` and `week_start` at their defaults:

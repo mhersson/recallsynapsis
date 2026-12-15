@@ -98,11 +98,12 @@ make or revoke tokens, change an area's brief over REST, restore one, rename or
 archive a project, make or change an event over REST, delete one or cancel a
 day of one, add or mend a decision over REST, delete one, delete a note or a
 task for good, attach, read or remove a note's file, save or vote on a story
-of the feed, or read or change the feed's preferences: only a signed-in
-session can. A `write` token can make a project, replace a brief through the
-MCP tool `update_area` alone, make an event through `create_event` alone and
-change one, or one day of one, through `update_event` alone, and add and mend
-decisions through `update_knowledge` alone.
+of the feed, comment on one as its owner, or read or change the feed's
+preferences: only a signed-in session can. A `write` token can make a
+project, replace a brief through the MCP tool `update_area` alone, make an
+event through `create_event` alone and change one, or one day of one, through
+`update_event` alone, and add and mend decisions through `update_knowledge`
+alone.
 
 A story of the feed is published by the signed-in session and by one token
 alone, the feed's writer, whose id `writer_token` gives
@@ -111,6 +112,9 @@ opened in a browser signed in to the web app, gives each token's id. The
 writer publishes as its owner and under its own name, and any other token,
 `write` or not, is refused. An id is never given again, so a token revoked and
 made again under the same name is no writer until `writer_token` names it.
+The writer is also the one token that replies in a story's discussion, with
+`reply_feed_comment`, as the owner's assistant under its own name; the owner's
+turns come from the signed-in session alone, at `POST /api/feed/{id}/comments`.
 
 ### The MCP tools
 
@@ -146,7 +150,8 @@ for the owner to allow it.
 | `update_knowledge` | `write` | adds and mends 1 to 20 decisions of one project in one package, all or none, with the owner's words kept on every revision it writes | needs a tap |
 | `create_feed_post` | `write` | publishes a story to the feed, for the feed's writer alone: its facts, and apart from them what it proposes for a project or a new one; a key or, with no predecessor, an address the feed has gives that story again, with `created` false | free |
 | `list_feed_posts` | `read` | lists the feed 20 a page unless `limit` says up to 50, by project, days published and words, with `next` to read on from and the counts of stories saved, voted up and voted down: in Latest, the newest published first, in Saved, the latest saved first, or in For you, ranked by the owner's votes and preferences, each page in the ranking its first page made | free |
-| `get_feed_post` | `read` | reads one story in full by its `story_id`, with the project it proposes for, its discussion in order and what links to it | free |
+| `get_feed_post` | `read` | reads one story in full by its `story_id`, with its sources, the project it proposes for, what links to it and its discussion in order, with the `comment_id` of each owner turn still unanswered | free |
+| `reply_feed_comment` | `write` | replies in a story's discussion, for the feed's writer alone, under the owner's turn `comment_id` names, answering it and each earlier turn still unanswered; a `retry_key` sent again gives the reply it made, and a turn answered already writes nothing and gives the reply that answered it | free |
 | `list_feed_feedback` | `read` | reads the stories the owner last voted on or saved, 20 unless `limit` says up to 50, each with its publisher, tags, project and feedback, what For you weighs by tag and by publisher, and the counts; it changes nothing | free |
 
 `tools/list` gives each input a single type so that clients which cannot read

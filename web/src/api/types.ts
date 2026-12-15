@@ -1,7 +1,8 @@
 // One change on the event stream: which item of which module changed, and in which area. A change of a feed story, kind story,
-// or of the owner's feedback on one, kind feedback, gives its id as story_id too, a decimal string, and the area 0 for a new
-// project; a change of the feed's preferences is kind preferences, with id and area 0.
-export type Change = { module: string; kind: string; id: number; area: number; story_id?: string }
+// of the owner's feedback on one, kind feedback, or of its discussion, kind comment for the owner's new turn and reply for the
+// assistant's, gives the story's id as story_id too, a decimal string, and the area 0 for a new project, and a change of a
+// discussion gives the new comment's comment_id; a change of the feed's preferences is kind preferences, with id and area 0.
+export type Change = { module: string; kind: string; id: number; area: number; story_id?: string; comment_id?: string }
 
 // GET /api/session: who is signed in and what the server has switched on. last_backup is null until there is one.
 export type Session = { user: { name: string }; modules: string[]; version: string; timezone: string; last_backup: string | null }
@@ -82,25 +83,40 @@ export type FeedPreferencesChange = {
   sources?: { publisher: string; preference: 'prefer' | 'mute' | '' }[]
 }
 
-// One turn of a story's discussion: the owner's, or an agent's reply that answers one of the owner's. parent and answers are 0
-// for none.
+// One turn of a story's discussion: the owner's, from the session, or the assistant's reply, from the feed's writer, which
+// answers the owner's turn it is under and each earlier one still unanswered. Each id is a positive decimal string, '' for none,
+// and label is Owner or Assistant by kind, never what a request gave.
 export type StoryComment = {
-  id: number
+  comment_id: string
   story_id: string
   kind: 'owner' | 'agent'
   author: string
   label: string
-  body: string
-  parent: number
-  answers: number
-  request_key: string
+  text: string
+  parent: string
+  answers: string
+  retry_key: string
   at: string
 }
 
+// The state of a story's discussion: how many comments it holds, the owner's turns no reply answers yet, oldest first, and
+// waiting, true only while the owner opts in to discussions, the feed has a writer and the open discussion has a turn unanswered.
+export type Discussion = { comments: number; unanswered: string[]; closed: boolean; waiting: boolean }
+
+// POST /api/feed/{id}/comments, with the session alone, takes the owner's text, a retry_key and optionally the comment_id of
+// the comment it follows up as parent, and answers 201 with the turn, or 200 with the one its retry_key made, status replayed.
+export type CommentPost = { text: string; retry_key: string; parent?: string }
+export type Said = { status: 'created' | 'replayed' | 'covered'; comment: StoryComment; discussion: Discussion }
+
+// GET /api/feed/{id}/comments?after=&limit=: the comments made after the comment_id after, oldest first, with next to give as
+// after to read on, '' at the last, so a page that reconnects reads from the last comment it holds.
+export type CommentPage = { comments: StoryComment[]; next: string; discussion: Discussion }
+
 // GET /api/feed/{id}: a story in full, with the project it proposes for, null for a new one, its discussion, each reply after
-// the comment it is under, and what links to it.
+// the comment it is under, the discussion's state, and what links to it.
 export type FullStory = Story & {
   area: { slug: string; name: string; archived: boolean } | null
   thread: StoryComment[]
+  discussion: Discussion
   linked_from: Linked[]
 }

@@ -553,6 +553,8 @@ func TestAFeedSwitchedOffServesNothing(t *testing.T) {
 		{http.MethodPatch, "/api/feed/1/feedback", `{"vote":1}`, ada},
 		{http.MethodGet, "/api/feed/preferences", "", ada},
 		{http.MethodPatch, "/api/feed/preferences", `{"discussion":true}`, ada},
+		{http.MethodPost, "/api/feed/1/comments", `{"text":"Hm.","retry_key":"k"}`, ada},
+		{http.MethodGet, "/api/feed/1/comments", "", f.tokens["phone"]},
 	} {
 		code, got := f.do(t, tt.method, tt.target, tt.body, tt.auth)
 		assert.Equal(t, http.StatusNotFound, code, "%s %s: %v", tt.method, tt.target, got)
@@ -681,7 +683,7 @@ func TestTheOwnersSessionAloneVotesSavesSwitchesAndClears(t *testing.T) {
 		}
 	}
 
-	assert.ElementsMatch(t, []string{"create_feed_post", "list_feed_posts", "get_feed_post", "list_feed_feedback"}, tools,
+	assert.ElementsMatch(t, []string{"create_feed_post", "list_feed_posts", "get_feed_post", "reply_feed_comment", "list_feed_feedback"}, tools,
 		"no tool votes, saves or sets a preference")
 
 	cleared := react(`{"vote":0}`)
@@ -781,4 +783,249 @@ func TestAMutedSourceLeavesForYouAloneAndSearchStaysOrdinary(t *testing.T) {
 
 	_, line = call(t, cs, "list_feed_posts", fmt.Sprintf(`{"order":"saved","before":%q}`, first["next"]))
 	assert.Contains(t, line, "before", "For you's next is not Saved's")
+}
+
+func TestTheOwnersSessionAloneCommentsAndTheWriterAloneReplies(t *testing.T) {
+	t.Parallel()
+
+	f := newFixture(t, true)
+	ada := f.signIn(t, "ada")
+	id := f.publish(t, experiment, f.tokens["claude"])["story_id"].(string)
+	path := "/api/feed/" + id + "/comments"
+	turn := `{"text":"Is wal2 **stable**?","retry_key":"turn-1"}`
+
+	for _, name := range []string{"claude", "laptop", "phone"} {
+		code, got := f.do(t, http.MethodPost, path, turn, f.tokens[name])
+		assert.Equal(t, http.StatusForbidden, code, "no token speaks as the owner: %s: %v", name, got)
+	}
+
+	req := httptest.NewRequestWithContext(t.Context(), http.MethodPost, path, strings.NewReader(turn))
+	req.Header.Set("Cookie", strings.TrimPrefix(ada, "Cookie "))
+
+	rec := httptest.NewRecorder()
+	f.h.ServeHTTP(rec, req)
+	assert.Equal(t, http.StatusForbidden, rec.Code, "a session's comment needs the CSRF header")
+
+	code, got := f.do(t, http.MethodPost, path, turn, f.signIn(t, "grace"))
+	assert.Equal(t, http.StatusNotFound, code, "grace finds no story of ada's: %v", got)
+
+	for _, body := range []string{
+		`{"text":"Hi.","retry_key":"k","kind":"agent"}`,
+		`{"text":"Hi.","retry_key":"k","author":"claude"}`,
+		`{"text":"Hi.","retry_key":"k","label":"Claude"}`,
+		`{"text":"Hi.","retry_key":"k","answers":"1"}`,
+		`{"text":"Hi.","retry_key":"k"}{"text":"Hi.","retry_key":"k"}`,
+		`{"text":"` + strings.Repeat("é", 4001) + `","retry_key":"k"}`,
+		`{"text":"Hi."}`,
+		`{"text":"Hi.","retry_key":"k","parent":1}`,
+		`{"text":"Hi.","retry_key":"k","parent":"abc"}`,
+		`{"text":"Hi.","retry_key":"k","parent":"999"}`,
+	} {
+		code, got := f.do(t, http.MethodPost, path, body, ada)
+		assert.Equal(t, http.StatusBadRequest, code, "%s: %v", body, got)
+	}
+
+	code, got = f.do(t, http.MethodPost, path, `{"text":"`+strings.Repeat("k", module.MaxBody)+`"}`, ada)
+	assert.Equal(t, http.StatusRequestEntityTooLarge, code, got)
+
+	next, theirs := f.listen(t, f.tokens["phone"]), f.listen(t, f.tokens["tablet"])
+	told := func(kind string, c object) string {
+		return fmt.Sprintf(`{"module":"feed","kind":%q,"id":%s,"area":%d,"story_id":%q,"comment_id":%q}`, kind, id, f.garden, id, c["comment_id"])
+	}
+
+	code, made := f.do(t, http.MethodPost, path, turn, ada)
+	require.Equal(t, http.StatusCreated, code, made)
+	assert.Equal(t, "created", made["status"])
+
+	o1 := made["comment"].(object)
+	assert.Regexp(t, storyID, o1["comment_id"])
+	assert.Equal(t, object{
+		"comment_id": o1["comment_id"], "story_id": id, "kind": "owner", "author": "web", "label": "Owner", "text": "Is wal2 **stable**?",
+		"parent": "", "answers": "", "retry_key": "turn-1", "at": o1["at"],
+	}, o1)
+	assert.Equal(t, object{"comments": float64(1), "unanswered": []any{o1["comment_id"]}, "closed": false, "waiting": false}, made["discussion"],
+		"no reply is awaited while the owner has not opted in")
+	assert.JSONEq(t, told("comment", o1), next())
+
+	code, again := f.do(t, http.MethodPost, path, turn, ada)
+	require.Equal(t, http.StatusOK, code, again)
+	assert.Equal(t, "replayed", again["status"])
+	assert.Equal(t, o1, again["comment"], "a retry gives the turn it made")
+
+	code, got = f.do(t, http.MethodPost, path, `{"text":"Changed.","retry_key":"turn-1"}`, ada)
+	assert.Equal(t, http.StatusConflict, code, got)
+
+	reply := fmt.Sprintf(`{"story_id":%q,"comment_id":%q,"text":"Yes, since 3.50.","retry_key":"reply-1"}`, id, o1["comment_id"])
+
+	for _, name := range []string{"laptop", "phone"} {
+		_, line := call(t, f.client(t, name), "reply_feed_comment", reply)
+		assert.NotEmpty(t, line, "only the writer replies: %s", name)
+	}
+
+	cs := f.client(t, "claude")
+
+	for _, field := range []string{`"label":"Owner"`, `"kind":"owner"`, `"author":"web"`} {
+		_, line := call(t, cs, "reply_feed_comment", strings.Replace(reply, `"text"`, field+`,"text"`, 1))
+		assert.NotEmpty(t, line, "no input names its author: %s", field)
+	}
+
+	got, line := call(t, cs, "reply_feed_comment", reply)
+	require.Empty(t, line)
+	assert.Equal(t, "created", got["status"])
+
+	a1 := got["comment"].(object)
+	assert.Equal(t, object{
+		"comment_id": a1["comment_id"], "story_id": id, "kind": "agent", "author": "claude", "label": "Assistant", "text": "Yes, since 3.50.",
+		"parent": o1["comment_id"], "answers": o1["comment_id"], "retry_key": "reply-1", "at": a1["at"],
+	}, a1, "the writer, by its token, under the turn it answers")
+	assert.Equal(t, object{"comments": float64(2), "unanswered": []any{}, "closed": false, "waiting": false}, got["discussion"])
+	assert.JSONEq(t, told("reply", a1), next())
+
+	again, line = call(t, cs, "reply_feed_comment", reply)
+	require.Empty(t, line)
+	assert.Equal(t, object{"status": "replayed", "comment": a1, "discussion": got["discussion"]}, again)
+
+	again, line = call(t, cs, "reply_feed_comment", strings.Replace(reply, "reply-1", "reply-2", 1))
+	require.Empty(t, line)
+	assert.Equal(t, object{"status": "covered", "comment": a1, "discussion": got["discussion"]}, again, "a delayed reply writes nothing")
+
+	code, full := f.do(t, http.MethodGet, "/api/feed/"+id, "", f.tokens["phone"])
+	require.Equal(t, http.StatusOK, code, full)
+	assert.Equal(t, []any{o1, a1}, full["thread"])
+	assert.Equal(t, got["discussion"], full["discussion"])
+	assert.Equal(t, []any{object{"publisher": "SQLite Forum", "url": "https://sqlite.org/forum/forumpost/1"}}, full["sources"])
+	assert.Equal(t, object{"slug": "garden", "name": "Garden", "archived": false}, full["area"])
+
+	read, line := call(t, f.client(t, "phone"), "get_feed_post", fmt.Sprintf(`{"story_id":%q}`, id))
+	require.Empty(t, line)
+	assert.Equal(t, full, read, "a tool reads what the route reads")
+
+	code, made = f.do(t, http.MethodPost, path, fmt.Sprintf(`{"text":"And over NFS?","retry_key":"turn-2","parent":%q}`, a1["comment_id"]), ada)
+	require.Equal(t, http.StatusCreated, code, made)
+
+	o2 := made["comment"].(object)
+	assert.Equal(t, a1["comment_id"], o2["parent"], "a follow-up under the reply")
+	assert.JSONEq(t, told("comment", o2), next())
+
+	// Revoked, the writer replies no more, and its name made again is another token.
+	require.NoError(t, f.auth.DeleteToken(t.Context(), f.users["ada"], f.writer))
+
+	followUp := fmt.Sprintf(`{"story_id":%q,"comment_id":%q,"text":"It locks badly.","retry_key":"reply-3"}`, id, o2["comment_id"])
+
+	var args object
+	require.NoError(t, json.Unmarshal([]byte(followUp), &args))
+
+	_, err := cs.CallTool(t.Context(), &mcp.CallToolParams{Name: "reply_feed_comment", Arguments: args})
+	require.Error(t, err, "a revoked token reaches no tool")
+
+	_, text, err := f.auth.CreateToken(t.Context(), f.users["ada"], "claude", "write")
+	require.NoError(t, err)
+
+	f.tokens["remade"] = "Bearer " + text
+	_, line = call(t, f.client(t, "remade"), "reply_feed_comment", followUp)
+	assert.NotEmpty(t, line, "a token made again under the writer's name is no writer")
+
+	code, page := f.do(t, http.MethodGet, path+"?after="+a1["comment_id"].(string), "", f.tokens["phone"])
+	require.Equal(t, http.StatusOK, code, page)
+	assert.Equal(t, []any{o2}, page["comments"], "nothing refused was written")
+	assert.Equal(t, []any{o2["comment_id"]}, page["discussion"].(object)["unanswered"])
+
+	mine := f.publish(t, idea, f.signIn(t, "grace"))
+	assert.JSONEq(t, fmt.Sprintf(`{"module":"feed","kind":"story","id":%s,"area":0,"story_id":%q}`, mine["story_id"], mine["story_id"]), theirs(),
+		"grace's stream heard none of ada's discussion")
+}
+
+func TestAPageOfADiscussionReadsOnFromWhatTheStreamTold(t *testing.T) {
+	t.Parallel()
+
+	f := newFixture(t, true)
+	ada, phone := f.signIn(t, "ada"), f.tokens["phone"]
+	id := f.publish(t, experiment, f.tokens["claude"])["story_id"].(string)
+	path := "/api/feed/" + id + "/comments"
+
+	code, got := f.do(t, http.MethodPatch, "/api/feed/preferences", `{"discussion":true}`, ada)
+	require.Equal(t, http.StatusOK, code, got)
+
+	listen := f.listen(t, phone)
+	heard := func() object {
+		t.Helper()
+
+		var c object
+		require.NoError(t, json.Unmarshal([]byte(listen()), &c))
+
+		return c
+	}
+	say := func(text, key string) object {
+		t.Helper()
+
+		code, made := f.do(t, http.MethodPost, path, fmt.Sprintf(`{"text":%q,"retry_key":%q}`, text, key), ada)
+		require.Equal(t, http.StatusCreated, code, made)
+
+		return made["comment"].(object)
+	}
+	page := func(query string) object {
+		t.Helper()
+
+		code, got := f.do(t, http.MethodGet, path+query, "", phone)
+		require.Equal(t, http.StatusOK, code, got)
+
+		return got
+	}
+	state := func(comments int, waiting bool, unanswered ...any) object {
+		return object{"comments": float64(comments), "unanswered": append([]any{}, unanswered...), "closed": false, "waiting": waiting}
+	}
+
+	o1, o2 := say("Does it need a rebuild?", "o1"), say("And over NFS?", "o2")
+
+	for _, o := range []object{o1, o2} {
+		c := heard()
+		assert.Equal(t, []any{"comment", o["comment_id"]}, []any{c["kind"], c["comment_id"]}, "each turn told")
+	}
+
+	first := page("?limit=1")
+	assert.Equal(t, []any{o1}, first["comments"])
+	assert.Equal(t, o1["comment_id"], first["next"])
+	assert.Equal(t, state(2, true, o1["comment_id"], o2["comment_id"]), first["discussion"], "opted in, a reply is awaited")
+
+	rest := page("?after=" + first["next"].(string))
+	assert.Equal(t, []any{o2}, rest["comments"])
+	assert.Empty(t, rest["next"])
+
+	cs := f.client(t, "claude")
+	reply := func(turn object, key string) {
+		t.Helper()
+
+		_, line := call(t, cs, "reply_feed_comment", fmt.Sprintf(`{"story_id":%q,"comment_id":%q,"text":"Answered.","retry_key":%q}`,
+			id, turn["comment_id"], key))
+		require.Empty(t, line)
+	}
+
+	reply(o1, "r1")
+
+	told := heard()
+	assert.Equal(t, "reply", told["kind"], "a reply is told as no turn")
+
+	since := page("?after=" + o2["comment_id"].(string))
+	require.Len(t, since["comments"], 1)
+	assert.Equal(t, told["comment_id"], since["comments"].([]any)[0].(object)["comment_id"], "the page reads what the stream told")
+	assert.Equal(t, state(3, true, o2["comment_id"]), since["discussion"], "the later turn still waits")
+
+	reply(o2, "r2")
+	heard()
+	assert.Equal(t, state(4, false), page("?after=" + told["comment_id"].(string))["discussion"])
+
+	for target, status := range map[string]int{
+		path + "?limit=51":       http.StatusBadRequest,
+		path + "?limit=many":     http.StatusBadRequest,
+		path + "?after=abc":      http.StatusBadRequest,
+		path + "?after=0":        http.StatusBadRequest,
+		"/api/feed/abc/comments": http.StatusNotFound,
+		"/api/feed/99/comments":  http.StatusNotFound,
+	} {
+		code, got := f.do(t, http.MethodGet, target, "", phone)
+		assert.Equal(t, status, code, "%s: %v", target, got)
+	}
+
+	code, got = f.do(t, http.MethodGet, path, "", f.tokens["tablet"])
+	assert.Equal(t, http.StatusNotFound, code, "grace reads no discussion of ada's: %v", got)
 }

@@ -3,6 +3,7 @@ package feed
 import (
 	"cmp"
 	"context"
+	"database/sql"
 	"errors"
 	"os"
 	"path/filepath"
@@ -99,7 +100,7 @@ func (fx *fixture) load(t *testing.T, on bool) *core.Modules {
 	t.Helper()
 
 	build := func(d module.Deps) module.Module {
-		fx.feed = feed{d, &settings{}}
+		fx.feed = feed{Deps: d, settings: &settings{}}
 
 		return fx.feed.build()
 	}
@@ -154,6 +155,21 @@ func (fx *fixture) make(t *testing.T, user string, d draft) story {
 	require.True(t, p.Created, "a new story")
 
 	return p.story
+}
+
+// say adds p to the discussion of ada's story with the id through source, as
+// as takes it, a minute after the fixture's clock, which must make the
+// comment, and gives it.
+func (fx *fixture) say(t *testing.T, source string, id int64, p post) comment {
+	t.Helper()
+
+	fx.now = fx.now.Add(time.Minute)
+
+	got, err := fx.feed.comment(fx.as("ada", source), id, p)
+	require.NoError(t, err)
+	require.Equal(t, "created", got.Status)
+
+	return got.Comment
 }
 
 // prefer sets the user's preference of the publisher, as their session does.
@@ -517,10 +533,13 @@ func TestAStoryIsItsOwnersAlone(t *testing.T) {
 	_, err = fx.feed.react(grace, s.ID, react{Bookmarked: new(true)})
 	require.ErrorIs(t, err, store.ErrNotFound)
 
-	_, err = fx.feed.comment(grace, s.ID, say{Body: "Mine?", Key: "k"})
+	_, err = fx.feed.comment(grace, s.ID, post{Text: "Mine?", Key: "k"})
 	require.ErrorIs(t, err, store.ErrNotFound)
 
 	_, err = fx.feed.thread(grace, s.ID)
+	require.ErrorIs(t, err, store.ErrNotFound)
+
+	_, err = fx.feed.comments(grace, s.ID, 0, 0)
 	require.ErrorIs(t, err, store.ErrNotFound)
 
 	fx.prefer(t, "ada", "SQLite", "mute")
@@ -722,13 +741,11 @@ func TestAStoryReadInFullGivesItsProjectAndItsThread(t *testing.T) {
 	owner := fx.as("ada", "web")
 	exp := fx.make(t, "ada", experiment())
 
-	o1, err := fx.feed.comment(owner, exp.ID, say{Body: "Worth a week?", Key: "o1"})
-	require.NoError(t, err)
+	o1 := fx.say(t, "web", exp.ID, post{Text: "Worth a week?", Key: "o1"})
+	a1 := fx.say(t, "claude", exp.ID, post{Under: o1.ID, Text: "Yes.", Key: "a1"})
+	o2 := fx.say(t, "web", exp.ID, post{Under: a1.ID, Text: "And a month?", Key: "o2"})
 
-	a1, err := fx.feed.comment(fx.as("ada", "claude"), exp.ID, say{Parent: o1.ID, Answers: o1.ID, Body: "Yes.", Key: "a1"})
-	require.NoError(t, err)
-
-	_, err = fx.feed.react(owner, exp.ID, react{Closed: new(true)})
+	_, err := fx.feed.react(owner, exp.ID, react{Closed: new(true)})
 	require.NoError(t, err)
 
 	exp, err = fx.feed.get(owner, exp.ID)
@@ -736,8 +753,10 @@ func TestAStoryReadInFullGivesItsProjectAndItsThread(t *testing.T) {
 
 	got, err := fx.feed.read(fx.as("ada", "phone"), exp.ID)
 	require.NoError(t, err)
-	assert.Equal(t, detail{story: exp, Area: &area{"garden", "Garden", false}, Thread: []comment{o1, a1}, LinkedFrom: []module.Item{}}, got,
-		"read whole, with its discussion closed")
+	assert.Equal(t, detail{
+		story: exp, Area: &area{"garden", "Garden", false}, Thread: []comment{o1, a1, o2},
+		Discussion: talk{Comments: 3, Unanswered: []string{o2.CommentID}, Closed: true}, LinkedFrom: []module.Item{},
+	}, got, "read whole, with its discussion closed and the turn left unanswered")
 
 	newer := fx.make(t, "ada", idea())
 
@@ -745,6 +764,7 @@ func TestAStoryReadInFullGivesItsProjectAndItsThread(t *testing.T) {
 	require.NoError(t, err)
 	assert.Nil(t, got.Area, "a new project's story names no project")
 	assert.Equal(t, []comment{}, got.Thread)
+	assert.Equal(t, talk{Unanswered: []string{}}, got.Discussion)
 }
 
 func TestAnArchivedProjectKeepsItsStoriesAndTakesNoNewProposal(t *testing.T) {
@@ -876,72 +896,243 @@ func TestADiscussionIsThreadedAndEachOwnerTurnIsAnsweredOnce(t *testing.T) {
 	s := fx.make(t, "ada", news("wal"))
 	owner, agent := fx.as("ada", "web"), fx.as("ada", "claude")
 
-	post := func(ctx context.Context, in say) comment {
-		t.Helper()
-
-		fx.now = fx.now.Add(time.Minute)
-
-		c, err := fx.feed.comment(ctx, s.ID, in)
-		require.NoError(t, err)
-
-		return c
-	}
-
-	o1 := post(owner, say{Label: "Ada", Body: "Is it worth it?", Key: "o1"})
-	a1 := post(agent, say{Parent: o1.ID, Answers: o1.ID, Label: "Claude", Body: "For **writes**, yes.", Key: "a1"})
-	o2 := post(owner, say{Label: "Ada", Body: "Another thought.", Key: "o2"})
-	o3 := post(owner, say{Parent: a1.ID, Label: "Ada", Body: "Why writes?", Key: "o3"})
-	a2 := post(agent, say{Parent: o2.ID, Answers: o2.ID, Body: "Noted.", Key: "a2"})
-	a3 := post(agent, say{Parent: o3.ID, Answers: o3.ID, Label: "Claude", Body: "They wait.", Key: "a3"})
+	o1 := fx.say(t, "web", s.ID, post{Text: "Is it worth it?", Key: "o1"})
+	a1 := fx.say(t, "claude", s.ID, post{Under: o1.ID, Text: "For **writes**, yes.", Key: "a1"})
+	o2 := fx.say(t, "web", s.ID, post{Text: "Another thought.", Key: "o2"})
+	o3 := fx.say(t, "web", s.ID, post{Under: a1.ID, Text: "Why writes?", Key: "o3"})
+	a2 := fx.say(t, "claude", s.ID, post{Under: o2.ID, Text: "Noted.", Key: "a2"})
+	a3 := fx.say(t, "claude", s.ID, post{Under: o3.ID, Text: "They wait.", Key: "a3"})
 
 	assert.Equal(t, comment{
-		ID: a1.ID, StoryID: s.StoryID, Kind: "agent", Author: "claude", Label: "Claude", Body: "For **writes**, yes.", Parent: o1.ID, Answers: o1.ID,
-		Key: "a1", At: start.Add(2 * time.Minute),
-	}, a1)
-	assert.Equal(t, comment{ID: o1.ID, StoryID: s.StoryID, Kind: "owner", Author: "web", Label: "Ada", Body: "Is it worth it?", Key: "o1", At: start.Add(time.Minute)}, o1)
-	assert.Equal(t, "claude", a2.Label, "an author left out is its source")
+		ID: o1.ID, CommentID: strconv.FormatInt(o1.ID, 10), StoryID: s.StoryID, Kind: "owner", Author: "web", Label: "Owner",
+		Text: "Is it worth it?", Key: "o1", At: start.Add(time.Minute),
+	}, o1)
+	assert.Equal(t, comment{
+		ID: a1.ID, CommentID: strconv.FormatInt(a1.ID, 10), StoryID: s.StoryID, Kind: "agent", Author: "claude", Label: "Assistant",
+		Text: "For **writes**, yes.", Parent: o1.CommentID, Answers: o1.CommentID, Key: "a1", At: start.Add(2 * time.Minute),
+	}, a1, "a reply is under the turn it answers, by the writer under its token's name")
 
 	thread, err := fx.feed.thread(owner, s.ID)
 	require.NoError(t, err)
 	assert.Equal(t, []comment{o1, a1, o3, a3, o2, a2}, thread, "each reply after the comment it is under")
 
-	again := post(agent, say{Parent: o2.ID, Answers: o2.ID, Body: "Noted.", Key: "a2"})
-	assert.Equal(t, a2, again, "a request sent again gives the comment it made")
+	again, err := fx.feed.comment(agent, s.ID, post{Under: o2.ID, Text: "Noted.", Key: "a2"})
+	require.NoError(t, err)
+	assert.Equal(t, said{Status: "replayed", Comment: a2, Discussion: talk{Comments: 6, Unanswered: []string{}}}, again,
+		"a retry gives the comment it made")
 
-	tests := []struct {
+	covered, err := fx.feed.comment(agent, s.ID, post{Under: o1.ID, Text: "Yes, again.", Key: "a4"})
+	require.NoError(t, err)
+	assert.Equal(t, said{Status: "covered", Comment: a1, Discussion: again.Discussion}, covered, "a turn answered already gives its answer")
+
+	for _, tt := range []struct {
 		name   string
 		source string
-		say    say
+		post   post
 		err    error
 	}{
-		{"a request key used for another comment", "claude", say{Parent: o2.ID, Answers: o2.ID, Body: "Changed.", Key: "a2"}, store.ErrConflict},
-		{"a turn answered already", "claude", say{Answers: o1.ID, Body: "Again.", Key: "a4"}, store.ErrConflict},
-		{"an agent's comment that answers none", "claude", say{Body: "Unasked.", Key: "a5"}, store.ErrInvalid},
-		{"an agent's answer to an agent", "claude", say{Answers: a1.ID, Body: "Self.", Key: "a6"}, store.ErrInvalid},
-		{"the owner's comment that answers one", "web", say{Answers: o2.ID, Body: "Me.", Key: "o4"}, store.ErrInvalid},
-		{"no body", "web", say{Body: " ", Key: "o5"}, store.ErrInvalid},
-		{"no request key", "web", say{Body: "Hm."}, store.ErrInvalid},
-		{"a body over its cap", "web", say{Body: strings.Repeat("é", maxText+1), Key: "o6"}, store.ErrInvalid},
-	}
-	for _, tt := range tests {
-		_, err := fx.feed.comment(fx.as("ada", tt.source), s.ID, tt.say)
+		{"a retry key used for another comment", "claude", post{Under: o2.ID, Text: "Changed.", Key: "a2"}, store.ErrConflict},
+		{"the owner's retry key", "claude", post{Under: o2.ID, Text: "Another thought.", Key: "o2"}, store.ErrConflict},
+		{"a reply that answers none", "claude", post{Text: "Unasked.", Key: "a5"}, store.ErrInvalid},
+		{"a reply to a reply", "claude", post{Under: a1.ID, Text: "Self.", Key: "a6"}, store.ErrInvalid},
+		{"no text", "web", post{Text: " ", Key: "o5"}, store.ErrInvalid},
+		{"no retry key", "web", post{Text: "Hm."}, store.ErrInvalid},
+		{"a text over its cap", "web", post{Text: strings.Repeat("é", maxText+1), Key: "o6"}, store.ErrInvalid},
+	} {
+		_, err := fx.feed.comment(fx.as("ada", tt.source), s.ID, tt.post)
 		require.ErrorIs(t, err, tt.err, tt.name)
 	}
 
+	_, err = fx.feed.comment(fx.as("ada", "laptop"), s.ID, post{Under: o1.ID, Text: "Me too.", Key: "l1"})
+	refusal, ok := errors.AsType[*module.Refusal](err)
+	require.True(t, ok, "another token of the owner's replies nothing: %v", err)
+	assert.Equal(t, 403, refusal.Status)
+
 	theirs := fx.make(t, "grace", news("theirs"))
 
-	_, err = fx.feed.comment(fx.as("grace", "web"), theirs.ID, say{Body: "Mine.", Key: "o1"})
-	require.NoError(t, err, "a request key is unique among the owner's comments alone")
+	_, err = fx.feed.comment(fx.as("grace", "web"), theirs.ID, post{Text: "Mine.", Key: "o1"})
+	require.NoError(t, err, "a retry key is unique among the owner's comments alone")
+
+	o4 := fx.say(t, "web", s.ID, post{Text: "Last one.", Key: "o4"})
 
 	_, err = fx.feed.react(owner, s.ID, react{Closed: new(true)})
 	require.NoError(t, err)
 
-	_, err = fx.feed.comment(owner, s.ID, say{Body: "Closed?", Key: "o7"})
+	_, err = fx.feed.comment(owner, s.ID, post{Text: "Closed?", Key: "o7"})
 	require.ErrorIs(t, err, store.ErrConflict, "a closed discussion takes no comment")
+
+	_, err = fx.feed.comment(agent, s.ID, post{Under: o4.ID, Text: "Late.", Key: "a7"})
+	require.ErrorIs(t, err, store.ErrConflict, "nor a reply")
 
 	thread, err = fx.feed.thread(owner, s.ID)
 	require.NoError(t, err)
-	assert.Len(t, thread, 6, "nothing refused was written")
+	assert.Len(t, thread, 7, "nothing refused was written")
+	assert.Len(t, fx.told("comment"), 5, "each new turn told once")
+	assert.Len(t, fx.told("reply"), 3, "and each new reply")
+}
+
+func TestAReplyAnswersTheTurnsUpToItsOwnAndALaterOneWaits(t *testing.T) {
+	t.Parallel()
+
+	fx := newFixture(t)
+	s, other := fx.make(t, "ada", news("wal")), fx.make(t, "ada", news("other"))
+	agent := fx.as("ada", "claude")
+
+	// Two comments sent fast, and a reply written to the first alone.
+	o1 := fx.say(t, "web", s.ID, post{Text: "Does wal2 need a rebuild?", Key: "o1"})
+	o2 := fx.say(t, "web", s.ID, post{Text: "And does it work over NFS?", Key: "o2"})
+
+	r1, err := fx.feed.comment(agent, s.ID, post{Under: o1.ID, Text: "No rebuild.", Key: "r1"})
+	require.NoError(t, err)
+	assert.Equal(t, said{Status: "created", Comment: r1.Comment, Discussion: talk{Comments: 3, Unanswered: []string{o2.CommentID}}}, r1,
+		"the later question waits")
+
+	late, err := fx.feed.comment(agent, s.ID, post{Under: o1.ID, Text: "No rebuild, I think.", Key: "late"})
+	require.NoError(t, err)
+	assert.Equal(t, said{Status: "covered", Comment: r1.Comment, Discussion: r1.Discussion}, late, "a delayed reply writes nothing")
+
+	// A follow-up under the reply waits with the second, and one reply to it answers both.
+	o3 := fx.say(t, "web", s.ID, post{Under: r1.Comment.ID, Text: "Why not?", Key: "o3"})
+
+	r2, err := fx.feed.comment(agent, s.ID, post{Under: o3.ID, Text: "The format stays. NFS locks badly.", Key: "r2"})
+	require.NoError(t, err)
+	assert.Equal(t, talk{Comments: 5, Unanswered: []string{}}, r2.Discussion)
+
+	thread, err := fx.feed.thread(agent, s.ID)
+	require.NoError(t, err)
+	assert.Equal(t, []comment{o1, r1.Comment, o3, r2.Comment, o2}, thread, "the follow-up and its answer in the context they follow")
+
+	// Another story's discussion is its own.
+	e1 := fx.say(t, "web", other.ID, post{Text: "Elsewhere?", Key: "e1"})
+
+	_, err = fx.feed.comment(agent, s.ID, post{Under: e1.ID, Text: "Here.", Key: "x1"})
+	require.ErrorIs(t, err, store.ErrInvalid, "a turn of another story")
+
+	_, err = fx.feed.comment(agent, other.ID, post{Under: o2.ID, Text: "There.", Key: "x2"})
+	require.ErrorIs(t, err, store.ErrInvalid)
+
+	elsewhere, err := fx.feed.talk(agent, fx.st, other.ID)
+	require.NoError(t, err)
+	assert.Equal(t, talk{Comments: 1, Unanswered: []string{e1.CommentID}}, elsewhere)
+}
+
+func TestRepliesSentAtOnceAnswerATurnOnce(t *testing.T) {
+	t.Parallel()
+
+	fx := newFixture(t)
+	s := fx.make(t, "ada", news("wal"))
+	turn := fx.say(t, "web", s.ID, post{Text: "Worth it?", Key: "turn"})
+	agent := fx.as("ada", "claude")
+
+	// Half retry one reply and half are replies of their own, all to the one turn.
+	got := make([]said, 16)
+
+	var wg sync.WaitGroup
+
+	for i := range got {
+		wg.Go(func() {
+			key := "retry"
+			if i%2 == 1 {
+				key = "own-" + strconv.Itoa(i)
+			}
+
+			var err error
+
+			got[i], err = fx.feed.comment(agent, s.ID, post{Under: turn.ID, Text: "Yes.", Key: key})
+			assert.NoError(t, err)
+		})
+	}
+
+	wg.Wait()
+
+	created := 0
+
+	for _, g := range got {
+		if g.Status == "created" {
+			created++
+		} else {
+			assert.Contains(t, []string{"replayed", "covered"}, g.Status)
+		}
+
+		assert.Equal(t, got[0].Comment, g.Comment, "every call gives the one reply")
+	}
+
+	assert.Equal(t, 1, created)
+	assert.Equal(t, 2, fx.count(t, "story_comments"))
+	assert.Equal(t, 1, fx.count(t, "story_answers"))
+	assert.Len(t, fx.told("reply"), 1)
+}
+
+func TestOnlyANewOwnerTurnAwaitingAReplyIsQueuedAndWithIt(t *testing.T) {
+	t.Parallel()
+
+	fx := newFixture(t)
+	s := fx.make(t, "ada", news("wal"))
+	owner, agent := fx.as("ada", "web"), fx.as("ada", "claude")
+
+	var queued []string
+
+	fx.feed.enqueue = func(ctx context.Context, tx *sql.Tx, c comment) error {
+		var n int
+		require.NoError(t, tx.QueryRowContext(ctx, `SELECT count(*) FROM story_comments WHERE id = ?`, c.ID).Scan(&n))
+		assert.Equal(t, 1, n, "queued in the turn's own transaction")
+
+		queued = append(queued, c.CommentID)
+
+		return nil
+	}
+
+	// Another connection reads only what is committed, so it reads each comment told.
+	told := fx.feed.Changed
+	fx.feed.Changed = func(ctx context.Context, c module.Change) {
+		var n int
+		require.NoError(t, fx.st.QueryRowContext(t.Context(), `SELECT count(*) FROM story_comments WHERE id = ?`, c.CommentID).Scan(&n))
+		assert.Equal(t, c.CommentID != "", n == 1, "told once committed: %+v", c)
+
+		told(ctx, c)
+	}
+
+	quiet, err := fx.feed.comment(owner, s.ID, post{Text: "Noted for later.", Key: "quiet"})
+	require.NoError(t, err)
+	assert.False(t, quiet.Discussion.Waiting, "no reply is awaited while the owner has not opted in")
+
+	_, err = fx.feed.comment(agent, s.ID, post{Under: quiet.Comment.ID, Text: "Answered by hand.", Key: "by-hand"})
+	require.NoError(t, err, "a reply by hand needs no delivery")
+	assert.Empty(t, queued)
+
+	_, err = fx.feed.setControls(owner, adjust{Discussion: new(true)})
+	require.NoError(t, err)
+
+	turn, err := fx.feed.comment(owner, s.ID, post{Text: "Worth it?", Key: "turn"})
+	require.NoError(t, err)
+	assert.True(t, turn.Discussion.Waiting)
+	assert.Equal(t, []string{turn.Comment.CommentID}, queued)
+
+	again, err := fx.feed.comment(owner, s.ID, post{Text: "Worth it?", Key: "turn"})
+	require.NoError(t, err)
+	assert.Equal(t, "replayed", again.Status)
+
+	reply, err := fx.feed.comment(agent, s.ID, post{Under: turn.Comment.ID, Text: "Yes.", Key: "yes"})
+	require.NoError(t, err)
+	assert.False(t, reply.Discussion.Waiting)
+	assert.Equal(t, []string{turn.Comment.CommentID}, queued, "neither a retry nor a reply is queued, so no reply calls for another")
+
+	fx.feed.enqueue = func(context.Context, *sql.Tx, comment) error { return errors.New("the queue is full") }
+
+	_, err = fx.feed.comment(owner, s.ID, post{Text: "Lost?", Key: "lost"})
+	require.Error(t, err)
+
+	thread, err := fx.feed.thread(owner, s.ID)
+	require.NoError(t, err)
+	assert.Len(t, thread, 4, "what fails to queue takes its turn with it")
+	assert.Len(t, fx.told("comment"), 2, "and tells nothing")
+	assert.Len(t, fx.told("reply"), 2)
+
+	fx.feed.settings = &settings{}
+
+	alone, err := fx.feed.comment(owner, s.ID, post{Text: "Anyone?", Key: "alone"})
+	require.NoError(t, err)
+	assert.False(t, alone.Discussion.Waiting, "a feed with no writer awaits no reply, and queues nothing")
 }
 
 func TestAParentIsACommentOfTheSameStory(t *testing.T) {
@@ -951,24 +1142,23 @@ func TestAParentIsACommentOfTheSameStory(t *testing.T) {
 	owner := fx.as("ada", "web")
 	s, other := fx.make(t, "ada", news("wal")), fx.make(t, "ada", news("other"))
 	theirs := fx.make(t, "grace", news("theirs"))
+	elsewhere := fx.say(t, "web", other.ID, post{Text: "Elsewhere.", Key: "e"})
 
-	elsewhere, err := fx.feed.comment(owner, other.ID, say{Body: "Elsewhere.", Key: "e"})
-	require.NoError(t, err)
-
-	graces, err := fx.feed.comment(fx.as("grace", "web"), theirs.ID, say{Body: "Grace's.", Key: "g"})
+	graces, err := fx.feed.comment(fx.as("grace", "web"), theirs.ID, post{Text: "Grace's.", Key: "g"})
 	require.NoError(t, err)
 
 	for _, tt := range []struct {
 		name   string
 		source string
-		say    say
+		post   post
 	}{
-		{"a parent of another story", "web", say{Parent: elsewhere.ID, Body: "Here.", Key: "1"}},
-		{"a parent of another user's story", "web", say{Parent: graces.ID, Body: "Here.", Key: "2"}},
-		{"a parent that is none", "web", say{Parent: graces.ID + 100, Body: "Here.", Key: "3"}},
-		{"an answer to another story", "claude", say{Answers: elsewhere.ID, Body: "Here.", Key: "4"}},
+		{"a parent of another story", "web", post{Under: elsewhere.ID, Text: "Here.", Key: "1"}},
+		{"a parent of another user's story", "web", post{Under: graces.Comment.ID, Text: "Here.", Key: "2"}},
+		{"a parent that is none", "web", post{Under: graces.Comment.ID + 100, Text: "Here.", Key: "3"}},
+		{"an answer to another story's turn", "claude", post{Under: elsewhere.ID, Text: "Here.", Key: "4"}},
+		{"an answer to another user's turn", "claude", post{Under: graces.Comment.ID, Text: "Here.", Key: "5"}},
 	} {
-		_, err := fx.feed.comment(fx.as("ada", tt.source), s.ID, tt.say)
+		_, err := fx.feed.comment(fx.as("ada", tt.source), s.ID, tt.post)
 		require.ErrorIs(t, err, store.ErrInvalid, tt.name)
 	}
 
@@ -985,8 +1175,9 @@ func TestTheDatabaseKeepsEachReferenceWithinItsOwnerAndStory(t *testing.T) {
 	ada, grace := fx.users["ada"], fx.users["grace"]
 	mine, other, theirs := fx.make(t, "ada", news("wal")), fx.make(t, "ada", news("other")), fx.make(t, "grace", news("theirs"))
 
-	turn, err := fx.feed.comment(fx.as("ada", "web"), mine.ID, say{Body: "Why?", Key: "turn"})
-	require.NoError(t, err)
+	turn := fx.say(t, "web", mine.ID, post{Text: "Why?", Key: "turn"})
+	reply := fx.say(t, "claude", mine.ID, post{Under: turn.ID, Text: "Because.", Key: "reply"})
+	open := fx.say(t, "web", mine.ID, post{Text: "And then?", Key: "open"})
 
 	n := func(id int64) string { return strconv.FormatInt(id, 10) }
 	storyRow := func(user int64, key, rest string) string {
@@ -997,6 +1188,9 @@ func TestTheDatabaseKeepsEachReferenceWithinItsOwnerAndStory(t *testing.T) {
 	commentRow := func(user, story int64, kind, rest string) string {
 		return `INSERT INTO story_comments (user_id, story_id, author_kind, author, label, body, parent_id, answers, request_key, created_at)
 			VALUES (` + n(user) + `, ` + n(story) + `, '` + kind + `', 'web', 'l', 'b', ` + rest + `, 0)`
+	}
+	answerRow := func(user, story, turn, reply int64) string {
+		return `INSERT INTO story_answers (user_id, story_id, turn, reply) VALUES (` + n(user) + `, ` + n(story) + `, ` + n(turn) + `, ` + n(reply) + `)`
 	}
 
 	for _, tt := range []struct {
@@ -1014,10 +1208,13 @@ func TestTheDatabaseKeepsEachReferenceWithinItsOwnerAndStory(t *testing.T) {
 		{"a preference that is none", `INSERT INTO feed_preferences (user_id, publisher, preference, changed_at) VALUES (` + n(ada) + `, 'p', 'love', 0)`, sqlite3.SQLITE_CONSTRAINT_CHECK},
 		{"a comment on another owner's story", commentRow(grace, mine.ID, "owner", `NULL, NULL, 'g'`), sqlite3.SQLITE_CONSTRAINT_FOREIGNKEY},
 		{"a parent of another story", commentRow(ada, other.ID, "owner", n(turn.ID)+`, NULL, 'parent'`), sqlite3.SQLITE_CONSTRAINT_FOREIGNKEY},
-		{"an answer on another story", commentRow(ada, other.ID, "agent", `NULL, `+n(turn.ID)+`, 'answer'`), sqlite3.SQLITE_CONSTRAINT_FOREIGNKEY},
+		{"an answer on another story", commentRow(ada, other.ID, "agent", `NULL, `+n(open.ID)+`, 'answer'`), sqlite3.SQLITE_CONSTRAINT_FOREIGNKEY},
 		{"an agent's comment that answers none", commentRow(ada, mine.ID, "agent", `NULL, NULL, 'unasked'`), sqlite3.SQLITE_CONSTRAINT_CHECK},
 		{"the owner's comment that answers one", commentRow(ada, mine.ID, "owner", `NULL, `+n(turn.ID)+`, 'self'`), sqlite3.SQLITE_CONSTRAINT_CHECK},
 		{"a request key the owner has", commentRow(ada, mine.ID, "owner", `NULL, NULL, 'turn'`), sqlite3.SQLITE_CONSTRAINT_UNIQUE},
+		{"an answer on another owner's story", answerRow(grace, mine.ID, open.ID, reply.ID), sqlite3.SQLITE_CONSTRAINT_FOREIGNKEY},
+		{"an answer of another story's turn", answerRow(ada, other.ID, open.ID, reply.ID), sqlite3.SQLITE_CONSTRAINT_FOREIGNKEY},
+		{"a turn answered twice", answerRow(ada, mine.ID, turn.ID, turn.ID), sqlite3.SQLITE_CONSTRAINT_PRIMARYKEY},
 	} {
 		_, err := fx.st.ExecContext(ctx, tt.sql)
 
@@ -1035,7 +1232,7 @@ func TestTheDatabaseKeepsEachReferenceWithinItsOwnerAndStory(t *testing.T) {
 	}
 
 	// Each row goes with what it names, so a user leaves nothing behind.
-	_, err = fx.st.ExecContext(ctx, `UPDATE stories SET predecessor = ? WHERE id = ?`, mine.ID, other.ID)
+	_, err := fx.st.ExecContext(ctx, `UPDATE stories SET predecessor = ? WHERE id = ?`, mine.ID, other.ID)
 	require.NoError(t, err)
 	_, err = fx.feed.react(fx.as("ada", "web"), mine.ID, react{Vote: new(1)})
 	require.NoError(t, err)
@@ -1045,7 +1242,7 @@ func TestTheDatabaseKeepsEachReferenceWithinItsOwnerAndStory(t *testing.T) {
 	_, err = fx.st.ExecContext(ctx, `DELETE FROM users WHERE id = ?`, ada)
 	require.NoError(t, err)
 
-	for table, want := range map[string]int{"stories": 2, "story_comments": 1, "feed_preferences": 1, "story_feedback": 0} {
+	for table, want := range map[string]int{"stories": 2, "story_comments": 1, "feed_preferences": 1, "story_feedback": 0, "story_answers": 0} {
 		assert.Equal(t, want, fx.count(t, table), "grace's alone in %s", table)
 	}
 }
@@ -1068,7 +1265,9 @@ func TestAFeedSwitchedOffKeepsWhatItHoldsAndOffersNothing(t *testing.T) {
 	require.NoError(t, err)
 	assert.False(t, item.Available, "a link to a story leads nowhere")
 
-	for _, table := range []string{"stories", "story_sources", "story_tags", "story_feedback", "feed_preferences", "feed_settings", "story_comments"} {
+	for _, table := range []string{
+		"stories", "story_sources", "story_tags", "story_feedback", "feed_preferences", "feed_settings", "story_comments", "story_answers",
+	} {
 		assert.Positive(t, fx.count(t, table), table)
 	}
 
@@ -1082,8 +1281,8 @@ func TestAFeedSwitchedOffKeepsWhatItHoldsAndOffersNothing(t *testing.T) {
 		tools = append(tools, tl.Name)
 	}
 
-	assert.Equal(t, []string{"create_feed_post", "list_feed_posts", "get_feed_post", "list_feed_feedback"}, tools)
-	assert.Len(t, m.Routes, 7)
+	assert.Equal(t, []string{"create_feed_post", "list_feed_posts", "get_feed_post", "reply_feed_comment", "list_feed_feedback"}, tools)
+	assert.Len(t, m.Routes, 9)
 	assert.Empty(t, m.Jobs)
 
 	got, err := fx.feed.get(ada, s.ID)
@@ -1167,7 +1366,7 @@ func schema(t *testing.T, st *store.Store) []string {
 	return out
 }
 
-func TestADatabaseOfTheFirstSchemaGainsTheCleanOneAndFindsItsStories(t *testing.T) {
+func TestADatabaseOfTheFirstSchemaGainsTheCleanOneAndKeepsWhatItHeld(t *testing.T) {
 	t.Parallel()
 
 	fx := openFixture(t, t.TempDir())
@@ -1176,13 +1375,17 @@ func TestADatabaseOfTheFirstSchemaGainsTheCleanOneAndFindsItsStories(t *testing.
 	require.NoError(t, fx.st.Migrate(t.Context(), first))
 	fx.people(t)
 
-	// A story as the first schema keeps it.
+	// A story and its discussion as the first schema keeps them.
 	for _, q := range []string{
 		`INSERT INTO stories (id, user_id, publication_key, created_by, headline, summary, publisher, url, published, ingested_at,
 			media_kind, media_url, media_alt, feature, rationale, experiment)
 			VALUES (1, ` + strconv.FormatInt(fx.users["ada"], 10) + `, 'old', 'claude', 'Rust 2027 is planned', 'The edition is set.', 'Rust Blog',
 			'https://blog.rust-lang.org/2027', '2026-12-01', 0, '', '', '', 'Plan the move', 'Editions break little.', '')`,
 		`INSERT INTO story_tags (story_id, tag) VALUES (1, 'rust')`,
+		`INSERT INTO story_comments (id, user_id, story_id, author_kind, author, label, body, parent_id, answers, request_key, created_at)
+			VALUES (1, ` + strconv.FormatInt(fx.users["ada"], 10) + `, 1, 'owner', 'web', 'Ada', 'When?', NULL, NULL, 'o1', 0),
+			(2, ` + strconv.FormatInt(fx.users["ada"], 10) + `, 1, 'agent', 'claude', 'Ada too', 'In the spring.', 1, 1, 'a1', 0),
+			(3, ` + strconv.FormatInt(fx.users["ada"], 10) + `, 1, 'owner', 'web', 'Ada', 'Which spring?', 2, NULL, 'o2', 0)`,
 	} {
 		_, err := fx.st.ExecContext(t.Context(), q)
 		require.NoError(t, err, q)
@@ -1206,6 +1409,14 @@ func TestADatabaseOfTheFirstSchemaGainsTheCleanOneAndFindsItsStories(t *testing.
 	assert.Equal(t, "1", list.Stories[0].StoryID)
 
 	assert.Equal(t, "2", fx.make(t, "ada", news("new")).StoryID, "and takes new ones")
+
+	full, err := fx.feed.read(ada, 1)
+	require.NoError(t, err)
+	assert.Equal(t, talk{Comments: 3, Unanswered: []string{"3"}}, full.Discussion, "a turn answered before stays answered")
+
+	for _, c := range full.Thread {
+		assert.Equal(t, map[string]string{"owner": "Owner", "agent": "Assistant"}[c.Kind], c.Label, "a label of its author's kind alone")
+	}
 }
 
 // seed gives ada a story in Garden with every field, feedback, a preference
@@ -1224,11 +1435,8 @@ func seed(t *testing.T, fx *fixture) (story, []comment) {
 	_, err = fx.feed.setControls(owner, adjust{Discussion: new(true), Sources: []pick{{"LWN", "prefer"}}})
 	require.NoError(t, err)
 
-	turn, err := fx.feed.comment(owner, s.ID, say{Body: "Worth it?", Key: "turn"})
-	require.NoError(t, err)
-
-	_, err = fx.feed.comment(fx.as("ada", "claude"), s.ID, say{Parent: turn.ID, Answers: turn.ID, Body: "Yes.", Key: "reply"})
-	require.NoError(t, err)
+	turn := fx.say(t, "web", s.ID, post{Text: "Worth it?", Key: "turn"})
+	fx.say(t, "claude", s.ID, post{Under: turn.ID, Text: "Yes.", Key: "reply"})
 
 	s, err = fx.feed.get(owner, s.ID)
 	require.NoError(t, err)

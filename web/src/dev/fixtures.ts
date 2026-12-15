@@ -1,4 +1,4 @@
-import type { Area, Hit, Linked, Session, Story, Token } from '../api/types.ts'
+import type { Area, Discussion, Hit, Linked, Session, Story, StoryComment, Token } from '../api/types.ts'
 import type { Wording } from '../pages/Projects/Brief.tsx'
 import type { Now as CalendarNow, Full as CalendarEvent, Kinds as CalendarKinds, Occurrence, Page as CalendarPage } from '../modules/calendar/api.ts'
 import { fieldsOf, type Decision, type Full, type Wording as Worded } from '../modules/knowledge/api.ts'
@@ -1103,3 +1103,47 @@ export const STORIES: Story[] = [
     feedback: { bookmarked_at: oslo('2026-11-22', '21:30'), vote: 1, voted_at: oslo('2026-11-22', '21:31'), closed_at: null },
   },
 ]
+
+// The discussion of the story about wal2 as GET /api/feed/1 gives it: the owner's question, the assistant's reply under it,
+// and the owner's follow-up under the reply, which waits for an answer since the owner opts in to discussions.
+export const DISCUSSION: { thread: StoryComment[]; discussion: Discussion } = {
+  thread: [
+    {
+      comment_id: '1',
+      story_id: '1',
+      kind: 'owner',
+      author: 'web',
+      label: 'Owner',
+      text: 'Would wal2 help the event stream, or only the searches?',
+      parent: '',
+      answers: '',
+      retry_key: 'web-6f1c2a',
+      at: oslo('2026-11-22', '21:40'),
+    },
+    {
+      comment_id: '2',
+      story_id: '1',
+      kind: 'agent',
+      author: 'claude',
+      label: 'Assistant',
+      text: 'Both: a checkpoint no longer **waits for a reader**, so a long search stops holding back the stream’s writes.',
+      parent: '1',
+      answers: '1',
+      retry_key: 'claude-r1',
+      at: oslo('2026-11-22', '21:42'),
+    },
+    {
+      comment_id: '3',
+      story_id: '1',
+      kind: 'owner',
+      author: 'web',
+      label: 'Owner',
+      text: 'Does it need a rebuild of the database?',
+      parent: '2',
+      answers: '',
+      retry_key: 'web-9b04d7',
+      at: oslo('2026-11-22', '21:45'),
+    },
+  ],
+  discussion: { comments: 3, unanswered: ['3'], closed: false, waiting: true },
+}

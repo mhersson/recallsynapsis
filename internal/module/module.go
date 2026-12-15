@@ -103,11 +103,12 @@ type Item struct {
 
 // Change is what a module changed, as an open page hears of it.
 type Change struct {
-	Module  string `json:"module"`
-	Kind    string `json:"kind"`
-	ID      int64  `json:"id"`
-	Area    int64  `json:"area"`
-	StoryID string `json:"story_id,omitempty"` // a feed story's ID in decimal, which no other module sets
+	Module    string `json:"module"`
+	Kind      string `json:"kind"`
+	ID        int64  `json:"id"`
+	Area      int64  `json:"area"`
+	StoryID   string `json:"story_id,omitempty"`   // a feed story's ID in decimal, which no other module sets
+	CommentID string `json:"comment_id,omitempty"` // a feed comment's ID in decimal, which no other module sets
 }
 
 // Message is one notification.
