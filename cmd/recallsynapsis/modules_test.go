@@ -102,6 +102,7 @@ func TestAModuleTableTheBinaryCannotUseStopsTheStart(t *testing.T) {
 		{"a first day of the week that is none", "[modules.tasks]\nweek_start = \"someday\"\n", "modules.tasks.week_start"},
 		{"a key of knowledge but enabled", "[modules.knowledge]\nenabled = true\ncapture_max_chars = 4000\n", "modules.knowledge.capture_max_chars"},
 		{"a key of feed but enabled", "[modules.feed]\nenabled = true\npage = 20\n", "modules.feed.page"},
+		{"a writer that is no token", "[modules.feed]\nwriter_token = -1\n", "modules.feed.writer_token"},
 	}
 	for _, tt := range tests {
 		for _, verb := range []string{"serve", "password"} {
@@ -181,7 +182,7 @@ func TestEveryToolOfTheBinaryAsClaudeCodeReadsIt(t *testing.T) {
 	others := []string{
 		"list_areas", "search", "update_area", "create_note", "list_notes", "get_note", "update_note", "archive_note", "unarchive_note",
 		"trash_note", "create_tasks", "list_tasks", "get_task", "update_task", "trash_task", "list_events", "get_event", "create_event",
-		"update_event", "add_item",
+		"update_event", "create_feed_post", "list_feed_posts", "get_feed_post", "add_item",
 	}
 	marker, instructions := mcp.Meta{"anthropic/requiresUserInteraction": true}, map[bool]string{}
 

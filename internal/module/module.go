@@ -103,10 +103,11 @@ type Item struct {
 
 // Change is what a module changed, as an open page hears of it.
 type Change struct {
-	Module string `json:"module"`
-	Kind   string `json:"kind"`
-	ID     int64  `json:"id"`
-	Area   int64  `json:"area"`
+	Module  string `json:"module"`
+	Kind    string `json:"kind"`
+	ID      int64  `json:"id"`
+	Area    int64  `json:"area"`
+	StoryID string `json:"story_id,omitempty"` // a feed story's ID in decimal, which no other module sets
 }
 
 // Message is one notification.
@@ -155,9 +156,10 @@ type Deps struct {
 
 // Caller is who an authorised request acts for.
 type Caller struct {
-	UserID int64
-	Source string // "web" for the session cookie, else the token's name
-	Write  bool   // whether the request may change something
+	UserID  int64
+	Source  string // "web" for the session cookie, else the token's name
+	TokenID int64  // the API token's id, never given again; 0 for the session cookie
+	Write   bool   // whether the request may change something
 }
 
 type callerKey struct{}

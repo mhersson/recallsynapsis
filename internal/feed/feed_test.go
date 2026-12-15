@@ -1,6 +1,7 @@
 package feed
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"os"
@@ -8,6 +9,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -27,16 +29,21 @@ import (
 // start is the fixture's clock as it begins.
 var start = time.Date(2026, 12, 15, 9, 0, 0, 0, time.UTC)
 
+// writer is the id the fixture's configuration gives as writer_token.
+const writer = 7
+
 // fixture is a database whose user ada has a personal area, the project
 // Garden and the archived project Attic, and whose user grace has a personal
 // area and the project Shed, with the feed as the binary builds it.
 type fixture struct {
-	dir   string
-	st    *store.Store
-	core  *core.Service
-	feed  feed
-	now   time.Time
-	users map[string]int64
+	dir     string
+	st      *store.Store
+	core    *core.Service
+	feed    feed
+	now     time.Time
+	users   map[string]int64
+	mu      sync.Mutex
+	changes []module.Change // what the feed told the open pages, in order
 }
 
 func newFixture(t *testing.T) *fixture {
@@ -44,6 +51,14 @@ func newFixture(t *testing.T) *fixture {
 
 	fx := openFixture(t, t.TempDir())
 	fx.load(t, true)
+	fx.people(t)
+
+	return fx
+}
+
+// people gives the database its users and their areas.
+func (fx *fixture) people(t *testing.T) {
+	t.Helper()
 
 	for _, name := range []string{"ada", "grace"} {
 		var id int64
@@ -64,8 +79,6 @@ func newFixture(t *testing.T) *fixture {
 	archived := true
 	_, err = fx.core.ChangeArea(t.Context(), module.Caller{UserID: fx.users["ada"], Source: "web"}, attic.ID, core.Change{Archived: &archived})
 	require.NoError(t, err)
-
-	return fx
 }
 
 // openFixture opens the database of the data directory dir with auth's and core's migrations.
@@ -80,28 +93,47 @@ func openFixture(t *testing.T, dir string) *fixture {
 	return &fixture{dir: dir, st: st, core: core.New(st), now: start, users: map[string]int64{}}
 }
 
-// load builds the feed as the binary does, switched on or off, and gives the
-// modules switched on.
-func (fx *fixture) load(t *testing.T, on bool) []module.Module {
+// load builds the feed as the binary does, switched on or off, with writer as
+// its writer, and gives the modules.
+func (fx *fixture) load(t *testing.T, on bool) *core.Modules {
 	t.Helper()
 
 	build := func(d module.Deps) module.Module {
-		fx.feed = feed{d}
+		fx.feed = feed{d, &settings{}}
 
-		return New(d)
+		return fx.feed.build()
 	}
 
-	cfg := &config.Config{Modules: map[string]map[string]any{name: {"enabled": on}}}
+	cfg := &config.Config{Modules: map[string]map[string]any{name: {"enabled": on, "writer_token": int64(writer)}}}
 
-	ms, err := fx.core.LoadModules(t.Context(), []func(module.Deps) module.Module{build}, cfg, module.Deps{Now: func() time.Time { return fx.now }})
+	ms, err := fx.core.LoadModules(t.Context(), []func(module.Deps) module.Module{build}, cfg, module.Deps{
+		Now: func() time.Time { return fx.now },
+		Changed: func(_ context.Context, c module.Change) {
+			fx.mu.Lock()
+			defer fx.mu.Unlock()
+
+			fx.changes = append(fx.changes, c)
+		},
+	})
 	require.NoError(t, err)
 
-	return ms.On()
+	return ms
 }
 
-// as is a context of the user's request through source, "web" for the session cookie.
+// as is a context of the user's request through source: "web" is the session
+// cookie, "claude" the writer's token, and any other another token.
 func (fx *fixture) as(user, source string) context.Context {
-	return module.WithCaller(context.Background(), module.Caller{UserID: fx.users[user], Source: source, Write: true})
+	c := module.Caller{UserID: fx.users[user], Source: source, Write: true}
+
+	switch source {
+	case "web":
+	case "claude":
+		c.TokenID = writer
+	default:
+		c.TokenID = writer + 1
+	}
+
+	return module.WithCaller(context.Background(), c)
 }
 
 // news is a story to make with every field a story needs, for no project.
@@ -113,14 +145,15 @@ func news(key string) draft {
 	}
 }
 
-// make makes a story of the user's from d, as the agent claude.
+// make publishes d as a new story of the user's, as the writer claude.
 func (fx *fixture) make(t *testing.T, user string, d draft) story {
 	t.Helper()
 
-	s, err := fx.feed.create(fx.as(user, "claude"), d)
+	p, err := fx.feed.create(fx.as(user, "claude"), d)
 	require.NoError(t, err)
+	require.True(t, p.Created, "a new story")
 
-	return s
+	return p.story
 }
 
 func (fx *fixture) count(t *testing.T, table string) int {
@@ -138,33 +171,69 @@ func TestAStoryKeepsItsFactsApartFromItsProposal(t *testing.T) {
 	fx := newFixture(t)
 
 	d := news("wal")
-	d.Sources = []source{{" LWN ", " https://lwn.net/Articles/1/ "}, {"Hacker News", "https://news.ycombinator.com/item?id=1"}}
+	d.Sources = []source{{" LWN ", " https://lwn.net/Articles/1/?utm_source=rss "}, {"Hacker News", "https://news.ycombinator.com/item?id=1"}}
 	d.Tags = []string{"#SQLite", "databases", "sqlite"}
-	d.Media = &media{"image", "https://sqlite.org/wal.png", " A chart of the writes "}
+	d.Media = &media{"image", " /api/notes/1/files/2 ", " A chart of the writes "}
 	d.Proposal.Area = "GARDEN"
 
 	s := fx.make(t, "ada", d)
 
+	garden, err := fx.core.Find(t.Context(), fx.users["ada"], "garden")
+	require.NoError(t, err)
+
 	assert.Equal(t, story{
-		ID: s.ID, Ref: module.NewRef("feed", s.ID),
+		ID: s.ID, StoryID: strconv.FormatInt(s.ID, 10), Ref: module.NewRef("feed", s.ID),
 		Key: "wal", Headline: "SQLite ships a faster WAL", Summary: "A **new** journal mode.\n\nIt writes less.", Publisher: "SQLite",
 		URL: "https://sqlite.org/news/wal", Published: "2026-12-14",
 		Sources:   []source{{"LWN", "https://lwn.net/Articles/1/"}, {"Hacker News", "https://news.ycombinator.com/item?id=1"}},
 		Tags:      []string{"databases", "sqlite"},
-		Media:     &media{"image", "https://sqlite.org/wal.png", "A chart of the writes"},
+		Media:     &shown{media{"image", "/api/notes/1/files/2", "A chart of the writes"}, false},
 		Proposal:  proposal{Area: "garden", Feature: "Try the new journal", Rationale: "Writes wait under load.", Experiment: "Time a week of writes."},
-		CreatedBy: "claude", IngestedAt: start,
-	}, s, "trimmed, the tags cleaned once each, the area by its slug, attributed to the token and ingested now")
+		CreatedBy: "claude", IngestedAt: start, AreaID: garden.ID,
+	}, s, "trimmed, the tracking argument dropped, the tags cleaned once each, the area by its slug, attributed to the writer and ingested now")
 
 	got, err := fx.feed.get(fx.as("ada", "web"), s.ID)
 	require.NoError(t, err)
 	assert.Equal(t, s, got)
 
-	bare := fx.make(t, "ada", news("bare"))
-	assert.Empty(t, bare.Proposal.Area, "a proposal of a new project names no area")
-	assert.Equal(t, []source{}, bare.Sources)
-	assert.Equal(t, []string{}, bare.Tags)
-	assert.Nil(t, bare.Media)
+	personal, err := fx.core.Find(t.Context(), fx.users["ada"], "personal")
+	require.NoError(t, err)
+
+	bare := news("bare")
+	bare.Proposal.Experiment = ""
+	bare.Media = &media{"link", "https://youtu.be/dQw4w9WgXcQ?si=share&t=42", "The talk"}
+	b := fx.make(t, "ada", bare)
+	assert.Empty(t, b.Proposal.Area, "a proposal of a new project names no area")
+	assert.Equal(t, personal.ID, b.AreaID, "and is placed in the personal area")
+	assert.Equal(t, []source{}, b.Sources)
+	assert.Equal(t, []string{}, b.Tags)
+	assert.Empty(t, b.Proposal.Experiment)
+	assert.Equal(t, &shown{media{"link", "https://www.youtube.com/watch?v=dQw4w9WgXcQ&t=42", "The talk"}, true}, b.Media,
+		"a video is a link to its watch page, which a click opens")
+
+	assert.Nil(t, fx.make(t, "ada", news("plain")).Media)
+}
+
+func TestAnAddressIsKeptAsOneHoweverItWasShared(t *testing.T) {
+	t.Parallel()
+
+	for _, tt := range []struct{ given, want string }{
+		{"https://Example.ORG/a?utm_source=x&id=7&FBCLID=y&page=2#part", "https://example.org/a?id=7&page=2#part"},
+		{"http://example.org/a?UTM_Campaign=spring&gclid=1&msclkid=2&mc_eid=3", "http://example.org/a"},
+		{"https://example.org/search?q=a+b&ref=feed&sort=new", "https://example.org/search?q=a+b&ref=feed&sort=new"},
+		{"https://example.org/a?v=1&v=2&utm_medium=mail", "https://example.org/a?v=1&v=2"},
+		{"https://www.youtube.com/watch?v=dQw4w9WgXcQ&list=PL1&utm_source=x", "https://www.youtube.com/watch?v=dQw4w9WgXcQ"},
+		{"https://m.youtube.com/watch?feature=share&v=dQw4w9WgXcQ&t=1m5s", "https://www.youtube.com/watch?v=dQw4w9WgXcQ&t=1m5s"},
+		{"https://youtu.be/dQw4w9WgXcQ?si=abc", "https://www.youtube.com/watch?v=dQw4w9WgXcQ"},
+		{"https://youtube.com/shorts/dQw4w9WgXcQ", "https://www.youtube.com/watch?v=dQw4w9WgXcQ"},
+		{"https://www.youtube-nocookie.com/embed/dQw4w9WgXcQ", "https://www.youtube.com/watch?v=dQw4w9WgXcQ"},
+		{"https://www.youtube.com/watch?v=short&utm_source=x", "https://www.youtube.com/watch?v=short"},
+		{"https://www.youtube.com/@sqlite/videos", "https://www.youtube.com/@sqlite/videos"},
+	} {
+		got := tt.given
+		require.NoError(t, cleanURL("url", &got), tt.given)
+		assert.Equal(t, tt.want, got, tt.given)
+	}
 }
 
 func TestAStoryThatBreaksARuleIsRefusedAndSavesNothing(t *testing.T) {
@@ -179,27 +248,46 @@ func TestAStoryThatBreaksARuleIsRefusedAndSavesNothing(t *testing.T) {
 		err    error
 	}{
 		{"no key", func(d *draft) { d.Key = " " }, store.ErrInvalid},
+		{"a key over its cap", func(d *draft) { d.Key = strings.Repeat("k", maxLine+1) }, store.ErrInvalid},
 		{"a headline of two lines", func(d *draft) { d.Headline = "One\ntwo" }, store.ErrInvalid},
 		{"a headline over its cap", func(d *draft) { d.Headline = strings.Repeat("é", maxLine+1) }, store.ErrInvalid},
 		{"a summary over its cap", func(d *draft) { d.Summary = strings.Repeat("é", maxText+1) }, store.ErrInvalid},
 		{"no publisher", func(d *draft) { d.Publisher = "" }, store.ErrInvalid},
 		{"no rationale", func(d *draft) { d.Proposal.Rationale = "" }, store.ErrInvalid},
+		{"an experiment over its cap", func(d *draft) { d.Proposal.Experiment = strings.Repeat("é", maxText+1) }, store.ErrInvalid},
+		{"no source", func(d *draft) { d.URL = "" }, store.ErrInvalid},
 		{"a script for a source", func(d *draft) { d.URL = "javascript:alert(1)" }, store.ErrInvalid},
+		{"data for a source", func(d *draft) { d.URL = "data:text/html,<script>alert(1)</script>" }, store.ErrInvalid},
+		{"a file for a source", func(d *draft) { d.URL = "file:///etc/passwd" }, store.ErrInvalid},
+		{"a source of another scheme", func(d *draft) { d.URL = "ftp://sqlite.org/news" }, store.ErrInvalid},
+		{"a source with no scheme", func(d *draft) { d.URL = "//sqlite.org/news" }, store.ErrInvalid},
 		{"an address with a user", func(d *draft) { d.URL = "https://ada:secret@sqlite.org/" }, store.ErrInvalid},
 		{"an address with no host", func(d *draft) { d.URL = "https:///news" }, store.ErrInvalid},
+		{"an address with a space", func(d *draft) { d.URL = "https://sqlite.org/a b" }, store.ErrInvalid},
+		{"an address over its cap", func(d *draft) { d.URL = "https://sqlite.org/" + strings.Repeat("a", maxURL) }, store.ErrInvalid},
 		{"a day that is none", func(d *draft) { d.Published = "2026-02-30" }, store.ErrInvalid},
+		{"no day", func(d *draft) { d.Published = "" }, store.ErrInvalid},
 		{"the canonical source again", func(d *draft) { d.Sources = []source{{"SQLite", d.URL}} }, store.ErrInvalid},
+		{"the canonical source again, shared", func(d *draft) { d.Sources = []source{{"SQLite", d.URL + "?utm_source=rss"}} }, store.ErrInvalid},
 		{"a source with no publisher", func(d *draft) { d.Sources = []source{{"", "https://lwn.net/"}} }, store.ErrInvalid},
+		{"a broken source", func(d *draft) { d.Sources = []source{{"LWN", "https://lwn.net/"}, {"Evil", "javascript:alert(1)"}} }, store.ErrInvalid},
 		{"too many sources", func(d *draft) { d.Sources = make([]source, maxSources+1) }, store.ErrInvalid},
 		{"too many tags", func(d *draft) { d.Tags = make([]string, maxTags+1) }, store.ErrInvalid},
 		{"a tag with a space", func(d *draft) { d.Tags = []string{"two words"} }, store.ErrInvalid},
-		{"an image with no alt text", func(d *draft) { d.Media = &media{"image", "https://sqlite.org/wal.png", ""} }, store.ErrInvalid},
+		{"an image with no alt text", func(d *draft) { d.Media = &media{"image", "/api/notes/1/files/2", ""} }, store.ErrInvalid},
+		{"an image of another origin", func(d *draft) { d.Media = &media{"image", "https://sqlite.org/wal.png", "A chart"} }, store.ErrInvalid},
+		{"an image of no origin", func(d *draft) { d.Media = &media{"image", "//sqlite.org/api/wal.png", "A chart"} }, store.ErrInvalid},
+		{"an image outside the API", func(d *draft) { d.Media = &media{"image", "/assets/wal.png", "A chart"} }, store.ErrInvalid},
+		{"an image that climbs out of the API", func(d *draft) { d.Media = &media{"image", "/api/%2e%2e/assets/wal.png", "A chart"} }, store.ErrInvalid},
+		{"a link to a script", func(d *draft) { d.Media = &media{"link", "javascript:alert(1)", "A film"} }, store.ErrInvalid},
 		{"media of another kind", func(d *draft) { d.Media = &media{"video", "https://sqlite.org/wal.mp4", "A film"} }, store.ErrInvalid},
 		{"the personal area", func(d *draft) { d.Proposal.Area = "personal" }, store.ErrInvalid},
 		{"an archived project", func(d *draft) { d.Proposal.Area = "attic" }, store.ErrInvalid},
 		{"another user's project", func(d *draft) { d.Proposal.Area = "shed" }, store.ErrNotFound},
-		{"a predecessor of another module", func(d *draft) { d.Predecessor = "notes:1" }, store.ErrInvalid},
-		{"another user's story as predecessor", func(d *draft) { d.Predecessor = theirs.Ref }, store.ErrNotFound},
+		{"a predecessor's ref", func(d *draft) { d.Predecessor = string(theirs.Ref) }, store.ErrInvalid},
+		{"a predecessor with a sign", func(d *draft) { d.Predecessor = "+" + theirs.StoryID }, store.ErrInvalid},
+		{"a predecessor of none", func(d *draft) { d.Predecessor = "0" }, store.ErrInvalid},
+		{"another user's story as predecessor", func(d *draft) { d.Predecessor = theirs.StoryID }, store.ErrNotFound},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -213,21 +301,100 @@ func TestAStoryThatBreaksARuleIsRefusedAndSavesNothing(t *testing.T) {
 
 	assert.Equal(t, 1, fx.count(t, "stories"), "grace's story alone")
 	assert.Equal(t, 0, fx.count(t, "story_sources")+fx.count(t, "story_tags"))
+	assert.Len(t, fx.changes, 1, "nothing refused was told")
 }
 
-func TestAPublicationKeyIsUniqueAmongTheOwnersStoriesAlone(t *testing.T) {
+func TestATokenButTheWriterPublishesNothing(t *testing.T) {
 	t.Parallel()
 
 	fx := newFixture(t)
-	fx.make(t, "ada", news("wal"))
 
-	d := news("wal")
-	d.URL = "https://sqlite.org/news/other"
+	_, err := fx.feed.create(fx.as("ada", "laptop"), news("wal"))
+	refusal, ok := errors.AsType[*module.Refusal](err)
+	require.True(t, ok, "%v", err)
+	assert.Equal(t, 403, refusal.Status)
+	assert.Equal(t, 0, fx.count(t, "stories"), "another token publishes nothing")
 
-	_, err := fx.feed.create(fx.as("ada", "claude"), d)
-	require.ErrorIs(t, err, store.ErrConflict)
+	assert.Equal(t, "claude", fx.make(t, "ada", news("wal")).CreatedBy, "the writer publishes under its own name")
 
-	fx.make(t, "grace", news("wal"))
+	p, err := fx.feed.create(fx.as("ada", "web"), news("mine"))
+	require.NoError(t, err)
+	assert.Equal(t, "web", p.CreatedBy, "the owner's session publishes as the web app")
+
+	fx.feed.settings.WriterToken = 0
+	_, err = fx.feed.create(fx.as("ada", "claude"), news("none"))
+	require.ErrorAs(t, err, &refusal, "with no writer no token publishes")
+}
+
+func TestAPublicationIsKeptOnceByItsKeyAndItsAddress(t *testing.T) {
+	t.Parallel()
+
+	fx := newFixture(t)
+	ada := fx.as("ada", "claude")
+	wal := fx.make(t, "ada", news("wal"))
+
+	again := news("wal")
+	again.Headline, again.URL, again.Proposal.Area = "Another headline", "https://sqlite.org/news/other", "garden"
+
+	p, err := fx.feed.create(ada, again)
+	require.NoError(t, err)
+	assert.Equal(t, posted{wal, false}, p, "a key had already gives its story as it was")
+
+	shared := news("shared")
+	shared.URL = "https://SQLITE.org/news/wal?utm_source=mastodon&fbclid=1"
+
+	p, err = fx.feed.create(ada, shared)
+	require.NoError(t, err)
+	assert.Equal(t, posted{wal, false}, p, "so does another key of the same address")
+
+	shared.URL = "https://sqlite.org/news/wal?page=2"
+	p, err = fx.feed.create(ada, shared)
+	require.NoError(t, err)
+	assert.True(t, p.Created, "a meaningful argument is another address")
+
+	theirs, err := fx.feed.create(fx.as("grace", "claude"), news("wal"))
+	require.NoError(t, err)
+	assert.True(t, theirs.Created, "a key and an address are the owner's alone")
+
+	assert.Equal(t, 3, fx.count(t, "stories"))
+	assert.Equal(t, []module.Change{
+		{Module: "feed", Kind: "story", ID: wal.ID, StoryID: wal.StoryID},
+		{Module: "feed", Kind: "story", ID: p.ID, StoryID: p.StoryID},
+		{Module: "feed", Kind: "story", ID: theirs.ID, StoryID: theirs.StoryID},
+	}, fx.changes, "only a story made is told, with its story_id")
+}
+
+func TestARetrySentAtOnceGivesTheOneStory(t *testing.T) {
+	t.Parallel()
+
+	fx := newFixture(t)
+
+	var (
+		wg   sync.WaitGroup
+		got  [8]posted
+		errs [8]error
+	)
+
+	for i := range got {
+		wg.Go(func() { got[i], errs[i] = fx.feed.create(fx.as("ada", "claude"), news("wal")) })
+	}
+
+	wg.Wait()
+
+	made := 0
+
+	for i, p := range got {
+		require.NoError(t, errs[i])
+		assert.Equal(t, got[0].StoryID, p.StoryID)
+
+		if p.Created {
+			made++
+		}
+	}
+
+	assert.Equal(t, 1, made, "one call made it, and every other found it")
+	assert.Equal(t, 1, fx.count(t, "stories"))
+	assert.Len(t, fx.changes, 1)
 }
 
 func TestASubstantialUpdateNamesItsPredecessor(t *testing.T) {
@@ -237,42 +404,91 @@ func TestASubstantialUpdateNamesItsPredecessor(t *testing.T) {
 	first := fx.make(t, "ada", news("first"))
 
 	d := news("second")
-	d.Predecessor = first.Ref
+	d.URL, d.Headline, d.Predecessor = first.URL, "SQLite ships a faster WAL, and fixes it", first.StoryID
 	second := fx.make(t, "ada", d)
 
-	assert.Equal(t, &line{first.Ref, first.Headline}, second.Predecessor)
+	assert.Equal(t, &line{first.StoryID, first.Headline}, second.Predecessor)
 	assert.Nil(t, second.Successor)
+	assert.Equal(t, first.URL, second.URL, "an update may report at the address of what it updates")
 
 	got, err := fx.feed.get(fx.as("ada", "web"), first.ID)
 	require.NoError(t, err)
-	assert.Equal(t, &line{second.Ref, second.Headline}, got.Successor)
+	assert.Equal(t, &line{second.StoryID, second.Headline}, got.Successor)
+
+	got.Successor = nil
+	assert.Equal(t, first, got, "the original is kept as it was")
 
 	d = news("fork")
-	d.Predecessor = first.Ref
+	d.Predecessor = first.StoryID
 	_, err = fx.feed.create(fx.as("ada", "claude"), d)
 	require.ErrorIs(t, err, store.ErrConflict, "a story is updated by one at most")
 
-	d.Predecessor = second.Ref
+	d.Predecessor = second.StoryID
 	third := fx.make(t, "ada", d)
-	assert.Equal(t, second.Ref, third.Predecessor.Ref, "an update of the update goes on the chain")
+	assert.Equal(t, second.StoryID, third.Predecessor.StoryID, "an update of the update goes on the chain")
+
+	p, err := fx.feed.create(fx.as("ada", "claude"), d)
+	require.NoError(t, err)
+	assert.Equal(t, posted{third, false}, p, "and is sent again as any other")
+}
+
+// experiment and idea are the synthetic stories of the tests: one that
+// proposes an experiment for the project Garden, and one that proposes a new
+// project.
+func experiment() draft {
+	return draft{
+		Key: "lwn-sqlite-wal2", Headline: "SQLite adds a second write-ahead log", Publisher: "LWN",
+		Summary: "The **wal2** mode switches between two logs, so a checkpoint never waits for a reader.",
+		URL:     "https://lwn.net/Articles/990001/?utm_source=rss", Published: "2026-12-10",
+		Sources: []source{{"SQLite Forum", "https://sqlite.org/forum/forumpost/1"}}, Tags: []string{"sqlite", "databases"},
+		Media: &media{"link", "https://youtu.be/dQw4w9WgXcQ", "The talk that announced it"},
+		Proposal: proposal{
+			Area: "garden", Feature: "Try wal2 for the watering log", Rationale: "Checkpoints stall the watering log at dawn.",
+			Experiment: "Switch one sensor's log to wal2 for a week and count the stalls.",
+		},
+	}
+}
+
+func idea() draft {
+	return draft{
+		Key: "hn-soil-sensors", Headline: "Cheap soil sensors go open hardware", Publisher: "Hacker News",
+		Summary: "A maker publishes the boards and the firmware of a soil sensor that costs under 5 EUR.",
+		URL:     "https://news.ycombinator.com/item?id=4242", Published: "2026-12-14", Tags: []string{"hardware"},
+		Proposal: proposal{Feature: "A sensor network for the allotment", Rationale: "Open boards make ten sensors cheap enough to try."},
+	}
 }
 
 func TestAStoryIsItsOwnersAlone(t *testing.T) {
 	t.Parallel()
 
 	fx := newFixture(t)
-	s := fx.make(t, "ada", news("wal"))
+	ms := fx.load(t, true)
+	s := fx.make(t, "ada", experiment())
 	grace := fx.as("grace", "web")
 
 	_, err := fx.feed.get(grace, s.ID)
 	require.ErrorIs(t, err, store.ErrNotFound)
 
-	list, err := fx.feed.list(grace, "", 0)
-	require.NoError(t, err)
-	assert.Empty(t, list)
+	_, err = fx.feed.read(grace, s.ID)
+	require.ErrorIs(t, err, store.ErrNotFound)
 
-	_, err = fx.feed.list(grace, "garden", 0)
+	list, err := fx.feed.list(grace, filter{})
+	require.NoError(t, err)
+	assert.Equal(t, page{Stories: []story{}}, list)
+
+	_, err = fx.feed.list(grace, filter{Area: "garden"})
 	require.ErrorIs(t, err, store.ErrNotFound, "ada's project is no area of grace's")
+
+	_, err = fx.feed.list(grace, filter{Before: s.StoryID})
+	require.ErrorIs(t, err, store.ErrNotFound, "nor is her story a place in grace's list")
+
+	groups, err := ms.Search(grace, module.Query{Text: "wal2"})
+	require.NoError(t, err)
+	assert.Empty(t, groups)
+
+	item, err := ms.Resolve(grace, s.Ref)
+	require.NoError(t, err)
+	assert.False(t, item.Available, "a link of grace's to ada's story leads nowhere")
 
 	_, err = fx.feed.react(grace, s.ID, react{Bookmarked: new(true)})
 	require.ErrorIs(t, err, store.ErrNotFound)
@@ -292,7 +508,7 @@ func TestAStoryIsItsOwnersAlone(t *testing.T) {
 	assert.Equal(t, 0, fx.count(t, "story_feedback")+fx.count(t, "story_comments"), "grace wrote nothing")
 }
 
-func TestAListGivesTheNewestFirstByProjectAPageAtATime(t *testing.T) {
+func TestLatestGivesEachStoryOnceAPageAtATime(t *testing.T) {
 	t.Parallel()
 
 	fx := newFixture(t)
@@ -300,34 +516,208 @@ func TestAListGivesTheNewestFirstByProjectAPageAtATime(t *testing.T) {
 
 	var made []story
 
-	for i := range page + 1 {
-		d := news("n" + strings.Repeat("x", i))
-		if i%2 == 0 {
-			d.Proposal.Area = "garden"
-		}
-
+	for i, day := range []string{"2026-12-13", "2026-12-14", "2026-12-14", "2026-12-12", "2026-12-14", "2026-12-13", "2026-12-14"} {
+		d := news("n" + strconv.Itoa(i))
+		d.Published = day
 		made = append(made, fx.make(t, "ada", d))
 	}
 
 	fx.make(t, "grace", news("theirs"))
 
-	first, err := fx.feed.list(ada, "", 0)
-	require.NoError(t, err)
-	require.Len(t, first, page)
-	assert.Equal(t, made[page].ID, first[0].ID, "the newest first")
-	assert.Equal(t, made[1].ID, first[page-1].ID)
+	// The newest published first, and of one day the newest made first.
+	want := slices.Clone(made)
+	slices.SortFunc(want, func(a, b story) int {
+		return cmp.Or(strings.Compare(b.Published, a.Published), cmp.Compare(b.ID, a.ID))
+	})
 
-	rest, err := fx.feed.list(ada, "", first[page-1].ID)
-	require.NoError(t, err)
-	assert.Equal(t, []story{made[0]}, rest)
+	var (
+		got    []story
+		before string
+	)
 
-	garden, err := fx.feed.list(ada, "Garden", 0)
-	require.NoError(t, err)
-	require.Len(t, garden, page/2+1)
+	for {
+		p, err := fx.feed.list(ada, filter{Limit: 3, Before: before})
+		require.NoError(t, err)
+		require.NotEmpty(t, p.Stories)
+		require.LessOrEqual(t, len(p.Stories), 3)
 
-	for _, s := range garden {
-		assert.Equal(t, "garden", s.Proposal.Area)
+		got = append(got, p.Stories...)
+		if p.Next == "" {
+			break
+		}
+
+		assert.Equal(t, p.Stories[len(p.Stories)-1].StoryID, p.Next)
+		before = p.Next
+
+		if len(got) == 3 {
+			d := news("meanwhile")
+			d.Published = "2026-12-14"
+			fx.make(t, "ada", d)
+		}
 	}
+
+	assert.Equal(t, want, got, "each story once, in Latest, though one was published on a day of the first page as it was read")
+
+	all, err := fx.feed.list(ada, filter{})
+	require.NoError(t, err)
+	assert.Len(t, all.Stories, len(made)+1, "20 a page unless asked")
+	assert.Empty(t, all.Next)
+
+	tie, err := fx.feed.list(ada, filter{Limit: 2})
+	require.NoError(t, err)
+	assert.Equal(t, []string{"meanwhile", "n6"}, []string{tie.Stories[0].Key, tie.Stories[1].Key})
+
+	for _, f := range []filter{
+		{Limit: maxPage + 1},
+		{Limit: -1},
+		{Before: "feed:1"},
+		{Before: "0"},
+		{From: "2026-13-01"},
+		{To: "14.12.2026"},
+		{From: "2026-12-14", To: "2026-12-13"},
+	} {
+		_, err := fx.feed.list(ada, f)
+		require.ErrorIs(t, err, store.ErrInvalid, "%+v", f)
+	}
+
+	for _, f := range []filter{{Before: "999"}, {Area: "orchard"}} {
+		_, err := fx.feed.list(ada, f)
+		require.ErrorIs(t, err, store.ErrNotFound, "%+v", f)
+	}
+}
+
+func TestAListKeepsToAProjectDaysAndWords(t *testing.T) {
+	t.Parallel()
+
+	fx := newFixture(t)
+	ada := fx.as("ada", "phone")
+	fx.make(t, "ada", experiment())
+	fx.make(t, "ada", idea())
+
+	theirs := idea()
+	theirs.Headline = "Cheap soil sensors for a shed"
+	fx.make(t, "grace", theirs)
+
+	keys := func(f filter) []string {
+		t.Helper()
+
+		p, err := fx.feed.list(ada, f)
+		require.NoError(t, err)
+
+		out := []string{}
+		for _, s := range p.Stories {
+			out = append(out, s.Key)
+		}
+
+		return out
+	}
+
+	both := []string{"hn-soil-sensors", "lwn-sqlite-wal2"}
+	assert.Equal(t, both, keys(filter{}), "read with a token that may only read")
+	assert.Equal(t, both[1:], keys(filter{Area: "Garden"}))
+	assert.Equal(t, both[:1], keys(filter{Area: "personal"}), "the personal area holds what proposes a new project")
+	assert.Equal(t, both[1:], keys(filter{To: "2026-12-13"}))
+	assert.Equal(t, both[:1], keys(filter{From: "2026-12-14", To: "2026-12-14"}))
+	assert.Equal(t, both, keys(filter{From: "2026-12-10"}))
+	assert.Equal(t, both[1:], keys(filter{Query: "WAL2 reader"}), "words of the facts")
+	assert.Equal(t, both[:1], keys(filter{Query: "allotment"}), "words of the proposal")
+	assert.Equal(t, both[:1], keys(filter{Query: "hardware"}), "a tag")
+	assert.Equal(t, both[:1], keys(filter{Query: "5 EUR"}), "a word too short for the index")
+	assert.Equal(t, both[1:], keys(filter{Query: "sensor's", Area: "garden"}))
+	assert.Empty(t, keys(filter{Query: "shed"}), "grace's story is hers")
+}
+
+func TestSearchFindsTheOwnersStoriesInTheirAreas(t *testing.T) {
+	t.Parallel()
+
+	fx := newFixture(t)
+	ms := fx.load(t, true)
+	ada := fx.as("ada", "phone")
+	exp, first := fx.make(t, "ada", experiment()), fx.make(t, "ada", idea())
+
+	update := idea()
+	update.Key, update.Headline, update.Predecessor = "hn-soil-sensors-2", "Cheap soil sensors ship", first.StoryID
+	second := fx.make(t, "ada", update)
+
+	hits := func(q module.Query) []module.Hit {
+		t.Helper()
+
+		groups, err := ms.Search(ada, q)
+		require.NoError(t, err)
+
+		if len(groups) == 0 {
+			return nil
+		}
+
+		require.Len(t, groups, 1)
+		assert.Equal(t, "feed", groups[0].Module)
+
+		return groups[0].Hits
+	}
+
+	got := hits(module.Query{Text: "soil sensor"})
+	require.Len(t, got, 2)
+
+	for _, h := range got {
+		assert.Equal(t, "story", h.Kind)
+		assert.Equal(t, "personal", h.Area, "a new project's story is in the personal area")
+		assert.Equal(t, start, h.ChangedAt)
+	}
+
+	byRef := map[module.Ref]module.Hit{got[0].Ref: got[0], got[1].Ref: got[1]}
+	assert.Equal(t, "updated", byRef[first.Ref].State, "a story an update follows")
+	assert.Empty(t, byRef[second.Ref].State)
+	assert.Equal(t, "Cheap soil sensors ship", byRef[second.Ref].Title)
+	assert.Contains(t, byRef[second.Ref].Snippet, "soil sensor")
+
+	garden := hits(module.Query{Text: "watering", AreaID: exp.AreaID})
+	require.Len(t, garden, 1)
+	assert.Equal(t, module.Hit{
+		Ref: exp.Ref, Kind: "story", Title: exp.Headline, Snippet: exp.Summary, AreaID: exp.AreaID, Area: "garden", ChangedAt: start,
+	}, garden[0])
+
+	assert.Empty(t, hits(module.Query{Text: "soil", AreaID: exp.AreaID}))
+	assert.Len(t, hits(module.Query{Text: "5"}), 2, "a short word alone")
+
+	item, err := ms.Resolve(ada, first.Ref)
+	require.NoError(t, err)
+	assert.Equal(t, module.Item{Ref: first.Ref, Kind: "story", State: "updated", Title: first.Headline, Available: true}, item)
+
+	item, err = ms.Resolve(ada, module.NewRef(name, second.ID+1))
+	require.NoError(t, err)
+	assert.False(t, item.Available)
+}
+
+func TestAStoryReadInFullGivesItsProjectAndItsThread(t *testing.T) {
+	t.Parallel()
+
+	fx := newFixture(t)
+	owner := fx.as("ada", "web")
+	exp := fx.make(t, "ada", experiment())
+
+	o1, err := fx.feed.comment(owner, exp.ID, say{Body: "Worth a week?", Key: "o1"})
+	require.NoError(t, err)
+
+	a1, err := fx.feed.comment(fx.as("ada", "claude"), exp.ID, say{Parent: o1.ID, Answers: o1.ID, Body: "Yes.", Key: "a1"})
+	require.NoError(t, err)
+
+	_, err = fx.feed.react(owner, exp.ID, react{Closed: new(true)})
+	require.NoError(t, err)
+
+	exp, err = fx.feed.get(owner, exp.ID)
+	require.NoError(t, err)
+
+	got, err := fx.feed.read(fx.as("ada", "phone"), exp.ID)
+	require.NoError(t, err)
+	assert.Equal(t, detail{story: exp, Area: &area{"garden", "Garden", false}, Thread: []comment{o1, a1}, LinkedFrom: []module.Item{}}, got,
+		"read whole, with its discussion closed")
+
+	newer := fx.make(t, "ada", idea())
+
+	got, err = fx.feed.read(owner, newer.ID)
+	require.NoError(t, err)
+	assert.Nil(t, got.Area, "a new project's story names no project")
+	assert.Equal(t, []comment{}, got.Thread)
 }
 
 func TestAnArchivedProjectKeepsItsStoriesAndTakesNoNewProposal(t *testing.T) {
@@ -335,10 +725,7 @@ func TestAnArchivedProjectKeepsItsStoriesAndTakesNoNewProposal(t *testing.T) {
 
 	fx := newFixture(t)
 	ada := fx.as("ada", "web")
-
-	d := news("wal")
-	d.Proposal.Area = "garden"
-	s := fx.make(t, "ada", d)
+	s := fx.make(t, "ada", experiment())
 
 	a, err := fx.core.Find(t.Context(), fx.users["ada"], "garden")
 	require.NoError(t, err)
@@ -347,13 +734,22 @@ func TestAnArchivedProjectKeepsItsStoriesAndTakesNoNewProposal(t *testing.T) {
 	_, err = fx.core.ChangeArea(t.Context(), module.Caller{UserID: fx.users["ada"], Source: "web"}, a.ID, core.Change{Archived: &archived})
 	require.NoError(t, err)
 
-	list, err := fx.feed.list(ada, "garden", 0)
+	list, err := fx.feed.list(ada, filter{Area: "garden"})
 	require.NoError(t, err)
-	assert.Equal(t, []story{s}, list)
+	assert.Equal(t, page{Stories: []story{s}}, list)
 
-	d.Key = "later"
+	got, err := fx.feed.read(ada, s.ID)
+	require.NoError(t, err)
+	assert.Equal(t, &area{"garden", "Garden", true}, got.Area)
+
+	d := experiment()
+	d.Key, d.URL = "later", "https://lwn.net/Articles/990002/"
 	_, err = fx.feed.create(fx.as("ada", "claude"), d)
 	require.ErrorIs(t, err, store.ErrInvalid)
+
+	p, err := fx.feed.create(fx.as("ada", "claude"), experiment())
+	require.NoError(t, err)
+	assert.Equal(t, posted{s, false}, p, "an archived project's story is given again")
 }
 
 func TestFeedbackKeepsBookmarkVoteAndDiscussionApart(t *testing.T) {
@@ -457,10 +853,10 @@ func TestADiscussionIsThreadedAndEachOwnerTurnIsAnsweredOnce(t *testing.T) {
 	a3 := post(agent, say{Parent: o3.ID, Answers: o3.ID, Label: "Claude", Body: "They wait.", Key: "a3"})
 
 	assert.Equal(t, comment{
-		ID: a1.ID, Story: s.Ref, Kind: "agent", Author: "claude", Label: "Claude", Body: "For **writes**, yes.", Parent: o1.ID, Answers: o1.ID,
+		ID: a1.ID, StoryID: s.StoryID, Kind: "agent", Author: "claude", Label: "Claude", Body: "For **writes**, yes.", Parent: o1.ID, Answers: o1.ID,
 		Key: "a1", At: start.Add(2 * time.Minute),
 	}, a1)
-	assert.Equal(t, comment{ID: o1.ID, Story: s.Ref, Kind: "owner", Author: "web", Label: "Ada", Body: "Is it worth it?", Key: "o1", At: start.Add(time.Minute)}, o1)
+	assert.Equal(t, comment{ID: o1.ID, StoryID: s.StoryID, Kind: "owner", Author: "web", Label: "Ada", Body: "Is it worth it?", Key: "o1", At: start.Add(time.Minute)}, o1)
 	assert.Equal(t, "claude", a2.Label, "an author left out is its source")
 
 	thread, err := fx.feed.thread(owner, s.ID)
@@ -617,29 +1013,49 @@ func TestAFeedSwitchedOffKeepsWhatItHoldsAndOffersNothing(t *testing.T) {
 
 	fx := newFixture(t)
 	s, c := seed(t, fx)
+	ada := fx.as("ada", "web")
 
-	assert.Empty(t, fx.load(t, false), "a session names no module that is off")
+	off := fx.load(t, false)
+	assert.Empty(t, off.On(), "a session names no module that is off, and serves no route or tool of it")
+
+	groups, err := off.Search(ada, module.Query{Text: "journal"})
+	require.NoError(t, err)
+	assert.Empty(t, groups)
+
+	item, err := off.Resolve(ada, s.Ref)
+	require.NoError(t, err)
+	assert.False(t, item.Available, "a link to a story leads nowhere")
 
 	for _, table := range []string{"stories", "story_sources", "story_tags", "story_feedback", "feed_preferences", "story_comments"} {
 		assert.Positive(t, fx.count(t, table), table)
 	}
 
 	on := fx.load(t, true)
-	require.Len(t, on, 1)
-	assert.Equal(t, "feed", on[0].Name)
-	assert.Empty(t, on[0].Routes, "nothing at run time yet")
-	assert.Empty(t, on[0].Tools)
-	assert.Empty(t, on[0].Jobs)
-	assert.Nil(t, on[0].Search)
-	assert.Nil(t, on[0].Resolve)
+	require.Len(t, on.On(), 1)
 
-	got, err := fx.feed.get(fx.as("ada", "web"), s.ID)
+	m := on.On()[0]
+	tools := []string{}
+
+	for _, tl := range m.Tools {
+		tools = append(tools, tl.Name)
+	}
+
+	assert.Equal(t, []string{"create_feed_post", "list_feed_posts", "get_feed_post"}, tools)
+	assert.Len(t, m.Routes, 3)
+	assert.Empty(t, m.Jobs)
+
+	got, err := fx.feed.get(ada, s.ID)
 	require.NoError(t, err)
 	assert.Equal(t, s, got)
 
-	thread, err := fx.feed.thread(fx.as("ada", "web"), s.ID)
+	thread, err := fx.feed.thread(ada, s.ID)
 	require.NoError(t, err)
 	assert.Equal(t, c, thread)
+
+	groups, err = on.Search(ada, module.Query{Text: "journal"})
+	require.NoError(t, err)
+	require.Len(t, groups, 1)
+	assert.Equal(t, s.Ref, groups[0].Hits[0].Ref, "switched on again, it finds what it kept")
 }
 
 func TestARestoredBackupHoldsTheFeed(t *testing.T) {
@@ -665,8 +1081,13 @@ func TestARestoredBackupHoldsTheFeed(t *testing.T) {
 
 	restored := openFixture(t, dir)
 	restored.users = fx.users
-	restored.load(t, true)
+	ms := restored.load(t, true)
 	ada := restored.as("ada", "web")
+
+	groups, err := ms.Search(ada, module.Query{Text: "journal"})
+	require.NoError(t, err)
+	require.Len(t, groups, 1, "the search index is in the backup")
+	assert.Equal(t, s.Ref, groups[0].Hits[0].Ref)
 
 	got, err := restored.feed.get(ada, s.ID)
 	require.NoError(t, err)
@@ -679,6 +1100,70 @@ func TestARestoredBackupHoldsTheFeed(t *testing.T) {
 	gotPrefs, err := restored.feed.preferences(ada)
 	require.NoError(t, err)
 	assert.Equal(t, prefs, gotPrefs)
+}
+
+// schema is every table, index and trigger of the database with its SQL.
+func schema(t *testing.T, st *store.Store) []string {
+	t.Helper()
+
+	rs, err := st.QueryContext(t.Context(), `SELECT type || ' ' || name || ' ' || coalesce(sql, '') FROM sqlite_schema ORDER BY 1`)
+	require.NoError(t, err)
+
+	defer rs.Close()
+
+	var out []string
+
+	for rs.Next() {
+		var s string
+		require.NoError(t, rs.Scan(&s))
+
+		out = append(out, s)
+	}
+
+	require.NoError(t, rs.Err())
+
+	return out
+}
+
+func TestADatabaseOfTheFirstSchemaGainsTheCleanOneAndFindsItsStories(t *testing.T) {
+	t.Parallel()
+
+	fx := openFixture(t, t.TempDir())
+	first := slices.Clone(migrations[:1])
+	first[0].Owner = name
+	require.NoError(t, fx.st.Migrate(t.Context(), first))
+	fx.people(t)
+
+	// A story as the first schema keeps it.
+	for _, q := range []string{
+		`INSERT INTO stories (id, user_id, publication_key, created_by, headline, summary, publisher, url, published, ingested_at,
+			media_kind, media_url, media_alt, feature, rationale, experiment)
+			VALUES (1, ` + strconv.FormatInt(fx.users["ada"], 10) + `, 'old', 'claude', 'Rust 2027 is planned', 'The edition is set.', 'Rust Blog',
+			'https://blog.rust-lang.org/2027', '2026-12-01', 0, '', '', '', 'Plan the move', 'Editions break little.', '')`,
+		`INSERT INTO story_tags (story_id, tag) VALUES (1, 'rust')`,
+	} {
+		_, err := fx.st.ExecContext(t.Context(), q)
+		require.NoError(t, err, q)
+	}
+
+	ms := fx.load(t, true)
+	assert.Equal(t, schema(t, newFixture(t).st), schema(t, fx.st), "the indexes and the search index a clean database has")
+
+	ada := fx.as("ada", "web")
+
+	for _, text := range []string{"edition", "rust", "move"} {
+		groups, err := ms.Search(ada, module.Query{Text: text})
+		require.NoError(t, err)
+		require.Len(t, groups, 1, text)
+		assert.Equal(t, module.Ref("feed:1"), groups[0].Hits[0].Ref, text)
+	}
+
+	list, err := fx.feed.list(ada, filter{Query: "planned"})
+	require.NoError(t, err)
+	require.Len(t, list.Stories, 1)
+	assert.Equal(t, "1", list.Stories[0].StoryID)
+
+	assert.Equal(t, "2", fx.make(t, "ada", news("new")).StoryID, "and takes new ones")
 }
 
 // seed gives ada a story in Garden with every field, feedback, a preference

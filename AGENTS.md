@@ -91,7 +91,9 @@ After a change to `web/`, look at the screen before you finish.
 - `web/harness.html` shows the app on the fixed data of
   `web/src/dev/fixtures.ts`, whose tasks are on a fixed day, Monday 23
   November 2026, and whose areas each have a brief, `recallsynapsis` one of
-  four paragraphs at its third revision. Its `palette` is `copper`, `catppuccin`,
+  four paragraphs at its third revision. Beside them it holds two stories of
+  the feed, one that proposes an experiment for `recallsynapsis` and one a new
+  project, which the harness serves to no page. Its `palette` is `copper`, `catppuccin`,
   `stratus`, `exlibris` or `relay`, its `theme` is `dark` or `light`, and its `path` picks the
   route, for example `path=/settings`. `click=TEXT` clicks the first button,
   link, summary or label whose text, or label, starts with TEXT, in the
@@ -353,48 +355,80 @@ Every package states its one responsibility in its package comment, and
   module switched on has the item, finds what links to one, and hands a
   message for a user to each module that delivers. It owns the tables `areas`
   and `area_revisions`.
-- `internal/feed`: the feed module. It keeps each user's private stories, and
-  builds its schema alone: no route, MCP tool, job, search, link or delivery,
-  so a session is offered nothing of it but its name among the modules while
-  it is on, and its operations are the package's own, which its tests call. A
+- `internal/feed`: the feed module. It keeps each user's private stories. A
   story keeps its facts: a publication key, stable and unique among the
-  owner's stories; the caller's source that made it; a headline and a
-  publisher; a summary, Markdown; the canonical source, an http or https
+  owner's stories; what published it, `web` or the writer's name; a headline
+  and a publisher; a summary, Markdown; the canonical source, an http or https
   address with no user; the day it was published, `YYYY-MM-DD`; when it was
   ingested; up to 20 supplemental sources, each a publisher and an address, in
   their order, no address given twice; up to 20 tags, lower-cased without any
   `#` they start with, each of at most 40 characters with no space; and a link
-  or an image, with its address and its alt text, or neither. A key, a
-  headline, a publisher, a feature and a label are each one line of at most
-  200 characters, a summary, a rationale, an experiment and a comment's body
-  at most 4,000, and an address and an alt text at most 500. Apart from the
-  facts it keeps the proposal: a feature, a rationale and an experiment, which
-  may be empty, for a project of the owner's that is not archived, named by
-  its slug or its name, or for a new project when it names none; an archived
-  project keeps the stories that name it. A story may name its predecessor, a
-  story of the owner's that it substantially updates and that no other story
-  updates. A story is made and never changed. A list gives the owner's
-  stories, of one project when it names one, the newest ingested first, 50 at
-  a time, older than a story given. The owner's feedback on a story is kept
-  apart from it: a bookmark, a vote of 1, 0 or -1, and whether its discussion
-  is closed, each changed alone, each with the moment it was set, null while
-  it is not, and kept while it is set again. The owner prefers or mutes a
-  publisher, named in any case of its ASCII letters. A comment is of one
-  story: its author's kind, `owner` for the session cookie and `agent` for a
-  token, since no token is named `web`; its source; a label, its source when
-  given none; a body, Markdown; the comment of the same story it replies
-  under, or none; and the client's request key, unique among the owner's
-  comments, so a request sent again gives the comment it made and another
-  with that key is a conflict. An agent's comment is a reply that names the
-  owner's comment of the same story it answers, which no other answers; the
-  owner's answers none. A closed discussion takes no comment. A thread gives
-  each comment after the one it replies under, and those under one in the
-  order they were made. Every row that names another of the owner's carries
-  the owner's id in a composite foreign key, so the database refuses a
-  predecessor, feedback or a comment across owners and a parent or an answer
-  across stories, and each row goes with its user. It owns the tables
-  `stories`, `story_sources`, `story_tags`, `story_feedback`,
-  `feed_preferences` and `story_comments`.
+  or an image, with its address and its alt text, or neither. Each address is
+  kept canonical: its host in lower case, without the query arguments that
+  only tell where a reader came from, each that begins with `utm_` and a fixed
+  list such as `fbclid` and `gclid`, the others in their order, and a YouTube
+  video as `https://www.youtube.com/watch?v=ID` with its start time alone. A
+  link is an http or https address, read with `video` true when it is a
+  YouTube video, which a page opens at YouTube and never plays; an image is a
+  clean path of this server under `/api/`, so a page shows it from its own
+  origin behind the owner's access. Nothing of the feed fetches an address. A
+  key, a headline, a publisher, a feature and a label are each one line of at
+  most 200 characters, a summary, a rationale, an experiment and a comment's
+  body at most 4,000, and an address and an alt text at most 500. Apart from
+  the facts it keeps the proposal: a feature, a rationale and an experiment,
+  which may be empty, for a project of the owner's that is not archived, named
+  by its slug or its name, or for a new project when it names none; an
+  archived project keeps the stories that name it. A story may name its
+  predecessor by its `story_id`, a story of the owner's that it substantially
+  updates and that no other story updates. A story is made and never changed:
+  publishing a key the owner has, or, with no predecessor, an address the
+  owner has, gives that story as it is, with `created` false, even once its
+  project is archived, and a write takes the write lock as it begins, so
+  retries sent at once give the one story. Only the session cookie and the one
+  API token `writer_token` names publish, the token as its owner: an id is
+  never given again, so a token made later under a revoked one's name is no
+  writer, and no input names a creator. A story is read with `story_id`, its
+  id as a positive decimal string, beside its ref `feed:ID`, and in full with
+  the project it proposes for, its slug, its name and whether it is archived,
+  or null, its discussion as a thread gives it, closed or not, and the items
+  that link to it, each as the core resolves it. Latest gives the owner's
+  stories the newest published first, and of one day the newest made first,
+  20 a page unless asked for at most 50, after the story `before` names, with
+  `next` the `story_id` to read on from, so a story published since moves no
+  page; of one project, or with the personal area of those that propose a new
+  project; published from and to a day, both counted; and holding the words
+  of a query. It searches its stories for every word of a query, in the
+  headline, the summary, the publisher, the tags and the proposal, in any
+  case, as notes does, through an FTS5 index with the trigram tokenizer, which
+  every write keeps level and which keeps no copy of the text; a hit's title
+  is the headline, its snippet is from the summary, its area is the project
+  or the personal area, and its state, as a link shows it, is `updated` once
+  a story updates it. A story made is told to the owner's open streams once
+  it is stored, with `story_id` beside `id` and the area 0 for a new project.
+  Its routes are `GET` and `POST /api/feed` and `GET /api/feed/{id}`, and its
+  MCP tools `create_feed_post`, which asks for `write`, `list_feed_posts` and
+  `get_feed_post`, each calling what a route calls; every route and tool that
+  reads asks for `read`. The owner's feedback on a story is kept apart from
+  it: a bookmark, a vote of 1, 0 or -1, and whether its discussion is closed,
+  each changed alone, each with the moment it was set, null while it is not,
+  and kept while it is set again. The owner prefers or mutes a publisher,
+  named in any case of its ASCII letters. A comment is of one story: its
+  author's kind, `owner` for the session cookie and `agent` for a token, since
+  no token is named `web`; its source; a label, its source when given none; a
+  body, Markdown; the comment of the same story it replies under, or none; and
+  the client's request key, unique among the owner's comments, so a request
+  sent again gives the comment it made and another with that key is a
+  conflict. An agent's comment is a reply that names the owner's comment of
+  the same story it answers, which no other answers; the owner's answers none.
+  A closed discussion takes no comment. A thread gives each comment after the
+  one it replies under, and those under one in the order they were made. The
+  feedback, the preferences and the comments have no route or tool: they are
+  the package's own operations, which its tests call. Every row that names
+  another of the owner's carries the owner's id in a composite foreign key, so
+  the database refuses a predecessor, feedback or a comment across owners and
+  a parent or an answer across stories, and each row goes with its user. It
+  owns the tables `stories`, `story_sources`, `story_tags`, `story_feedback`,
+  `feed_preferences`, `story_comments` and `stories_fts`.
 - `internal/knowledge`: the knowledge module. It keeps the decisions that
   shape each user's projects, each in one project, named by the area's slug:
   what was decided, one line of at most 200 characters; why, at most 2,000;
@@ -446,21 +480,22 @@ Every package states its one responsibility in its package comment, and
   with, among them `Notify`, which sends a message to a user through the
   modules switched on that deliver and returns nothing, and `PublicURL`; and
   the shapes they exchange, among them the `Area`, with its brief, the brief's
-  revision, when it changed and what changed it, and the `Message`: a title,
-  a text, the path a tap opens and a tag, by which a newer message replaces
-  an older one.
+  revision, when it changed and what changed it, the `Change` an open page
+  hears of, with a feed story's `story_id`, and the `Message`: a title, a
+  text, the path a tap opens and a tag, by which a newer message replaces an
+  older one.
   `NewTool` makes a tool from a typed function, so no module touches the MCP
   SDK, and `Asked` marks one with `_meta`
   `"anthropic/requiresUserInteraction": true` in `tools/list`, so Claude Code
   asks its user before every call of it. Beside them: `Capped`, which refuses
   a text a tool is given over a module's cap, counted in characters; the
   `Caller` an authorised request carries in its context, with the user, the
-  source of the request and whether it may write; the access levels a route or
-  a tool declares; the links an item keeps, at most 100 references, each well
-  formed and kept once, which `Deps.Items` reads as the core resolves them;
-  and the refusal, the JSON reply and the strict decoding of a JSON body that
-  every route taking one uses, with the 1 MiB cap on a body that `/mcp` keeps
-  too.
+  source of the request, the id of its API token, 0 for the session cookie,
+  and whether it may write; the access levels a route or a tool declares; the
+  links an item keeps, at most 100 references, each well formed and kept once,
+  which `Deps.Items` reads as the core resolves them; and the refusal, the JSON
+  reply and the strict decoding of a JSON body that every route taking one
+  uses, with the 1 MiB cap on a body that `/mcp` keeps too.
   Depguard rules in `.golangci.yaml` let a module package's code import
   `module` and `store` and no other package of this binary, let nothing but
   `api` and `cmd` import a module, and let only tests import the fake; tests

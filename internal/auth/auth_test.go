@@ -422,7 +422,7 @@ func TestTokens(t *testing.T) {
 	_, _, err = f.svc.CreateToken(t.Context(), graceID, "phone", "write")
 	require.NoError(t, err, "a name is unique per user")
 
-	_, laptop, err := f.svc.CreateToken(t.Context(), f.user, "laptop", "write")
+	lt, laptop, err := f.svc.CreateToken(t.Context(), f.user, "laptop", "write")
 	require.NoError(t, err)
 
 	*f.clock = f.clock.Add(time.Hour)
@@ -430,12 +430,12 @@ func TestTokens(t *testing.T) {
 	c, ok, err := f.svc.Bearer(t.Context(), text)
 	require.NoError(t, err)
 	require.True(t, ok)
-	assert.Equal(t, module.Caller{UserID: f.user, Source: "phone", Write: false}, c)
+	assert.Equal(t, module.Caller{UserID: f.user, Source: "phone", TokenID: tok.ID, Write: false}, c)
 
 	c, ok, err = f.svc.Bearer(t.Context(), laptop)
 	require.NoError(t, err)
 	require.True(t, ok)
-	assert.Equal(t, module.Caller{UserID: f.user, Source: "laptop", Write: true}, c)
+	assert.Equal(t, module.Caller{UserID: f.user, Source: "laptop", TokenID: lt.ID, Write: true}, c)
 
 	cookie, err := f.login(t, "ada", password, "192.0.2.1")
 	require.NoError(t, err)

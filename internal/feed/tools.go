@@ -1,0 +1,48 @@
+package feed
+
+import (
+	"context"
+
+	"github.com/mhersson/recallsynapsis/internal/module"
+)
+
+// tools are the module's MCP tools. Their descriptions carry all the guidance
+// a client gets, since a gateway such as Portal relays neither annotations
+// nor instructions.
+func (f feed) tools() []module.Tool {
+	return []module.Tool{
+		module.NewTool("create_feed_post", "Publish a story to the owner's private feed: what a publication reported, "+
+			"and apart from it what it suggests for one of the owner's projects or for a new one. "+
+			"Only the API token the owner made the feed's writer may call it. "+
+			"key is the publication's stable key. A call whose key, or, with no predecessor, whose url the feed has already "+
+			"gives that story with created false and changes nothing, so a call may be sent again. "+
+			"url is the canonical source and sources the other reports, each an http or https address; "+
+			"tracking arguments are dropped and a YouTube video is kept as its watch page. "+
+			"headline and summary say what was reported, and proposal alone what you suggest: "+
+			"area is the project's slug or name, left out for a new project, with feature, rationale and an experiment. "+
+			"media is a link with its alt text, or an image already on this server, by its path under /api/. "+
+			"A substantial update is a new story with its own key that gives the old one's story_id as predecessor; the old one stays as it is.",
+			module.Write, f.create),
+		module.NewTool("list_feed_posts", "List the owner's feed in Latest order: the newest published first, 20 a page unless limit says up to 50. "+
+			"area keeps it to one project, by its slug or name, or to the stories that propose a new project with personal; "+
+			"from and to keep it to days published, YYYY-MM-DD; query to stories that hold its words. "+
+			"next is the story_id to give as before for the next page, and empty at the last.",
+			module.Read, f.list),
+		module.NewTool("get_feed_post", "Read one story of the owner's feed in full by its story_id: "+
+			"its facts and sources, its proposal and the project it is for, its discussion in order, and what links to it.",
+			module.Read, f.getPost),
+	}
+}
+
+type getIn struct {
+	StoryID string `json:"story_id" jsonschema:"the story's id, a decimal such as 42, as a string"`
+}
+
+func (f feed) getPost(ctx context.Context, in getIn) (detail, error) {
+	id, err := parseID("story_id", in.StoryID)
+	if err != nil {
+		return detail{}, err
+	}
+
+	return f.read(ctx, id)
+}

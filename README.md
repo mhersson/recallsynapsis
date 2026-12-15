@@ -175,19 +175,26 @@ session renames a project or archives one.
   proposes for one of their projects or a new one, an update naming the story
   it updates; the owner's bookmark and vote on each and whether its discussion
   is closed; their preferences among publishers; and each story's discussion,
-  where an agent's reply answers one of the owner's comments. It has no REST
-  route, MCP tool or page, so on or off it shows nothing.
+  where an agent's reply answers one of the owner's comments. The owner's
+  session and the one API token the configuration names as the feed's writer
+  publish a story, at `POST /api/feed` or with the MCP tool
+  `create_feed_post`, once per publication key and address: sent again, it
+  gives the story it made. Every token of the owner reads the feed, newest
+  published first, at `GET /api/feed` and with `list_feed_posts`, and one
+  story in full, with its discussion, at `GET /api/feed/{id}` and with
+  `get_feed_post`. It has no page yet.
 - Its search, in the web app, at `GET /api/search` and as the MCP tool
   `search`, asks every module switched on. Notes finds the notes, archived or
   not, that hold every word given, in their title, body or tags, Tasks the
   tasks, done or open, that hold them in their title or notes, Calendar the
-  events that hold them in their title, description or where, and Knowledge
-  the decisions, standing or replaced, that hold them in their line, why or
-  source; part of a word is enough. The MCP tool `list_areas` lists the areas, each with the
-  first paragraph of its brief, and gives one area it is given, an archived
-  project too, with its brief whole, and `update_area` replaces an area's
-  brief. As a client connects, the server tells it to read what is kept of a
-  project when a discussion of the project begins.
+  events that hold them in their title, description or where, Knowledge the
+  decisions, standing or replaced, that hold them in their line, why or
+  source, and Feed the stories that hold them in their facts, tags or
+  proposal; part of a word is enough. The MCP tool `list_areas` lists the
+  areas, each with the first paragraph of its brief, and gives one area it is
+  given, an archived project too, with its brief whole, and `update_area`
+  replaces an area's brief. As a client connects, the server tells it to read
+  what is kept of a project when a discussion of the project begins.
 - It backs itself up every night, into a directory you name.
 
 ## What it needs

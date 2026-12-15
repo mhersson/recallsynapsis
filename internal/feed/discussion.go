@@ -6,6 +6,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"strconv"
 	"strings"
 	"time"
 
@@ -143,16 +144,16 @@ type say struct {
 
 // comment is one turn of a story's discussion.
 type comment struct {
-	ID      int64      `json:"id"`
-	Story   module.Ref `json:"story"`
-	Kind    string     `json:"kind"`   // "owner" for the session cookie, else "agent"
-	Author  string     `json:"author"` // "web" or a token's name
-	Label   string     `json:"label"`
-	Body    string     `json:"body"`
-	Parent  int64      `json:"parent"`  // 0 for none
-	Answers int64      `json:"answers"` // 0 for none
-	Key     string     `json:"request_key"`
-	At      time.Time  `json:"at"`
+	ID      int64     `json:"id"`
+	StoryID string    `json:"story_id"`
+	Kind    string    `json:"kind"`   // "owner" for the session cookie, else "agent"
+	Author  string    `json:"author"` // "web" or a token's name
+	Label   string    `json:"label"`
+	Body    string    `json:"body"`
+	Parent  int64     `json:"parent"`  // 0 for none
+	Answers int64     `json:"answers"` // 0 for none
+	Key     string    `json:"request_key"`
+	At      time.Time `json:"at"`
 }
 
 // commentColumns are a comment's, in the order scanComment reads them.
@@ -169,7 +170,7 @@ func scanComment(sc interface{ Scan(dest ...any) error }) (comment, error) {
 		return comment{}, err
 	}
 
-	c.Story, c.At = module.NewRef(name, story), time.UnixMilli(at).UTC()
+	c.StoryID, c.At = strconv.FormatInt(story, 10), time.UnixMilli(at).UTC()
 
 	return c, nil
 }
@@ -208,7 +209,7 @@ func (f feed) comment(ctx context.Context, id int64, s say) (comment, error) {
 	}
 
 	ref := module.NewRef(name, id)
-	want := comment{Story: ref, Kind: kind, Author: c.Source, Label: s.Label, Body: s.Body, Parent: s.Parent, Answers: s.Answers, Key: s.Key}
+	want := comment{StoryID: strconv.FormatInt(id, 10), Kind: kind, Author: c.Source, Label: s.Label, Body: s.Body, Parent: s.Parent, Answers: s.Answers, Key: s.Key}
 
 	var out comment
 

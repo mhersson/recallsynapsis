@@ -1,4 +1,4 @@
-import type { Area, Hit, Linked, Session, Token } from '../api/types.ts'
+import type { Area, Hit, Linked, Session, Story, Token } from '../api/types.ts'
 import type { Wording } from '../pages/Projects/Brief.tsx'
 import type { Now as CalendarNow, Full as CalendarEvent, Kinds as CalendarKinds, Occurrence, Page as CalendarPage } from '../modules/calendar/api.ts'
 import { fieldsOf, type Decision, type Full, type Wording as Worded } from '../modules/knowledge/api.ts'
@@ -1055,3 +1055,50 @@ export const EVENTS: Series[] = (
     { title: 'Tilsyn på hytta', area: 'hytta', where: 'Sjusjøen', starts: '2026-11-28T10:00', ends: '2026-11-28T14:00', repeats: 'weekly', until: '2027-03-27' },
   ] as (Omit<Series, 'id' | 'area'> & { area?: string })[]
 ).map((e, i) => ({ id: i + 1, area: 'personal', ...e }))
+
+// The feed as GET /api/feed lists it, newest published first: a story that proposes a new project, and one that proposes an
+// experiment for recallsynapsis, with a video to open at YouTube. The writer published both the evening before the fixed day.
+export const STORIES: Story[] = [
+  {
+    story_id: '2',
+    ref: 'feed:2',
+    key: 'hn-soil-sensors',
+    headline: 'Cheap soil sensors go open hardware',
+    summary: 'A maker publishes the boards and the firmware of a soil sensor that costs under 5 EUR, with a radio that lasts a winter.',
+    publisher: 'Hacker News',
+    url: 'https://news.ycombinator.com/item?id=4242',
+    published: '2026-11-22',
+    sources: [],
+    tags: ['hardware', 'sensors'],
+    proposal: { feature: 'A sensor network for the cabin', rationale: 'Open boards make ten sensors cheap enough to try, and the cabin stands empty all week.' },
+    predecessor: null,
+    successor: null,
+    created_by: 'claude',
+    ingested_at: oslo('2026-11-22', '21:05'),
+    feedback: { bookmarked_at: null, vote: 0, voted_at: null, closed_at: null },
+  },
+  {
+    story_id: '1',
+    ref: 'feed:1',
+    key: 'lwn-sqlite-wal2',
+    headline: 'SQLite adds a second write-ahead log',
+    summary: 'The **wal2** mode switches between two logs, so a checkpoint never waits for a reader to finish.',
+    publisher: 'LWN',
+    url: 'https://lwn.net/Articles/990001/',
+    published: '2026-11-20',
+    sources: [{ publisher: 'SQLite Forum', url: 'https://sqlite.org/forum/forumpost/1' }],
+    tags: ['databases', 'sqlite'],
+    media: { kind: 'link', url: 'https://www.youtube.com/watch?v=dQw4w9WgXcQ', alt: 'The talk that announced it', video: true },
+    proposal: {
+      area: 'recallsynapsis',
+      feature: 'Try wal2 for the event stream’s writes',
+      rationale: 'A checkpoint holds the writers back while a long search reads.',
+      experiment: 'Run a copy of the database on wal2 for a week and compare the slowest writes.',
+    },
+    predecessor: null,
+    successor: null,
+    created_by: 'claude',
+    ingested_at: oslo('2026-11-22', '21:00'),
+    feedback: { bookmarked_at: null, vote: 0, voted_at: null, closed_at: null },
+  },
+]

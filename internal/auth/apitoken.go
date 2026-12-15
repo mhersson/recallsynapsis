@@ -114,7 +114,7 @@ func (a *Service) Bearer(ctx context.Context, text string) (module.Caller, bool,
 	)
 
 	err := a.store.QueryRowContext(ctx, `UPDATE api_tokens SET last_used_at = ? WHERE token_hash = ?
-		RETURNING user_id, name, access`, a.now().UnixMilli(), hashToken(text)).Scan(&c.UserID, &c.Source, &access)
+		RETURNING id, user_id, name, access`, a.now().UnixMilli(), hashToken(text)).Scan(&c.TokenID, &c.UserID, &c.Source, &access)
 	if errors.Is(err, sql.ErrNoRows) {
 		return module.Caller{}, false, nil
 	}

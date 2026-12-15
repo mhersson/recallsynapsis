@@ -1,20 +1,28 @@
 // Package feed keeps each user's private stories: what a publication reported,
 // its facts, and apart from them what it proposes for one of the user's
 // projects or a new one, with an explicit predecessor for a substantial
-// update. Beside the stories it keeps the owner's feedback on each, their
-// preferences among publishers, and each story's discussion between the
-// owner and an agent. It owns the tables stories, story_sources, story_tags,
-// story_feedback, feed_preferences and story_comments.
+// update. The owner's session and the one API token the configuration trusts
+// as the writer publish a story, once per publication key and source address,
+// and every token of the owner reads, lists and searches them. Beside the
+// stories it keeps the owner's feedback on each, their preferences among
+// publishers, and each story's discussion between the owner and an agent. It
+// owns the tables stories, story_sources, story_tags, story_feedback,
+// feed_preferences, story_comments and stories_fts.
 package feed
 
 import (
+	"cmp"
 	"context"
 	"database/sql"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net/http"
 	"net/url"
+	"path"
+	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 	"unicode"
@@ -29,7 +37,8 @@ import (
 // names another of the owner's carries the owner's id in a composite foreign
 // key, so the database itself refuses a reference across owners or, for a
 // comment, across stories. A day is text, YYYY-MM-DD; a moment is Unix
-// milliseconds.
+// milliseconds. The search index keeps no copy of the text, which a hit reads
+// from the story, and a story leaves it as it goes with its user.
 var migrations = []store.Migration{{Version: 1, SQL: `
 CREATE TABLE stories (
 	id              INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -114,41 +123,98 @@ CREATE TABLE story_comments (
 );
 
 CREATE INDEX story_comments_thread ON story_comments (story_id, parent_id);
+`}, {Version: 2, SQL: `
+CREATE INDEX stories_latest ON stories (user_id, published DESC, id DESC);
+
+CREATE INDEX stories_url ON stories (user_id, url);
+
+CREATE VIRTUAL TABLE stories_fts USING fts5 (headline, summary, publisher, tags, feature, rationale, experiment,
+	tokenize = 'trigram', content = '', contentless_delete = 1);
+
+INSERT INTO stories_fts (rowid, headline, summary, publisher, tags, feature, rationale, experiment)
+	SELECT id, headline, summary, publisher, coalesce((SELECT group_concat(tag, ' ') FROM story_tags WHERE story_id = s.id), ''),
+		feature, rationale, experiment FROM stories s;
+
+CREATE TRIGGER stories_fts_delete AFTER DELETE ON stories BEGIN
+	DELETE FROM stories_fts WHERE rowid = old.id;
+END;
 `}}
 
 const (
 	name = "feed"
 
-	maxLine    = 200  // a key, a headline, a publisher, a feature, a label
-	maxURL     = 500  // a URL and an alt text
-	maxText    = 4000 // a summary, a rationale, an experiment, a comment
-	maxSources = 20
-	maxTags    = 20
-	maxTag     = 40
-	page       = 50 // the stories a list gives at most
+	maxLine     = 200  // a key, a headline, a publisher, a feature, a label
+	maxURL      = 500  // a URL and an alt text
+	maxText     = 4000 // a summary, a rationale, an experiment, a comment
+	maxSources  = 20
+	maxTags     = 20
+	maxTag      = 40
+	maxPage     = 50 // the stories a list gives at most
+	defaultPage = 20 // the stories a list gives unless asked for another number
+	maxHits     = 50
+
+	// watch begins the address of a YouTube video, as canonical writes it.
+	watch = "https://www.youtube.com/watch?v="
+	// areaOf is a story's project, or for a new project its owner's personal
+	// area, where a search, a list and a hit place it.
+	areaOf = `coalesce(s.area_id, (SELECT id FROM areas WHERE user_id = s.user_id AND kind = 'personal'))`
 )
+
+// settings are the module's keys of [modules.feed] beside enabled.
+type settings struct {
+	// WriterToken is the id of the one API token that publishes, as the
+	// token's owner, or 0 for none. No id is given twice, so a token made
+	// later under the same name is not the writer.
+	WriterToken int64 `toml:"writer_token"`
+}
+
+// Check refuses an id no token has.
+func (s *settings) Check() error {
+	if s.WriterToken < 0 {
+		return fmt.Errorf("writer_token: %d is no token's id; 0 names none", s.WriterToken)
+	}
+
+	return nil
+}
 
 type feed struct {
 	module.Deps
+	settings *settings
 }
 
-// New builds the feed module: its schema alone, so neither a session with it
-// on nor one with it off is offered a route, a tool or a job of it.
-func New(module.Deps) module.Module {
-	return module.Module{Name: name, Migrations: migrations}
+// New builds the feed module.
+func New(d module.Deps) module.Module {
+	return feed{d, &settings{}}.build()
+}
+
+// build gives the module of f, whose settings its table is decoded into.
+func (f feed) build() module.Module {
+	return module.Module{
+		Name:       name,
+		Settings:   f.settings,
+		Migrations: migrations,
+		Search:     f.search,
+		Resolve:    f.resolve,
+		Tools:      f.tools(),
+		Routes: []module.Route{
+			{Pattern: "GET /api/feed", Access: module.Read, Serve: f.serveList},
+			{Pattern: "POST /api/feed", Access: module.Write, Serve: f.servePost},
+			{Pattern: "GET /api/feed/{id}", Access: module.Read, Serve: f.serveGet},
+		},
+	}
 }
 
 // facts are what a publication reported.
 type facts struct {
-	Key       string   `json:"key"` // stable; unique among the owner's stories
+	Key       string   `json:"key" jsonschema:"the publication's stable key, unique among the owner's stories"`
 	Headline  string   `json:"headline"`
-	Summary   string   `json:"summary"` // Markdown
+	Summary   string   `json:"summary" jsonschema:"what was reported, in Markdown"`
 	Publisher string   `json:"publisher"`
-	URL       string   `json:"url"`       // the canonical source
-	Published string   `json:"published"` // YYYY-MM-DD
-	Sources   []source `json:"sources"`   // the supplemental ones, in their order
-	Tags      []string `json:"tags"`
-	Media     *media   `json:"media"`
+	URL       string   `json:"url" jsonschema:"the canonical source, an http or https address"`
+	Published string   `json:"published" jsonschema:"the day it was published, YYYY-MM-DD"`
+	Sources   []source `json:"sources,omitzero" jsonschema:"other reports of the same news, in their order"`
+	Tags      []string `json:"tags,omitzero"`
+	Media     *media   `json:"media,omitzero"`
 }
 
 // source is a supplemental report of the same news.
@@ -159,43 +225,53 @@ type source struct {
 
 // media is a link or an image the story shows, with its alt text.
 type media struct {
-	Kind string `json:"kind"` // "link" or "image"
+	Kind string `json:"kind" jsonschema:"link, an http or https address a click opens, or image, a path of this server under /api/"`
 	URL  string `json:"url"`
-	Alt  string `json:"alt"`
+	Alt  string `json:"alt" jsonschema:"what it shows, in words"`
+}
+
+// shown is media as a story is read with it. A page opens a video at YouTube
+// and never plays it, so a link says when it is one.
+type shown struct {
+	media
+	Video bool `json:"video"`
 }
 
 // proposal is what a story suggests for the owner's projects.
 type proposal struct {
-	Area       string `json:"area"` // a project's slug, or "" for a new project
-	Feature    string `json:"feature"`
-	Rationale  string `json:"rationale"`
-	Experiment string `json:"experiment"`
+	Area       string `json:"area,omitempty" jsonschema:"the slug or the name of the project it is for; left out, it proposes a new project"`
+	Feature    string `json:"feature" jsonschema:"what to build or try, one line"`
+	Rationale  string `json:"rationale" jsonschema:"why, in Markdown"`
+	Experiment string `json:"experiment,omitempty" jsonschema:"a small experiment that would tell, in Markdown"`
 }
 
-// draft is a story to make. Its Area names a project by its slug or its name.
+// draft is a story to publish.
 type draft struct {
 	facts
-	Proposal    proposal   `json:"proposal"`
-	Predecessor module.Ref `json:"predecessor"` // the story this one substantially updates, or ""
+	Proposal    proposal `json:"proposal"`
+	Predecessor string   `json:"predecessor,omitempty" jsonschema:"the story_id of the owner's story this one substantially updates"`
 }
 
 // story is a story as it is read, with the owner's feedback on it.
 type story struct {
-	ID  int64      `json:"id"`
-	Ref module.Ref `json:"ref"`
+	ID      int64      `json:"-"`
+	StoryID string     `json:"story_id"` // ID in decimal
+	Ref     module.Ref `json:"ref"`
 	facts
+	Media       *shown    `json:"media,omitzero"` // in place of the facts' own
 	Proposal    proposal  `json:"proposal"`
 	Predecessor *line     `json:"predecessor"`
 	Successor   *line     `json:"successor"`
-	CreatedBy   string    `json:"created_by"` // "web" or a token's name
+	CreatedBy   string    `json:"created_by"` // "web" or the writer token's name
 	IngestedAt  time.Time `json:"ingested_at"`
 	Feedback    feedback  `json:"feedback"`
+	AreaID      int64     `json:"-"` // as areaOf gives it
 }
 
 // line is a story as another names it.
 type line struct {
-	Ref      module.Ref `json:"ref"`
-	Headline string     `json:"headline"`
+	StoryID  string `json:"story_id"`
+	Headline string `json:"headline"`
 }
 
 // feedback is the owner's own on a story; each moment is null while it does not hold.
@@ -204,6 +280,27 @@ type feedback struct {
 	Vote         int        `json:"vote"` // 1, 0 or -1
 	VotedAt      *time.Time `json:"voted_at"`
 	ClosedAt     *time.Time `json:"closed_at"` // when its discussion was closed
+}
+
+// posted is the story a publication gives.
+type posted struct {
+	story
+	Created bool `json:"created"` // false when the story was had already
+}
+
+// detail is a story read in full.
+type detail struct {
+	story
+	Area       *area         `json:"area"`   // the project it proposes for, or null for a new project
+	Thread     []comment     `json:"thread"` // its discussion, as thread gives it
+	LinkedFrom []module.Item `json:"linked_from"`
+}
+
+// area is a project as a story read in full names it.
+type area struct {
+	Slug     string `json:"slug"`
+	Name     string `json:"name"`
+	Archived bool   `json:"archived"`
 }
 
 // clean trims *s and refuses it unless it is least to most characters with no
@@ -225,18 +322,102 @@ func clean(field string, s *string, least, most int, multiline bool) error {
 	return fmt.Errorf("%s is one line of %d to %d characters: %w", field, least, most, store.ErrInvalid)
 }
 
-// cleanURL trims *s and refuses it unless it is an http or https address with
-// a host and no user, so no link it makes runs a script or carries a password.
+// cleanURL refuses *s unless it is an http or https address with a host and
+// no user, so no link it makes runs a script or carries a password, and
+// writes it as canonical does.
 func cleanURL(field string, s *string) error {
 	*s = strings.TrimSpace(*s)
 
 	u, err := url.Parse(*s)
-	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" || u.User != nil ||
+	if err == nil && (u.Scheme == "http" || u.Scheme == "https") && u.Host != "" && u.User == nil && !strings.ContainsFunc(*s, unicode.IsSpace) {
+		if *s = canonical(u); utf8.RuneCountInString(*s) <= maxURL {
+			return nil
+		}
+	}
+
+	return fmt.Errorf("%s is an http or https address of at most %d characters, with no user: %w", field, maxURL, store.ErrInvalid)
+}
+
+// cleanImage refuses *s unless it is a clean path of this server under /api/,
+// so a page shows the image from its own origin, behind the owner's access.
+func cleanImage(s *string) error {
+	*s = strings.TrimSpace(*s)
+
+	u, err := url.Parse(*s)
+	if err != nil || u.Scheme != "" || u.Host != "" || !strings.HasPrefix(*s, "/api/") || path.Clean(u.Path) != u.Path ||
 		utf8.RuneCountInString(*s) > maxURL || strings.ContainsFunc(*s, unicode.IsSpace) {
-		return fmt.Errorf("%s is an http or https address of at most %d characters, with no user: %w", field, maxURL, store.ErrInvalid)
+		return fmt.Errorf("an image's url is a path of this server under /api/ of at most %d characters, such as /api/notes/1/files/2: %w",
+			maxURL, store.ErrInvalid)
 	}
 
 	return nil
+}
+
+// tracking are the query arguments that tell only where a reader came from,
+// beside each that begins with utm_.
+var tracking = []string{"fbclid", "gclid", "dclid", "gbraid", "wbraid", "msclkid", "yclid", "twclid", "igshid", "mc_cid", "mc_eid", "mkt_tok", "_hsenc", "_hsmi"}
+
+// videoID is the form of a YouTube video's id.
+var videoID = regexp.MustCompile(`^[A-Za-z0-9_-]{11}$`)
+
+// canonical writes u as one address however it was shared: its host in lower
+// case, a YouTube video as its watch page with its start time alone, and any
+// other address with its query arguments in their order but the tracking ones.
+func canonical(u *url.URL) string {
+	u.Host = strings.ToLower(u.Host)
+
+	if id := video(u); id != "" {
+		if t := u.Query().Get("t"); t != "" {
+			return watch + id + "&t=" + url.QueryEscape(t)
+		}
+
+		return watch + id
+	}
+
+	var kept []string
+
+	for part := range strings.SplitSeq(u.RawQuery, "&") {
+		key, _, _ := strings.Cut(part, "=")
+		key, _ = url.QueryUnescape(key)
+
+		if key = strings.ToLower(key); part != "" && !strings.HasPrefix(key, "utm_") && !slices.Contains(tracking, key) {
+			kept = append(kept, part)
+		}
+	}
+
+	u.RawQuery = strings.Join(kept, "&")
+
+	return u.String()
+}
+
+// video gives the id of the YouTube video u is an address of, or "".
+func video(u *url.URL) string {
+	var id string
+
+	switch strings.TrimPrefix(u.Host, "www.") {
+	case "youtu.be":
+		id = strings.TrimPrefix(u.Path, "/")
+	case "youtube.com", "m.youtube.com", "youtube-nocookie.com":
+		switch kind, rest, _ := strings.Cut(strings.TrimPrefix(u.Path, "/"), "/"); kind {
+		case "watch":
+			id = u.Query().Get("v")
+		case "shorts", "embed", "live", "v":
+			id = rest
+		}
+	}
+
+	if !videoID.MatchString(id) {
+		return ""
+	}
+
+	return id
+}
+
+// isDay reports whether s is a date, YYYY-MM-DD.
+func isDay(s string) bool {
+	d, err := time.Parse(time.DateOnly, s)
+
+	return err == nil && d.Format(time.DateOnly) == s
 }
 
 // check cleans d and refuses what no story may hold.
@@ -264,7 +445,7 @@ func (d *draft) check() error {
 		return err
 	}
 
-	if p, err := time.Parse(time.DateOnly, d.Published); err != nil || p.Format(time.DateOnly) != d.Published {
+	if !isDay(d.Published) {
 		return fmt.Errorf("published %q is not a date, YYYY-MM-DD: %w", d.Published, store.ErrInvalid)
 	}
 
@@ -304,11 +485,18 @@ func (d *draft) check() error {
 	d.Tags = slices.Compact(d.Tags)
 
 	if m := d.Media; m != nil {
-		if m.Kind != "link" && m.Kind != "image" {
-			return fmt.Errorf("media kind %q is neither link nor image: %w", m.Kind, store.ErrInvalid)
+		var err error
+
+		switch m.Kind {
+		case "link":
+			err = cleanURL("media url", &m.URL)
+		case "image":
+			err = cleanImage(&m.URL)
+		default:
+			err = fmt.Errorf("media kind %q is neither link nor image: %w", m.Kind, store.ErrInvalid)
 		}
 
-		if err := cleanURL("media url", &m.URL); err != nil {
+		if err != nil {
 			return err
 		}
 
@@ -323,7 +511,7 @@ func (d *draft) check() error {
 const (
 	columns = `s.id, s.publication_key, s.headline, s.summary, s.publisher, s.url, s.published, s.ingested_at, s.created_by,
 		s.media_kind, s.media_url, s.media_alt, coalesce(a.slug, ''), s.feature, s.rationale, s.experiment,
-		p.id, p.headline, n.id, n.headline, f.bookmarked_at, coalesce(f.vote, 0), f.voted_at, f.closed_at,
+		p.id, p.headline, n.id, n.headline, f.bookmarked_at, coalesce(f.vote, 0), f.voted_at, f.closed_at, ` + areaOf + `,
 		(SELECT json_group_array(json_object('publisher', publisher, 'url', url) ORDER BY position) FROM story_sources WHERE story_id = s.id),
 		(SELECT json_group_array(tag ORDER BY tag) FROM story_tags WHERE story_id = s.id)`
 	joined = `stories s LEFT JOIN areas a ON a.id = s.area_id LEFT JOIN stories p ON p.id = s.predecessor
@@ -344,7 +532,7 @@ func scan(sc interface{ Scan(dest ...any) error }) (story, error) {
 
 	err := sc.Scan(&s.ID, &s.Key, &s.Headline, &s.Summary, &s.Publisher, &s.URL, &s.Published, &ingested, &s.CreatedBy,
 		&kind, &mediaURL, &alt, &s.Proposal.Area, &s.Proposal.Feature, &s.Proposal.Rationale, &s.Proposal.Experiment,
-		&prev, &prevLine, &next, &nextLine, &bookmarked, &s.Feedback.Vote, &voted, &closed, &sources, &tags)
+		&prev, &prevLine, &next, &nextLine, &bookmarked, &s.Feedback.Vote, &voted, &closed, &s.AreaID, &sources, &tags)
 	if err != nil {
 		return story{}, err
 	}
@@ -357,22 +545,36 @@ func scan(sc interface{ Scan(dest ...any) error }) (story, error) {
 		return story{}, err
 	}
 
-	s.Ref, s.IngestedAt = module.NewRef(name, s.ID), time.UnixMilli(ingested).UTC()
+	s.StoryID, s.Ref, s.IngestedAt = strconv.FormatInt(s.ID, 10), module.NewRef(name, s.ID), time.UnixMilli(ingested).UTC()
 	s.Feedback.BookmarkedAt, s.Feedback.VotedAt, s.Feedback.ClosedAt = moment(bookmarked), moment(voted), moment(closed)
 
 	if kind != "" {
-		s.Media = &media{kind, mediaURL, alt}
+		s.Media = &shown{media{kind, mediaURL, alt}, strings.HasPrefix(mediaURL, watch)}
 	}
 
 	if prev.Valid {
-		s.Predecessor = &line{module.NewRef(name, prev.Int64), prevLine.String}
+		s.Predecessor = &line{strconv.FormatInt(prev.Int64, 10), prevLine.String}
 	}
 
 	if next.Valid {
-		s.Successor = &line{module.NewRef(name, next.Int64), nextLine.String}
+		s.Successor = &line{strconv.FormatInt(next.Int64, 10), nextLine.String}
 	}
 
 	return s, nil
+}
+
+// holds reports whether s holds each word of words that is too short for the index.
+func (s story) holds(words store.Words) bool {
+	return words.Holds(s.Headline, s.Summary, s.Publisher, strings.Join(s.Tags, " "), s.Proposal.Feature, s.Proposal.Rationale, s.Proposal.Experiment)
+}
+
+// state is "updated" once another story updates s, else "".
+func (s story) state() string {
+	if s.Successor != nil {
+		return "updated"
+	}
+
+	return ""
 }
 
 // moment is the time of Unix milliseconds ms in UTC, or nil for none.
@@ -386,60 +588,82 @@ func moment(ms sql.NullInt64) *time.Time {
 	return &t
 }
 
-// create makes d a story of the caller, ingested now, and gives it as read.
-// Its proposal names a project of the caller's that is not archived, or none
-// for a new project, and its predecessor a story of the caller's that no
-// other story updates yet.
-func (f feed) create(ctx context.Context, d draft) (story, error) {
-	c, _ := module.CallerFrom(ctx)
-
-	if err := d.check(); err != nil {
-		return story{}, err
+// parseID gives the id a story_id names: a positive decimal, written as it is read.
+func parseID(field, s string) (int64, error) {
+	id, err := strconv.ParseInt(s, 10, 64)
+	if err != nil || id < 1 || strconv.FormatInt(id, 10) != s {
+		return 0, fmt.Errorf("%s %q is not a story_id, a positive decimal such as \"42\": %w", field, s, store.ErrInvalid)
 	}
 
-	var area, predecessor int64
+	return id, nil
+}
+
+// create publishes d as a story of the caller, ingested now, unless the caller
+// has one of its key, or, when it updates none, of its canonical address: then
+// it gives that story as it is, with created false. Only the session cookie and
+// the writer's token publish, so the creator is "web" or the writer's name and
+// never a name another token was given. A proposal names a project of the
+// caller's that is not archived, or none for a new project, and a predecessor
+// a story of the caller's that no other story updates yet.
+func (f feed) create(ctx context.Context, d draft) (posted, error) {
+	c, _ := module.CallerFrom(ctx)
+
+	if c.TokenID != 0 && c.TokenID != f.settings.WriterToken {
+		return posted{}, &module.Refusal{Status: http.StatusForbidden, Text: "only the web app and the API token writer_token names publish a story"}
+	}
+
+	if err := d.check(); err != nil {
+		return posted{}, err
+	}
+
+	var (
+		a           module.Area
+		predecessor int64
+	)
 
 	if d.Proposal.Area != "" {
-		a, err := f.FindArea(ctx, c.UserID, d.Proposal.Area)
-
-		switch {
-		case err != nil:
-			return story{}, err
-		case a.Kind != "project":
-			return story{}, fmt.Errorf("a proposal names a project, or none for a new project: %w", store.ErrInvalid)
-		case a.Archived:
-			return story{}, fmt.Errorf("the project %s is archived and takes no proposal: %w", a.Slug, store.ErrInvalid)
+		var err error
+		if a, err = f.FindArea(ctx, c.UserID, d.Proposal.Area); err != nil {
+			return posted{}, err
 		}
-
-		area = a.ID
 	}
 
 	if d.Predecessor != "" {
 		var err error
-		if predecessor, err = open(d.Predecessor); err != nil {
-			return story{}, err
+		if predecessor, err = parseID("predecessor", d.Predecessor); err != nil {
+			return posted{}, err
 		}
 	}
 
 	var (
-		id int64
-		m  media
+		id      int64
+		created bool
+		m       media
 	)
 
 	if d.Media != nil {
 		m = *d.Media
 	}
 
+	// The write lock is taken as the transaction begins, so a retry sent at the
+	// same time waits for this one and then finds its story.
 	err := f.Store.Tx(ctx, func(tx *sql.Tx) error {
-		var other int64
-
-		err := tx.QueryRowContext(ctx, `SELECT id FROM stories WHERE user_id = ? AND publication_key = ?`, c.UserID, d.Key).Scan(&other)
+		err := tx.QueryRowContext(ctx, `SELECT id FROM stories WHERE user_id = ?1 AND (publication_key = ?2 OR (?3 = 0 AND url = ?4))
+			ORDER BY publication_key = ?2 DESC LIMIT 1`, c.UserID, d.Key, predecessor, d.URL).Scan(&id)
 
 		switch {
 		case err == nil:
-			return fmt.Errorf("the key %q is %s's already: %w", d.Key, module.NewRef(name, other), store.ErrConflict)
+			return nil
 		case !errors.Is(err, sql.ErrNoRows):
 			return fmt.Errorf("feed: create: %w", err)
+		}
+
+		// After the replay, which gives its story whatever became of its project since.
+		switch {
+		case a.ID != 0 && a.Kind != "project":
+			return fmt.Errorf("a proposal names a project, or none for a new project: %w", store.ErrInvalid)
+		case a.Archived:
+			return fmt.Errorf("the project %s is archived and takes no proposal: %w", a.Slug, store.ErrInvalid)
 		}
 
 		if predecessor != 0 {
@@ -454,7 +678,7 @@ func (f feed) create(ctx context.Context, d draft) (story, error) {
 			case err != nil:
 				return fmt.Errorf("feed: create: %w", err)
 			case next.Valid:
-				return fmt.Errorf("story %s is updated already, by %s: %w", d.Predecessor, module.NewRef(name, next.Int64), store.ErrConflict)
+				return fmt.Errorf("story %s is updated already, by %d: %w", d.Predecessor, next.Int64, store.ErrConflict)
 			}
 		}
 
@@ -462,7 +686,7 @@ func (f feed) create(ctx context.Context, d draft) (story, error) {
 			ingested_at, media_kind, media_url, media_alt, area_id, feature, rationale, experiment, predecessor)
 			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, nullif(?, 0), ?, ?, ?, nullif(?, 0)) RETURNING id`,
 			c.UserID, d.Key, c.Source, d.Headline, d.Summary, d.Publisher, d.URL, d.Published, f.Now().UnixMilli(), m.Kind, m.URL, m.Alt,
-			area, d.Proposal.Feature, d.Proposal.Rationale, d.Proposal.Experiment, predecessor).Scan(&id)
+			a.ID, d.Proposal.Feature, d.Proposal.Rationale, d.Proposal.Experiment, predecessor).Scan(&id)
 		if err != nil {
 			return fmt.Errorf("feed: create: %w", err)
 		}
@@ -480,13 +704,27 @@ func (f feed) create(ctx context.Context, d draft) (story, error) {
 			}
 		}
 
+		if _, err := tx.ExecContext(ctx, `INSERT INTO stories_fts (rowid, headline, summary, publisher, tags, feature, rationale, experiment)
+			VALUES (?, ?, ?, ?, ?, ?, ?, ?)`, id, d.Headline, d.Summary, d.Publisher, strings.Join(d.Tags, " "), d.Proposal.Feature,
+			d.Proposal.Rationale, d.Proposal.Experiment); err != nil {
+			return fmt.Errorf("feed: create: %w", err)
+		}
+
+		created = true
+
 		return nil
 	})
 	if err != nil {
-		return story{}, err
+		return posted{}, err
 	}
 
-	return f.get(ctx, id)
+	if created {
+		f.Changed(ctx, module.Change{Module: name, Kind: "story", ID: id, Area: a.ID, StoryID: strconv.FormatInt(id, 10)})
+	}
+
+	s, err := f.get(ctx, id)
+
+	return posted{s, created}, err
 }
 
 // get gives the caller's story with the id.
@@ -495,7 +733,7 @@ func (f feed) get(ctx context.Context, id int64) (story, error) {
 
 	s, err := scan(f.Store.QueryRowContext(ctx, `SELECT `+columns+` FROM `+joined+` WHERE s.user_id = ? AND s.id = ?`, c.UserID, id))
 	if errors.Is(err, sql.ErrNoRows) {
-		return story{}, fmt.Errorf("story %s: %w", module.NewRef(name, id), store.ErrNotFound)
+		return story{}, fmt.Errorf("story %d: %w", id, store.ErrNotFound)
 	}
 
 	if err != nil {
@@ -505,54 +743,147 @@ func (f feed) get(ctx context.Context, id int64) (story, error) {
 	return s, nil
 }
 
-// list gives the caller's stories, of the project area names when it names
-// one, the newest ingested first: at most a page of them, older than the
-// story before when it is not 0.
-func (f feed) list(ctx context.Context, area string, before int64) ([]story, error) {
-	c, _ := module.CallerFrom(ctx)
-
-	var areaID int64
-
-	if area != "" {
-		a, err := f.FindArea(ctx, c.UserID, area)
-		if err != nil {
-			return nil, err
-		}
-
-		areaID = a.ID
+// read gives the caller's story with the id in full: with the project it
+// proposes for, its discussion and the items that link to it.
+func (f feed) read(ctx context.Context, id int64) (detail, error) {
+	s, err := f.get(ctx, id)
+	if err != nil {
+		return detail{}, err
 	}
 
-	rs, err := f.Store.QueryContext(ctx, `SELECT `+columns+` FROM `+joined+` WHERE s.user_id = ?1 AND (?2 = 0 OR s.area_id = ?2)
-		AND (?3 = 0 OR s.id < ?3) ORDER BY s.id DESC LIMIT ?4`, c.UserID, areaID, before, page)
+	out := detail{story: s}
+
+	if s.Proposal.Area != "" {
+		c, _ := module.CallerFrom(ctx)
+
+		a, err := f.FindArea(ctx, c.UserID, s.Proposal.Area)
+		if err != nil {
+			return detail{}, err
+		}
+
+		out.Area = &area{a.Slug, a.Name, a.Archived}
+	}
+
+	if out.Thread, err = f.thread(ctx, id); err != nil {
+		return detail{}, err
+	}
+
+	refs, err := f.LinksTo(ctx, s.Ref)
 	if err != nil {
-		return nil, fmt.Errorf("feed: list: %w", err)
+		return detail{}, err
+	}
+
+	out.LinkedFrom, err = f.Items(ctx, refs)
+
+	return out, err
+}
+
+// filter is what a list asks for; each field may be left out.
+type filter struct {
+	Area   string `json:"area,omitempty" jsonschema:"the slug or the name of a project, or personal for the stories that propose a new project"`
+	From   string `json:"from,omitempty" jsonschema:"the first day published, YYYY-MM-DD"`
+	To     string `json:"to,omitempty" jsonschema:"the last day published, YYYY-MM-DD"`
+	Query  string `json:"query,omitempty" jsonschema:"words each story holds in its facts, tags or proposal; part of a word is enough"`
+	Before string `json:"before,omitempty" jsonschema:"next, as the page before gives it, to read on"`
+	Limit  int    `json:"limit,omitempty" jsonschema:"the most stories to give, at most 50; 20 when left out"`
+}
+
+// page is one page of Latest.
+type page struct {
+	Stories []story `json:"stories"`
+	Next    string  `json:"next"` // the story_id to give as before for the next page; "" at the last
+}
+
+// list gives a page of the caller's stories in Latest, the newest published
+// first and those of one day the newest made first, of those in keeps:
+// within its area and its days, holding its words, and after the story it
+// names as before. A story was published on its day once and for all, so a
+// page read later goes on from where the one before ended.
+func (f feed) list(ctx context.Context, in filter) (page, error) {
+	c, _ := module.CallerFrom(ctx)
+
+	switch {
+	case in.Limit < 0 || in.Limit > maxPage:
+		return page{}, fmt.Errorf("limit is at most %d: %w", maxPage, store.ErrInvalid)
+	case in.From != "" && !isDay(in.From) || in.To != "" && !isDay(in.To):
+		return page{}, fmt.Errorf("from and to are dates, YYYY-MM-DD: %w", store.ErrInvalid)
+	case in.To != "" && in.To < in.From:
+		return page{}, fmt.Errorf("to %s is before from %s: %w", in.To, in.From, store.ErrInvalid)
+	}
+
+	var (
+		area, before int64
+		day          string
+	)
+
+	if in.Area != "" {
+		a, err := f.FindArea(ctx, c.UserID, in.Area)
+		if err != nil {
+			return page{}, err
+		}
+
+		area = a.ID
+	}
+
+	if in.Before != "" {
+		var err error
+		if before, err = parseID("before", in.Before); err != nil {
+			return page{}, err
+		}
+
+		err = f.Store.QueryRowContext(ctx, `SELECT published FROM stories WHERE user_id = ? AND id = ?`, c.UserID, before).Scan(&day)
+		if errors.Is(err, sql.ErrNoRows) {
+			return page{}, fmt.Errorf("story %d: %w", before, store.ErrNotFound)
+		}
+
+		if err != nil {
+			return page{}, fmt.Errorf("feed: list: %w", err)
+		}
+	}
+
+	words := store.SearchWords(in.Query)
+	query := `SELECT ` + columns + ` FROM ` + joined + ` WHERE s.user_id = ?1 AND ?2 IN (0, ` + areaOf + `)
+		AND s.published >= ?3 AND (?4 = '' OR s.published <= ?4) AND (?5 = 0 OR (s.published, s.id) < (?6, ?5))`
+	args := []any{c.UserID, area, in.From, in.To, before, day}
+
+	if words.Match != "" {
+		query += ` AND s.id IN (SELECT rowid FROM stories_fts WHERE stories_fts MATCH ?7)`
+
+		args = append(args, words.Match)
+	}
+
+	// No LIMIT: a word too short for the index is looked for here, so the
+	// stories are read in their order until one more than a page passes.
+	rs, err := f.Store.QueryContext(ctx, query+` ORDER BY s.published DESC, s.id DESC`, args...)
+	if err != nil {
+		return page{}, fmt.Errorf("feed: list: %w", err)
 	}
 	defer rs.Close()
 
-	out := []story{}
+	out, limit := page{Stories: []story{}}, cmp.Or(in.Limit, defaultPage)
 
 	for rs.Next() {
 		s, err := scan(rs)
 		if err != nil {
-			return nil, fmt.Errorf("feed: list: %w", err)
+			return page{}, fmt.Errorf("feed: list: %w", err)
 		}
 
-		out = append(out, s)
+		if !s.holds(words) {
+			continue
+		}
+
+		if len(out.Stories) == limit {
+			out.Next = out.Stories[limit-1].StoryID
+
+			break
+		}
+
+		out.Stories = append(out.Stories, s)
 	}
 
 	if err := rs.Err(); err != nil {
-		return nil, fmt.Errorf("feed: list: %w", err)
+		return page{}, fmt.Errorf("feed: list: %w", err)
 	}
 
 	return out, nil
-}
-
-// open gives the id of the story ref names.
-func open(ref module.Ref) (int64, error) {
-	mod, id, ok := ref.Split()
-	if !ok || mod != name || id < 1 {
-		return 0, fmt.Errorf("the ref %q is not a story's, which is feed:ID: %w", ref, store.ErrInvalid)
-	}
-
-	return id, nil
 }

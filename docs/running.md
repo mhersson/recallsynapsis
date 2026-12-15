@@ -103,14 +103,22 @@ MCP tool `update_area` alone, make an event through `create_event` alone and
 change one, or one day of one, through `update_event` alone, and add and mend
 decisions through `update_knowledge` alone.
 
+A story of the feed is published by the signed-in session and by one token
+alone, the feed's writer, whose id `writer_token` gives
+([configuration.md](configuration.md#recallsynapsistoml)). `GET /api/tokens`,
+opened in a browser signed in to the web app, gives each token's id. The
+writer publishes as its owner and under its own name, and any other token,
+`write` or not, is refused. An id is never given again, so a token revoked and
+made again under the same name is no writer until `writer_token` names it.
+
 ### The MCP tools
 
 At `/mcp` a client with a token calls the core's three tools and those of each
 module switched on. These are the core's, the tools of notes, those of tasks,
-those of the calendar and those of knowledge, with the mark suggested for each
-in an MCP gateway such as Portal, which keeps the marks in its own
-configuration: a free tool runs at once, and one that needs a tap waits for the
-owner to allow it.
+those of the calendar, those of knowledge and those of the feed, with the mark
+suggested for each in an MCP gateway such as Portal, which keeps the marks in
+its own configuration: a free tool runs at once, and one that needs a tap waits
+for the owner to allow it.
 
 | Tool | Access | What it does | Mark |
 | --- | --- | --- | --- |
@@ -135,6 +143,9 @@ owner to allow it.
 | `update_event` | `write` | changes only what it gives of an event, every day of one that repeats, or with `occurrence` that one day alone | needs a tap |
 | `get_knowledge` | `read` | gives a project's brief whole, with its revision, and each decision that stands as its line, its day and its ref, and how many are replaced, with `full` each in full and with `replaced` the replaced too; or one decision in full, with what it replaced or what replaced it and what links to it | free |
 | `update_knowledge` | `write` | adds and mends 1 to 20 decisions of one project in one package, all or none, with the owner's words kept on every revision it writes | needs a tap |
+| `create_feed_post` | `write` | publishes a story to the feed, for the feed's writer alone: its facts, and apart from them what it proposes for a project or a new one; a key or, with no predecessor, an address the feed has gives that story again, with `created` false | free |
+| `list_feed_posts` | `read` | lists the feed newest published first, 20 a page unless `limit` says up to 50, by project, days published and words, with `next` to read on from | free |
+| `get_feed_post` | `read` | reads one story in full by its `story_id`, with the project it proposes for, its discussion in order and what links to it | free |
 
 `tools/list` gives each input a single type so that clients which cannot read
 a list of types can load all the tools. Omit optional arguments when you
@@ -174,7 +185,7 @@ A call of `create_event` or `update_event` that sets `starts`, `ends` or
 the date, its weekday, the time zone and the ISO week, and nothing is saved. A
 write through a tool records the token's name as what made the change: as the
 `source` of a note's or a task's change, as `by` on the revision of a brief or
-a decision, and as what changed an event last.
+a decision, as what changed an event last, and as what published a story.
 
 As a client connects, the server's instructions tell it in one line, the same
 with any module on or off, to read what is kept of a project first when a
