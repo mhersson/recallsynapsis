@@ -156,6 +156,30 @@ func (fx *fixture) make(t *testing.T, user string, d draft) story {
 	return p.story
 }
 
+// prefer sets the user's preference of the publisher, as their session does.
+func (fx *fixture) prefer(t *testing.T, user, publisher, pref string) {
+	t.Helper()
+
+	_, err := fx.feed.setControls(fx.as(user, "web"), adjust{Sources: []pick{{publisher, pref}}})
+	require.NoError(t, err)
+}
+
+// told gives what the feed told the open pages of changes of the kind, in order.
+func (fx *fixture) told(kind string) []module.Change {
+	fx.mu.Lock()
+	defer fx.mu.Unlock()
+
+	var out []module.Change
+
+	for _, c := range fx.changes {
+		if c.Kind == kind {
+			out = append(out, c)
+		}
+	}
+
+	return out
+}
+
 func (fx *fixture) count(t *testing.T, table string) int {
 	t.Helper()
 
@@ -499,11 +523,14 @@ func TestAStoryIsItsOwnersAlone(t *testing.T) {
 	_, err = fx.feed.thread(grace, s.ID)
 	require.ErrorIs(t, err, store.ErrNotFound)
 
-	require.NoError(t, fx.feed.prefer(fx.as("ada", "web"), "SQLite", "mute"))
+	fx.prefer(t, "ada", "SQLite", "mute")
 
-	prefs, err := fx.feed.preferences(grace)
+	mine, err := fx.feed.readControls(grace)
 	require.NoError(t, err)
-	assert.Empty(t, prefs)
+	assert.Equal(t, controls{Sources: []preference{}}, mine)
+
+	_, err = fx.feed.review(grace, reviewIn{})
+	require.NoError(t, err)
 
 	assert.Equal(t, 0, fx.count(t, "story_feedback")+fx.count(t, "story_comments"), "grace wrote nothing")
 }
@@ -800,31 +827,46 @@ func TestFeedbackKeepsBookmarkVoteAndDiscussionApart(t *testing.T) {
 	require.ErrorIs(t, err, store.ErrNotFound)
 }
 
-func TestAPreferenceIsOfAPublisherInAnyCase(t *testing.T) {
+func TestPreferencesAndTheDiscussionOptInChangeAllOrNoneAndOnceEach(t *testing.T) {
 	t.Parallel()
 
 	fx := newFixture(t)
 	ada := fx.as("ada", "web")
+	set := func(a adjust) (controls, error) { return fx.feed.setControls(ada, a) }
 
-	require.NoError(t, fx.feed.prefer(ada, " SQLite ", "prefer"))
-	require.NoError(t, fx.feed.prefer(ada, "LWN", "mute"))
+	got, err := fx.feed.readControls(ada)
+	require.NoError(t, err)
+	assert.Equal(t, controls{Sources: []preference{}}, got, "no preference, and discussion off until the owner turns it on")
+
+	_, err = set(adjust{Sources: []pick{{" SQLite ", "prefer"}, {"LWN", "mute"}}})
+	require.NoError(t, err)
 
 	fx.now = start.Add(time.Hour)
-	require.NoError(t, fx.feed.prefer(ada, "sqlite", "prefer"))
-
-	got, err := fx.feed.preferences(ada)
+	got, err = set(adjust{Discussion: new(false), Sources: []pick{{"sqlite", "prefer"}}})
 	require.NoError(t, err)
-	assert.Equal(t, []preference{{"LWN", "mute", start}, {"SQLite", "prefer", start}}, got, "setting the one it has changes nothing")
+	assert.Equal(t, controls{Sources: []preference{{pick{"LWN", "mute"}, start}, {pick{"SQLite", "prefer"}, start}}}, got,
+		"a publisher in any case, and setting what it has changes nothing")
+	assert.Len(t, fx.told("preferences"), 1, "told once, of the change alone")
 
-	require.NoError(t, fx.feed.prefer(ada, "SQLITE", "mute"))
-	require.NoError(t, fx.feed.prefer(ada, "lwn", ""))
-
-	got, err = fx.feed.preferences(ada)
+	got, err = set(adjust{Discussion: new(true), Sources: []pick{{"SQLITE", "mute"}, {"lwn", ""}}})
 	require.NoError(t, err)
-	assert.Equal(t, []preference{{"SQLite", "mute", start.Add(time.Hour)}}, got)
+	assert.Equal(t, controls{Discussion: true, Sources: []preference{{pick{"SQLite", "mute"}, start.Add(time.Hour)}}}, got)
 
-	require.ErrorIs(t, fx.feed.prefer(ada, "LWN", "love"), store.ErrInvalid)
-	require.ErrorIs(t, fx.feed.prefer(ada, " ", "mute"), store.ErrInvalid)
+	for _, a := range []adjust{
+		{},
+		{Sources: []pick{{"Ars", "prefer"}, {"LWN", "love"}}},
+		{Discussion: new(false), Sources: []pick{{" ", "mute"}}},
+		{Sources: slices.Repeat([]pick{{"LWN", "mute"}}, maxPicks+1)},
+	} {
+		_, err := set(a)
+		require.ErrorIs(t, err, store.ErrInvalid, "%+v", a)
+	}
+
+	again, err := fx.feed.readControls(ada)
+	require.NoError(t, err)
+	assert.Equal(t, got, again, "a refused change saves nothing of itself")
+	assert.Len(t, fx.told("preferences"), 2)
+	assert.Empty(t, fx.told("comment"), "a setting is no comment")
 }
 
 func TestADiscussionIsThreadedAndEachOwnerTurnIsAnsweredOnce(t *testing.T) {
@@ -997,8 +1039,8 @@ func TestTheDatabaseKeepsEachReferenceWithinItsOwnerAndStory(t *testing.T) {
 	require.NoError(t, err)
 	_, err = fx.feed.react(fx.as("ada", "web"), mine.ID, react{Vote: new(1)})
 	require.NoError(t, err)
-	require.NoError(t, fx.feed.prefer(fx.as("ada", "web"), "p", "mute"))
-	require.NoError(t, fx.feed.prefer(fx.as("grace", "web"), "p", "prefer"))
+	fx.prefer(t, "ada", "p", "mute")
+	fx.prefer(t, "grace", "p", "prefer")
 
 	_, err = fx.st.ExecContext(ctx, `DELETE FROM users WHERE id = ?`, ada)
 	require.NoError(t, err)
@@ -1026,7 +1068,7 @@ func TestAFeedSwitchedOffKeepsWhatItHoldsAndOffersNothing(t *testing.T) {
 	require.NoError(t, err)
 	assert.False(t, item.Available, "a link to a story leads nowhere")
 
-	for _, table := range []string{"stories", "story_sources", "story_tags", "story_feedback", "feed_preferences", "story_comments"} {
+	for _, table := range []string{"stories", "story_sources", "story_tags", "story_feedback", "feed_preferences", "feed_settings", "story_comments"} {
 		assert.Positive(t, fx.count(t, table), table)
 	}
 
@@ -1040,8 +1082,8 @@ func TestAFeedSwitchedOffKeepsWhatItHoldsAndOffersNothing(t *testing.T) {
 		tools = append(tools, tl.Name)
 	}
 
-	assert.Equal(t, []string{"create_feed_post", "list_feed_posts", "get_feed_post"}, tools)
-	assert.Len(t, m.Routes, 3)
+	assert.Equal(t, []string{"create_feed_post", "list_feed_posts", "get_feed_post", "list_feed_feedback"}, tools)
+	assert.Len(t, m.Routes, 7)
 	assert.Empty(t, m.Jobs)
 
 	got, err := fx.feed.get(ada, s.ID)
@@ -1064,7 +1106,7 @@ func TestARestoredBackupHoldsTheFeed(t *testing.T) {
 	fx := newFixture(t)
 	s, c := seed(t, fx)
 
-	prefs, err := fx.feed.preferences(fx.as("ada", "web"))
+	prefs, err := fx.feed.readControls(fx.as("ada", "web"))
 	require.NoError(t, err)
 
 	b, err := backup.New(fx.st.DB, fx.dir, &config.Config{Timezone: "UTC", Backup: config.Backup{At: "03:00", Keep: 1}})
@@ -1097,7 +1139,7 @@ func TestARestoredBackupHoldsTheFeed(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, c, thread)
 
-	gotPrefs, err := restored.feed.preferences(ada)
+	gotPrefs, err := restored.feed.readControls(ada)
 	require.NoError(t, err)
 	assert.Equal(t, prefs, gotPrefs)
 }
@@ -1179,7 +1221,8 @@ func seed(t *testing.T, fx *fixture) (story, []comment) {
 
 	_, err := fx.feed.react(owner, s.ID, react{Bookmarked: new(true), Vote: new(1)})
 	require.NoError(t, err)
-	require.NoError(t, fx.feed.prefer(owner, "LWN", "prefer"))
+	_, err = fx.feed.setControls(owner, adjust{Discussion: new(true), Sources: []pick{{"LWN", "prefer"}}})
+	require.NoError(t, err)
 
 	turn, err := fx.feed.comment(owner, s.ID, say{Body: "Worth it?", Key: "turn"})
 	require.NoError(t, err)

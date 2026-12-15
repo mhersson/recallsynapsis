@@ -131,9 +131,10 @@ nothing checks that, and a push service may refuse what an `http` one signs.
 `[modules.feed]` is the feed module: the owner's private stories of what
 publications report, each with what it proposes for one of their projects or
 a new one, kept apart from the facts, the owner's feedback on each, their
-preferences among publishers, and each story's discussion between the owner
-and an agent. Its tables are in every database, on or off. Switched on, it
-serves its routes under `/api/feed` and its MCP tools, and has no page yet.
+preferences among publishers and their opt-in to discussions, and each
+story's discussion between the owner and an agent. Its tables are in every
+database, on or off. Switched on, it serves its routes under `/api/feed` and
+its MCP tools, and has no page yet.
 The owner's session publishes a story, and so does the one API token
 `writer_token` names, as the token's owner; no other token does. A token's id
 is never given again, so a token revoked and made again under its name is not
@@ -143,7 +144,9 @@ fixed and are no keys: a publication key, a headline, a publisher, a proposed
 feature and a comment's label are each one line of at most 200 characters, a
 summary, a rationale, an experiment and a comment at most 4,000, an address
 and an alt text at most 500, and a story has at most 20 supplemental sources
-and 20 tags. A list gives at most 50 stories a page.
+and 20 tags. A list gives at most 50 stories a page, For you ranks the 500
+newest, and one change of the preferences sets those of at most 50
+publishers.
 
 | Key | Default | Meaning |
 | --- | --- | --- |

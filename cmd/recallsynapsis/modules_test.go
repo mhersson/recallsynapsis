@@ -85,7 +85,7 @@ func TestEveryVerbAppliesTheMigrationsOfAModuleThatIsOff(t *testing.T) {
 			assert.True(t, hasTable(t, dir, "push_subscriptions"))
 			assert.True(t, hasTable(t, dir, "push_key"))
 
-			for _, table := range []string{"stories", "story_sources", "story_tags", "story_feedback", "feed_preferences", "story_comments"} {
+			for _, table := range []string{"stories", "story_sources", "story_tags", "story_feedback", "feed_preferences", "feed_settings", "story_comments"} {
 				assert.True(t, hasTable(t, dir, table), table)
 			}
 		})
@@ -182,7 +182,7 @@ func TestEveryToolOfTheBinaryAsClaudeCodeReadsIt(t *testing.T) {
 	others := []string{
 		"list_areas", "search", "update_area", "create_note", "list_notes", "get_note", "update_note", "archive_note", "unarchive_note",
 		"trash_note", "create_tasks", "list_tasks", "get_task", "update_task", "trash_task", "list_events", "get_event", "create_event",
-		"update_event", "create_feed_post", "list_feed_posts", "get_feed_post", "add_item",
+		"update_event", "create_feed_post", "list_feed_posts", "get_feed_post", "list_feed_feedback", "add_item",
 	}
 	marker, instructions := mcp.Meta{"anthropic/requiresUserInteraction": true}, map[bool]string{}
 

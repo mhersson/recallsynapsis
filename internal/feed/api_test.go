@@ -391,6 +391,10 @@ func TestARequestOutOfBoundsIsRefused(t *testing.T) {
 		{"a path that is no story_id", http.MethodGet, "/api/feed/abc", "", http.StatusNotFound},
 		{"a story_id with a leading zero", http.MethodGet, "/api/feed/01", "", http.StatusNotFound},
 		{"a story_id of none", http.MethodGet, "/api/feed/0", "", http.StatusNotFound},
+		{"an order that is none", http.MethodGet, "/api/feed?order=best", "", http.StatusBadRequest},
+		{"a story_id as Saved's next", http.MethodGet, "/api/feed?order=saved&before=1", "", http.StatusBadRequest},
+		{"a review over its cap", http.MethodGet, "/api/feed/feedback?limit=51", "", http.StatusBadRequest},
+		{"a review that is no number", http.MethodGet, "/api/feed/feedback?limit=all", "", http.StatusBadRequest},
 	} {
 		auth := phone
 		if tt.method == http.MethodPost {
@@ -408,64 +412,70 @@ func TestARequestOutOfBoundsIsRefused(t *testing.T) {
 	_, line = call(t, cs, "list_feed_posts", `{"limit":51}`)
 	assert.Contains(t, line, "limit")
 
+	_, line = call(t, f.client(t, "phone"), "list_feed_feedback", `{"limit":51}`)
+	assert.Contains(t, line, "limit")
+
 	code, list := f.do(t, http.MethodGet, "/api/feed", "", phone)
 	require.Equal(t, http.StatusOK, code, list)
 	assert.Empty(t, stories(t, list))
+}
+
+// listen opens the event stream with the token auth, and gives each of its
+// data lines in turn. The stream is open once its answer begins, so it hears
+// every write after.
+func (f *fixture) listen(t *testing.T, auth string) func() string {
+	t.Helper()
+
+	srv := httptest.NewServer(f.h)
+	t.Cleanup(srv.Close)
+
+	req, err := http.NewRequestWithContext(t.Context(), http.MethodGet, srv.URL+"/api/events", nil)
+	require.NoError(t, err)
+	req.Header.Set("Authorization", auth)
+
+	resp, err := http.DefaultClient.Do(req)
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = resp.Body.Close() })
+	require.Equal(t, http.StatusOK, resp.StatusCode)
+
+	lines := make(chan string)
+
+	go func() {
+		defer close(lines)
+
+		sc := bufio.NewScanner(resp.Body)
+		for sc.Scan() {
+			if data, ok := strings.CutPrefix(sc.Text(), "data: "); ok {
+				select {
+				case lines <- data:
+				case <-t.Context().Done():
+					return
+				}
+			}
+		}
+	}()
+
+	return func() string {
+		t.Helper()
+
+		select {
+		case line, ok := <-lines:
+			require.True(t, ok, "the stream ended")
+
+			return line
+		case <-time.After(10 * time.Second):
+			require.FailNow(t, "the stream sent nothing")
+		}
+
+		return ""
+	}
 }
 
 func TestAPublishedStoryReachesItsOwnersStreamAlone(t *testing.T) {
 	t.Parallel()
 
 	f := newFixture(t, true)
-	srv := httptest.NewServer(f.h)
-	t.Cleanup(srv.Close)
-
-	// listen gives each data line of the stream the token auth opens.
-	listen := func(auth string) func() string {
-		req, err := http.NewRequestWithContext(t.Context(), http.MethodGet, srv.URL+"/api/events", nil)
-		require.NoError(t, err)
-		req.Header.Set("Authorization", auth)
-
-		resp, err := http.DefaultClient.Do(req)
-		require.NoError(t, err)
-		t.Cleanup(func() { _ = resp.Body.Close() })
-		require.Equal(t, http.StatusOK, resp.StatusCode)
-
-		lines := make(chan string)
-
-		go func() {
-			defer close(lines)
-
-			sc := bufio.NewScanner(resp.Body)
-			for sc.Scan() {
-				if data, ok := strings.CutPrefix(sc.Text(), "data: "); ok {
-					select {
-					case lines <- data:
-					case <-t.Context().Done():
-						return
-					}
-				}
-			}
-		}()
-
-		return func() string {
-			t.Helper()
-
-			select {
-			case line, ok := <-lines:
-				require.True(t, ok, "the stream ended")
-
-				return line
-			case <-time.After(10 * time.Second):
-				require.FailNow(t, "the stream sent nothing")
-			}
-
-			return ""
-		}
-	}
-
-	// Each stream is open once its answer begins, so it hears every write after.
-	ada, grace := listen(f.tokens["phone"]), listen(f.tokens["tablet"])
+	ada, grace := f.listen(t, f.tokens["phone"]), f.listen(t, f.tokens["tablet"])
 
 	told := func(s object, area int64) string {
 		return fmt.Sprintf(`{"module":"feed","kind":"story","id":%s,"area":%d,"story_id":%q}`, s["story_id"], area, s["story_id"])
@@ -533,11 +543,16 @@ func TestAFeedSwitchedOffServesNothing(t *testing.T) {
 	t.Parallel()
 
 	f := newFixture(t, false)
+	ada := f.signIn(t, "ada")
 
 	for _, tt := range []struct{ method, target, body, auth string }{
 		{http.MethodGet, "/api/feed", "", f.tokens["phone"]},
 		{http.MethodGet, "/api/feed/1", "", f.tokens["phone"]},
 		{http.MethodPost, "/api/feed", idea, f.tokens["claude"]},
+		{http.MethodGet, "/api/feed/feedback", "", f.tokens["phone"]},
+		{http.MethodPatch, "/api/feed/1/feedback", `{"vote":1}`, ada},
+		{http.MethodGet, "/api/feed/preferences", "", ada},
+		{http.MethodPatch, "/api/feed/preferences", `{"discussion":true}`, ada},
 	} {
 		code, got := f.do(t, tt.method, tt.target, tt.body, tt.auth)
 		assert.Equal(t, http.StatusNotFound, code, "%s %s: %v", tt.method, tt.target, got)
@@ -549,4 +564,221 @@ func TestAFeedSwitchedOffServesNothing(t *testing.T) {
 	for _, tl := range res.Tools {
 		assert.NotContains(t, tl.Name, "feed", "no tool of the feed")
 	}
+}
+
+func TestTheOwnersSessionAloneVotesSavesSwitchesAndClears(t *testing.T) {
+	t.Parallel()
+
+	f := newFixture(t, true)
+	ada, phone := f.signIn(t, "ada"), f.tokens["phone"]
+	next := f.listen(t, phone)
+	exp := f.publish(t, experiment, f.tokens["claude"])
+	id := exp["story_id"].(string)
+	path := "/api/feed/" + id + "/feedback"
+	told := func(kind string) string {
+		return fmt.Sprintf(`{"module":"feed","kind":%q,"id":%s,"area":%d,"story_id":%q}`, kind, id, f.garden, id)
+	}
+
+	assert.JSONEq(t, told("story"), next())
+
+	code, prefs := f.do(t, http.MethodGet, "/api/feed/preferences", "", ada)
+	require.Equal(t, http.StatusOK, code, prefs)
+	assert.Equal(t, object{"discussion": false, "sources": []any{}}, prefs, "the owner has not opted in to discussions")
+
+	for _, name := range []string{"claude", "laptop", "phone"} {
+		for _, req := range []struct{ method, target, body string }{
+			{http.MethodPatch, path, `{"vote":1}`},
+			{http.MethodPatch, "/api/feed/preferences", `{"discussion":true}`},
+			{http.MethodGet, "/api/feed/preferences", ""},
+		} {
+			code, got := f.do(t, req.method, req.target, req.body, f.tokens[name])
+			assert.Equal(t, http.StatusForbidden, code, "%s %s %s: %v", name, req.method, req.target, got)
+		}
+	}
+
+	req := httptest.NewRequestWithContext(t.Context(), http.MethodPatch, path, strings.NewReader(`{"vote":1}`))
+	req.Header.Set("Cookie", strings.TrimPrefix(ada, "Cookie "))
+
+	rec := httptest.NewRecorder()
+	f.h.ServeHTTP(rec, req)
+	assert.Equal(t, http.StatusForbidden, rec.Code, "a session's change needs the CSRF header")
+
+	code, got := f.do(t, http.MethodPatch, path, `{"vote":1}`, f.signIn(t, "grace"))
+	assert.Equal(t, http.StatusNotFound, code, "grace finds no story of ada's: %v", got)
+
+	for _, tt := range []struct{ target, body string }{
+		{path, `{}`},
+		{path, `{"vote":2}`},
+		{path, `{"vote":"1"}`},
+		{path, `{"vote":1,"closed":true}`},
+		{path, `{"bookmarked":1}`},
+		{path, `{"vote":1}{"vote":1}`},
+		{"/api/feed/preferences", `{}`},
+		{"/api/feed/preferences", `{"discussion":"yes"}`},
+		{"/api/feed/preferences", `{"sources":[{"publisher":"LWN","preference":"love"}]}`},
+		{"/api/feed/preferences", `{"sources":[{"publisher":"LWN","preference":"mute"}],"muted":true}`},
+	} {
+		code, got := f.do(t, http.MethodPatch, tt.target, tt.body, ada)
+		assert.Equal(t, http.StatusBadRequest, code, "%s %s: %v", tt.target, tt.body, got)
+	}
+
+	code, got = f.do(t, http.MethodPatch, "/api/feed/abc/feedback", `{"vote":1}`, ada)
+	assert.Equal(t, http.StatusNotFound, code, got)
+
+	react := func(body string) object {
+		t.Helper()
+
+		code, got := f.do(t, http.MethodPatch, path, body, ada)
+		require.Equal(t, http.StatusOK, code, got)
+		assert.Equal(t, id, got["story_id"])
+
+		return got
+	}
+	feedback := func(o object) object { return o["feedback"].(object) }
+	tally := func(saved, up, down float64) object { return object{"saved": saved, "up": up, "down": down} }
+
+	up := react(`{"vote":1}`)
+	assert.InDelta(t, 1, feedback(up)["vote"], 0)
+	assert.NotNil(t, feedback(up)["voted_at"])
+	assert.Nil(t, feedback(up)["bookmarked_at"])
+	assert.Equal(t, tally(0, 1, 0), up["counts"])
+	assert.Equal(t, up, react(`{"vote":1}`), "a vote sent again stays as it was")
+
+	saved := react(`{"bookmarked":true}`)
+	assert.NotNil(t, feedback(saved)["bookmarked_at"])
+	assert.Equal(t, feedback(up)["voted_at"], feedback(saved)["voted_at"])
+	assert.Equal(t, saved, react(`{"bookmarked":true}`), "a bookmark sent again keeps its moment")
+
+	down := react(`{"vote":-1}`)
+	assert.InDelta(t, -1, feedback(down)["vote"], 0)
+	assert.Equal(t, feedback(saved)["bookmarked_at"], feedback(down)["bookmarked_at"], "switching keeps the bookmark's place")
+	assert.Equal(t, tally(1, 0, 1), down["counts"])
+
+	// An agent reads the feedback, and changes none of it.
+	cs := f.client(t, "phone")
+	review, line := call(t, cs, "list_feed_feedback", `{}`)
+	require.Empty(t, line)
+
+	code, rest := f.do(t, http.MethodGet, "/api/feed/feedback", "", phone)
+	require.Equal(t, http.StatusOK, code, rest)
+	assert.Equal(t, rest, review, "the tool reads what the route reads")
+	assert.Equal(t, []any{object{
+		"story_id": id, "headline": exp["headline"], "publisher": "LWN", "tags": []any{"sqlite"}, "area": "garden", "feedback": feedback(down),
+	}}, review["recent"])
+	assert.Equal(t, object{
+		"topics":  []any{object{"name": "sqlite", "votes": float64(-1), "weight": -0.25}},
+		"sources": []any{object{"name": "LWN", "votes": float64(-1), "weight": -0.25}},
+	}, review["preferences"])
+
+	res, err := cs.ListTools(t.Context(), nil)
+	require.NoError(t, err)
+
+	var tools []string
+
+	for _, tl := range res.Tools {
+		if strings.Contains(tl.Name, "feed") {
+			tools = append(tools, tl.Name)
+		}
+	}
+
+	assert.ElementsMatch(t, []string{"create_feed_post", "list_feed_posts", "get_feed_post", "list_feed_feedback"}, tools,
+		"no tool votes, saves or sets a preference")
+
+	cleared := react(`{"vote":0}`)
+	assert.Equal(t, object{"bookmarked_at": feedback(saved)["bookmarked_at"], "vote": float64(0), "voted_at": nil, "closed_at": nil},
+		feedback(cleared))
+	assert.Equal(t, cleared, react(`{"vote":0}`))
+
+	code, list := f.do(t, http.MethodGet, "/api/feed?order=saved", "", phone)
+	require.Equal(t, http.StatusOK, code, list)
+	require.Len(t, stories(t, list), 1)
+	assert.Equal(t, feedback(cleared), stories(t, list)[0]["feedback"])
+	assert.Equal(t, tally(1, 0, 0), list["counts"])
+
+	unsaved := react(`{"bookmarked":false}`)
+	assert.Equal(t, object{"bookmarked_at": nil, "vote": float64(0), "voted_at": nil, "closed_at": nil}, feedback(unsaved))
+
+	code, list = f.do(t, http.MethodGet, "/api/feed?order=saved", "", phone)
+	require.Equal(t, http.StatusOK, code, list)
+	assert.Empty(t, stories(t, list))
+
+	for range 5 {
+		assert.JSONEq(t, told("feedback"), next(), "each change told once, and none as a comment")
+	}
+
+	mute := `{"discussion":false,"sources":[{"publisher":"LWN","preference":"mute"}]}`
+	code, prefs = f.do(t, http.MethodPatch, "/api/feed/preferences", mute, ada)
+	require.Equal(t, http.StatusOK, code, prefs)
+
+	code, again := f.do(t, http.MethodPatch, "/api/feed/preferences", mute, ada)
+	require.Equal(t, http.StatusOK, code, again)
+	assert.Equal(t, prefs, again)
+
+	code, got = f.do(t, http.MethodPatch, "/api/feed/preferences", `{"discussion":true}`, ada)
+	require.Equal(t, http.StatusOK, code, got)
+	assert.Equal(t, true, got["discussion"])
+	react(`{"vote":1}`)
+
+	assert.JSONEq(t, `{"module":"feed","kind":"preferences","id":0,"area":0}`, next(), "a preference sent again is told no more")
+	assert.JSONEq(t, `{"module":"feed","kind":"preferences","id":0,"area":0}`, next())
+	assert.JSONEq(t, told("feedback"), next(), "opted in to discussions, a vote is still no comment")
+}
+
+func TestAMutedSourceLeavesForYouAloneAndSearchStaysOrdinary(t *testing.T) {
+	t.Parallel()
+
+	f := newFixture(t, true)
+	ada, phone := f.signIn(t, "ada"), f.tokens["phone"]
+	exp, newer := f.publish(t, experiment, f.tokens["claude"]), f.publish(t, idea, f.tokens["claude"])
+
+	given := func(target string) []any {
+		t.Helper()
+
+		code, list := f.do(t, http.MethodGet, target, "", phone)
+		require.Equal(t, http.StatusOK, code, list)
+
+		out := []any{}
+		for _, s := range stories(t, list) {
+			out = append(out, s["story_id"])
+		}
+
+		return out
+	}
+
+	code, got := f.do(t, http.MethodPatch, "/api/feed/preferences", `{"sources":[{"publisher":"lwn","preference":"mute"}]}`, ada)
+	require.Equal(t, http.StatusOK, code, got)
+
+	assert.Equal(t, []any{newer["story_id"]}, given("/api/feed?order=for_you"))
+	assert.Equal(t, []any{newer["story_id"], exp["story_id"]}, given("/api/feed"), "Latest keeps a muted source")
+	assert.Equal(t, []any{exp["story_id"]}, given("/api/feed?q=wal2"))
+
+	code, found := f.do(t, http.MethodGet, "/api/search?q=wal2", "", phone)
+	require.Equal(t, http.StatusOK, code, found)
+	require.Len(t, found["groups"], 1)
+	assert.Equal(t, exp["ref"], found["groups"].([]any)[0].(object)["hits"].([]any)[0].(object)["ref"], "search finds a muted source's story")
+
+	cs := f.client(t, "phone")
+	list, line := call(t, cs, "list_feed_posts", `{"order":"for_you"}`)
+	require.Empty(t, line)
+	require.Len(t, stories(t, list), 1)
+	assert.Equal(t, newer["story_id"], stories(t, list)[0]["story_id"])
+
+	code, got = f.do(t, http.MethodPatch, "/api/feed/preferences", `{"sources":[{"publisher":"LWN","preference":""}]}`, ada)
+	require.Equal(t, http.StatusOK, code, got)
+
+	code, first := f.do(t, http.MethodGet, "/api/feed?order=for_you&limit=1", "", phone)
+	require.Equal(t, http.StatusOK, code, first)
+	require.NotEmpty(t, first["next"])
+
+	code, second := f.do(t, http.MethodGet, "/api/feed?order=for_you&limit=1&before="+first["next"].(string), "", phone)
+	require.Equal(t, http.StatusOK, code, second)
+	assert.Empty(t, second["next"])
+	assert.ElementsMatch(t, []any{exp["story_id"], newer["story_id"]},
+		[]any{stories(t, first)[0]["story_id"], stories(t, second)[0]["story_id"]}, "each story once, read again unmuted")
+
+	code, got = f.do(t, http.MethodGet, "/api/feed?order=for_you&before="+exp["story_id"].(string), "", phone)
+	assert.Equal(t, http.StatusBadRequest, code, "a story_id is Latest's next alone: %v", got)
+
+	_, line = call(t, cs, "list_feed_posts", fmt.Sprintf(`{"order":"saved","before":%q}`, first["next"]))
+	assert.Contains(t, line, "before", "For you's next is not Saved's")
 }

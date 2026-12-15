@@ -97,7 +97,8 @@ was last used. Revoking one refuses it from its next request. No token can list,
 make or revoke tokens, change an area's brief over REST, restore one, rename or
 archive a project, make or change an event over REST, delete one or cancel a
 day of one, add or mend a decision over REST, delete one, delete a note or a
-task for good, or attach, read or remove a note's file: only a signed-in
+task for good, attach, read or remove a note's file, save or vote on a story
+of the feed, or read or change the feed's preferences: only a signed-in
 session can. A `write` token can make a project, replace a brief through the
 MCP tool `update_area` alone, make an event through `create_event` alone and
 change one, or one day of one, through `update_event` alone, and add and mend
@@ -144,8 +145,9 @@ for the owner to allow it.
 | `get_knowledge` | `read` | gives a project's brief whole, with its revision, and each decision that stands as its line, its day and its ref, and how many are replaced, with `full` each in full and with `replaced` the replaced too; or one decision in full, with what it replaced or what replaced it and what links to it | free |
 | `update_knowledge` | `write` | adds and mends 1 to 20 decisions of one project in one package, all or none, with the owner's words kept on every revision it writes | needs a tap |
 | `create_feed_post` | `write` | publishes a story to the feed, for the feed's writer alone: its facts, and apart from them what it proposes for a project or a new one; a key or, with no predecessor, an address the feed has gives that story again, with `created` false | free |
-| `list_feed_posts` | `read` | lists the feed newest published first, 20 a page unless `limit` says up to 50, by project, days published and words, with `next` to read on from | free |
+| `list_feed_posts` | `read` | lists the feed 20 a page unless `limit` says up to 50, by project, days published and words, with `next` to read on from and the counts of stories saved, voted up and voted down: in Latest, the newest published first, in Saved, the latest saved first, or in For you, ranked by the owner's votes and preferences, each page in the ranking its first page made | free |
 | `get_feed_post` | `read` | reads one story in full by its `story_id`, with the project it proposes for, its discussion in order and what links to it | free |
+| `list_feed_feedback` | `read` | reads the stories the owner last voted on or saved, 20 unless `limit` says up to 50, each with its publisher, tags, project and feedback, what For you weighs by tag and by publisher, and the counts; it changes nothing | free |
 
 `tools/list` gives each input a single type so that clients which cannot read
 a list of types can load all the tools. Omit optional arguments when you

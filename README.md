@@ -174,15 +174,29 @@ session renames a project or archives one.
   its sources, tags and a link or an image, and apart from those facts what it
   proposes for one of their projects or a new one, an update naming the story
   it updates; the owner's bookmark and vote on each and whether its discussion
-  is closed; their preferences among publishers; and each story's discussion,
-  where an agent's reply answers one of the owner's comments. The owner's
-  session and the one API token the configuration names as the feed's writer
-  publish a story, at `POST /api/feed` or with the MCP tool
-  `create_feed_post`, once per publication key and address: sent again, it
-  gives the story it made. Every token of the owner reads the feed, newest
-  published first, at `GET /api/feed` and with `list_feed_posts`, and one
-  story in full, with its discussion, at `GET /api/feed/{id}` and with
-  `get_feed_post`. It has no page yet.
+  is closed; their preferences among publishers and their opt-in to
+  discussions; and each story's discussion, where an agent's reply answers
+  one of the owner's comments. The owner's session and the one API token the
+  configuration names as the feed's writer publish a story, at
+  `POST /api/feed` or with the MCP tool `create_feed_post`, once per
+  publication key and address: sent again, it gives the story it made. Every
+  token of the owner reads the feed at `GET /api/feed` and with
+  `list_feed_posts`, in Latest, the newest published first, in Saved, the
+  latest saved first, or in For you, and one story in full, with its
+  discussion, at `GET /api/feed/{id}` and with `get_feed_post`. Only the
+  owner's session saves a story and votes it up or down, each set to the
+  value it sends, and sets their preferences; an agent reads the feedback
+  and what For you weighs with `list_feed_feedback`. It has no page yet.
+  For you scores a story minus its age in days, plus a day when it is for
+  one of the owner's projects, plus the mean weight of its tags and the
+  weight of its publisher: the owner's net votes on the stories of each, a
+  quarter of a day a vote and at most a day either way, or two days for a
+  publisher they prefer. A bookmark is no vote, and a muted publisher's
+  stories are left out of For you alone. Each story of a publisher loses half
+  a day for each of that publisher's ranked above it, at most three, and
+  every fifth place goes to the best story of tags and a publisher the owner
+  has not voted on. Its pages go on in the ranking its first page made, and
+  reading it again ranks anew.
 - Its search, in the web app, at `GET /api/search` and as the MCP tool
   `search`, asks every module switched on. Notes finds the notes, archived or
   not, that hold every word given, in their title, body or tags, Tasks the

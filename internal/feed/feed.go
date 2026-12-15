@@ -4,10 +4,11 @@
 // update. The owner's session and the one API token the configuration trusts
 // as the writer publish a story, once per publication key and source address,
 // and every token of the owner reads, lists and searches them. Beside the
-// stories it keeps the owner's feedback on each, their preferences among
-// publishers, and each story's discussion between the owner and an agent. It
-// owns the tables stories, story_sources, story_tags, story_feedback,
-// feed_preferences, story_comments and stories_fts.
+// stories it keeps the owner's feedback on each, which For you ranks by, their
+// preferences among publishers and their opt-in to discussions, and each
+// story's discussion between the owner and an agent. It owns the tables
+// stories, story_sources, story_tags, story_feedback, feed_preferences,
+// feed_settings, story_comments and stories_fts.
 package feed
 
 import (
@@ -138,6 +139,13 @@ INSERT INTO stories_fts (rowid, headline, summary, publisher, tags, feature, rat
 CREATE TRIGGER stories_fts_delete AFTER DELETE ON stories BEGIN
 	DELETE FROM stories_fts WHERE rowid = old.id;
 END;
+`}, {Version: 3, SQL: `
+CREATE TABLE feed_settings (
+	user_id    INTEGER PRIMARY KEY REFERENCES users (id) ON DELETE CASCADE,
+	discussion INTEGER NOT NULL CHECK (discussion IN (0, 1))
+);
+
+CREATE INDEX story_feedback_saved ON story_feedback (user_id, bookmarked_at, story_id) WHERE bookmarked_at IS NOT NULL;
 `}}
 
 const (
@@ -149,9 +157,10 @@ const (
 	maxSources  = 20
 	maxTags     = 20
 	maxTag      = 40
-	maxPage     = 50 // the stories a list gives at most
+	maxPage     = 50 // the stories a list, or the feedback a review, gives at most
 	defaultPage = 20 // the stories a list gives unless asked for another number
 	maxHits     = 50
+	maxPicks    = 50 // the sources one change of preferences picks for
 
 	// watch begins the address of a YouTube video, as canonical writes it.
 	watch = "https://www.youtube.com/watch?v="
@@ -200,6 +209,10 @@ func (f feed) build() module.Module {
 			{Pattern: "GET /api/feed", Access: module.Read, Serve: f.serveList},
 			{Pattern: "POST /api/feed", Access: module.Write, Serve: f.servePost},
 			{Pattern: "GET /api/feed/{id}", Access: module.Read, Serve: f.serveGet},
+			{Pattern: "GET /api/feed/feedback", Access: module.Read, Serve: f.serveReview},
+			{Pattern: "PATCH /api/feed/{id}/feedback", Access: module.Owner, Serve: f.serveReact},
+			{Pattern: "GET /api/feed/preferences", Access: module.Owner, Serve: f.serveControls},
+			{Pattern: "PATCH /api/feed/preferences", Access: module.Owner, Serve: f.serveSetControls},
 		},
 	}
 }
@@ -778,31 +791,47 @@ func (f feed) read(ctx context.Context, id int64) (detail, error) {
 	return out, err
 }
 
+// The orders of a list.
+const (
+	latest = "latest"
+	forYou = "for_you"
+	saved  = "saved"
+)
+
 // filter is what a list asks for; each field may be left out.
 type filter struct {
+	Order  string `json:"order,omitempty" jsonschema:"latest, the newest published first; for_you, ranked for the owner; or saved, the most recently saved first; latest when left out"`
 	Area   string `json:"area,omitempty" jsonschema:"the slug or the name of a project, or personal for the stories that propose a new project"`
 	From   string `json:"from,omitempty" jsonschema:"the first day published, YYYY-MM-DD"`
 	To     string `json:"to,omitempty" jsonschema:"the last day published, YYYY-MM-DD"`
 	Query  string `json:"query,omitempty" jsonschema:"words each story holds in its facts, tags or proposal; part of a word is enough"`
-	Before string `json:"before,omitempty" jsonschema:"next, as the page before gives it, to read on"`
+	Before string `json:"before,omitempty" jsonschema:"next, as the page before of the same order gives it, to read on"`
 	Limit  int    `json:"limit,omitempty" jsonschema:"the most stories to give, at most 50; 20 when left out"`
 }
 
-// page is one page of Latest.
+// page is one page of a list.
 type page struct {
 	Stories []story `json:"stories"`
-	Next    string  `json:"next"` // the story_id to give as before for the next page; "" at the last
+	Next    string  `json:"next"` // what to give as before for the next page; "" at the last
+	Counts  counts  `json:"counts"`
 }
 
-// list gives a page of the caller's stories in Latest, the newest published
-// first and those of one day the newest made first, of those in keeps:
-// within its area and its days, holding its words, and after the story it
-// names as before. A story was published on its day once and for all, so a
-// page read later goes on from where the one before ended.
+// list gives a page of the caller's stories in the order in asks for, of those
+// in keeps: within its area and its days, holding its words, and after where
+// its before says the page before ended. Latest gives the newest published
+// first, and of one day the newest made first, and its next is the last
+// story's story_id; a story was published on its day once and for all, so a
+// page read later goes on from where the one before ended. Saved gives the
+// stories bookmarked, the most recently first, and its next holds the last
+// one's bookmark, so a story saved or unsaved since moves no page. For you
+// gives the ranking of rank, and its next holds the moment and the tastes the
+// first page ranked by, so a page goes on in that ranking whatever changed since.
 func (f feed) list(ctx context.Context, in filter) (page, error) {
 	c, _ := module.CallerFrom(ctx)
 
 	switch {
+	case !slices.Contains([]string{"", latest, forYou, saved}, in.Order):
+		return page{}, fmt.Errorf("order %q is latest, for_you or saved: %w", in.Order, store.ErrInvalid)
 	case in.Limit < 0 || in.Limit > maxPage:
 		return page{}, fmt.Errorf("limit is at most %d: %w", maxPage, store.ErrInvalid)
 	case in.From != "" && !isDay(in.From) || in.To != "" && !isDay(in.To):
@@ -811,10 +840,7 @@ func (f feed) list(ctx context.Context, in filter) (page, error) {
 		return page{}, fmt.Errorf("to %s is before from %s: %w", in.To, in.From, store.ErrInvalid)
 	}
 
-	var (
-		area, before int64
-		day          string
-	)
+	var area int64
 
 	if in.Area != "" {
 		a, err := f.FindArea(ctx, c.UserID, in.Area)
@@ -825,26 +851,44 @@ func (f feed) list(ctx context.Context, in filter) (page, error) {
 		area = a.ID
 	}
 
-	if in.Before != "" {
-		var err error
-		if before, err = parseID("before", in.Before); err != nil {
-			return page{}, err
-		}
+	// ?5 and ?6 are the order's: where the page before ended, or For you's muted sources and moment.
+	var (
+		where, order string
+		after, mark  any = 0, 0
+		ranked       cursor
+		err          error
+	)
 
-		err = f.Store.QueryRowContext(ctx, `SELECT published FROM stories WHERE user_id = ? AND id = ?`, c.UserID, before).Scan(&day)
-		if errors.Is(err, sql.ErrNoRows) {
-			return page{}, fmt.Errorf("story %d: %w", before, store.ErrNotFound)
-		}
+	switch in.Order {
+	case forYou:
+		where, order = ` AND lower(s.publisher) NOT IN (SELECT value FROM json_each(?5)) AND s.ingested_at <= ?6`,
+			` ORDER BY s.published DESC, s.id DESC LIMIT `+strconv.Itoa(maxRanked)
 
-		if err != nil {
-			return page{}, fmt.Errorf("feed: list: %w", err)
+		if ranked, err = f.ranking(ctx, in.Before); err == nil {
+			after, mark = ranked.Tastes.muted(), ranked.At
 		}
+	case saved:
+		where, order = ` AND f.bookmarked_at IS NOT NULL AND (?5 = 0 OR (f.bookmarked_at, s.id) < (?6, ?5))`, ` ORDER BY f.bookmarked_at DESC, s.id DESC`
+
+		if in.Before != "" {
+			var at cursor
+			if at, err = parseCursor(in.Before, false); err == nil {
+				after, mark = at.After, at.At
+			}
+		}
+	default:
+		where, order = ` AND (?5 = 0 OR (s.published, s.id) < (?6, ?5))`, ` ORDER BY s.published DESC, s.id DESC`
+		after, mark, err = f.latestAfter(ctx, in.Before)
+	}
+
+	if err != nil {
+		return page{}, err
 	}
 
 	words := store.SearchWords(in.Query)
 	query := `SELECT ` + columns + ` FROM ` + joined + ` WHERE s.user_id = ?1 AND ?2 IN (0, ` + areaOf + `)
-		AND s.published >= ?3 AND (?4 = '' OR s.published <= ?4) AND (?5 = 0 OR (s.published, s.id) < (?6, ?5))`
-	args := []any{c.UserID, area, in.From, in.To, before, day}
+		AND s.published >= ?3 AND (?4 = '' OR s.published <= ?4)` + where
+	args := []any{c.UserID, area, in.From, in.To, after, mark}
 
 	if words.Match != "" {
 		query += ` AND s.id IN (SELECT rowid FROM stories_fts WHERE stories_fts MATCH ?7)`
@@ -852,38 +896,85 @@ func (f feed) list(ctx context.Context, in filter) (page, error) {
 		args = append(args, words.Match)
 	}
 
-	// No LIMIT: a word too short for the index is looked for here, so the
-	// stories are read in their order until one more than a page passes.
-	rs, err := f.Store.QueryContext(ctx, query+` ORDER BY s.published DESC, s.id DESC`, args...)
+	// Only For you is limited, to the stories it ranks: a word too short for
+	// the index is looked for here, so the others read their stories in order
+	// until one more than a page passes.
+	rs, err := f.Store.QueryContext(ctx, query+order, args...)
 	if err != nil {
 		return page{}, fmt.Errorf("feed: list: %w", err)
 	}
 	defer rs.Close()
 
-	out, limit := page{Stories: []story{}}, cmp.Or(in.Limit, defaultPage)
+	var (
+		found []story
+		limit = cmp.Or(in.Limit, defaultPage)
+	)
 
-	for rs.Next() {
+	for (in.Order == forYou || len(found) <= limit) && rs.Next() {
 		s, err := scan(rs)
 		if err != nil {
 			return page{}, fmt.Errorf("feed: list: %w", err)
 		}
 
-		if !s.holds(words) {
-			continue
+		if s.holds(words) {
+			found = append(found, s)
 		}
-
-		if len(out.Stories) == limit {
-			out.Next = out.Stories[limit-1].StoryID
-
-			break
-		}
-
-		out.Stories = append(out.Stories, s)
 	}
 
 	if err := rs.Err(); err != nil {
 		return page{}, fmt.Errorf("feed: list: %w", err)
 	}
 
-	return out, nil
+	if in.Order == forYou {
+		if found, err = rank(found, ranked, cmp.Or(f.Zone, time.UTC)); err != nil {
+			return page{}, err
+		}
+	}
+
+	out := page{Stories: append([]story{}, found[:min(limit, len(found))]...)}
+
+	if len(found) > limit {
+		last := out.Stories[limit-1]
+
+		switch in.Order {
+		case forYou:
+			out.Next = cursor{After: last.ID, At: ranked.At, Tastes: ranked.Tastes}.String()
+		case saved:
+			out.Next = cursor{After: last.ID, At: last.Feedback.BookmarkedAt.UnixMilli()}.String()
+		default:
+			out.Next = last.StoryID
+		}
+	}
+
+	out.Counts, err = f.count(ctx)
+
+	return out, err
+}
+
+// latestAfter gives where the story_id before says a page of Latest ended:
+// the story and the day it was published, or 0 and "" when before is "".
+func (f feed) latestAfter(ctx context.Context, before string) (int64, string, error) {
+	if before == "" {
+		return 0, "", nil
+	}
+
+	c, _ := module.CallerFrom(ctx)
+
+	id, err := parseID("before", before)
+	if err != nil {
+		return 0, "", err
+	}
+
+	var day string
+
+	err = f.Store.QueryRowContext(ctx, `SELECT published FROM stories WHERE user_id = ? AND id = ?`, c.UserID, id).Scan(&day)
+	if errors.Is(err, sql.ErrNoRows) {
+		return 0, "", fmt.Errorf("story %d: %w", id, store.ErrNotFound)
+	}
+
+	if err != nil {
+		return 0, "", fmt.Errorf("feed: list: %w", err)
+	}
+
+	return id, day, nil
 }

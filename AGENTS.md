@@ -92,8 +92,8 @@ After a change to `web/`, look at the screen before you finish.
   `web/src/dev/fixtures.ts`, whose tasks are on a fixed day, Monday 23
   November 2026, and whose areas each have a brief, `recallsynapsis` one of
   four paragraphs at its third revision. Beside them it holds two stories of
-  the feed, one that proposes an experiment for `recallsynapsis` and one a new
-  project, which the harness serves to no page. Its `palette` is `copper`, `catppuccin`,
+  the feed, one that proposes an experiment for `recallsynapsis`, saved and
+  voted up, and one a new project, which the harness serves to no page. Its `palette` is `copper`, `catppuccin`,
   `stratus`, `exlibris` or `relay`, its `theme` is `dark` or `light`, and its `path` picks the
   route, for example `path=/settings`. `click=TEXT` clicks the first button,
   link, summary or label whose text, or label, starts with TEXT, in the
@@ -405,14 +405,53 @@ Every package states its one responsibility in its package comment, and
   or the personal area, and its state, as a link shows it, is `updated` once
   a story updates it. A story made is told to the owner's open streams once
   it is stored, with `story_id` beside `id` and the area 0 for a new project.
-  Its routes are `GET` and `POST /api/feed` and `GET /api/feed/{id}`, and its
-  MCP tools `create_feed_post`, which asks for `write`, `list_feed_posts` and
-  `get_feed_post`, each calling what a route calls; every route and tool that
-  reads asks for `read`. The owner's feedback on a story is kept apart from
-  it: a bookmark, a vote of 1, 0 or -1, and whether its discussion is closed,
-  each changed alone, each with the moment it was set, null while it is not,
-  and kept while it is set again. The owner prefers or mutes a publisher,
-  named in any case of its ASCII letters. A comment is of one story: its
+  Its routes are `GET` and `POST /api/feed`, `GET /api/feed/{id}`,
+  `GET /api/feed/feedback`, `PATCH /api/feed/{id}/feedback` and `GET` and
+  `PATCH /api/feed/preferences`, and its MCP tools `create_feed_post`, which
+  asks for `write`, `list_feed_posts`, `get_feed_post` and
+  `list_feed_feedback`, each calling what a route calls; every route and tool
+  that reads asks for `read`, but the preferences' `GET`. The owner's
+  feedback on a story is kept apart from it: a bookmark, a vote of 1, 0 or
+  -1, and whether its discussion is closed, each changed alone, each with the
+  moment it was set, null while it is not, and kept while it is set again.
+  Only the session cookie sets the bookmark and the vote, at
+  `PATCH /api/feed/{id}/feedback`, each to the value it gives, so a request
+  sent again changes nothing and a vote switched or cleared leaves the
+  bookmark's moment; it answers the feedback and the counts of the stories
+  saved, voted up and voted down, which every page of a list gives too. Only
+  the session cookie reads and changes `/api/feed/preferences`: whether the
+  owner opts in to discussing their stories with an agent, off until they
+  turn it on, and their preference of each publisher, `prefer`, `mute` or
+  none, named in any case of its ASCII letters; a change gives the opt-in,
+  the preferences of up to 50 publishers or both, saved all or none. Each
+  change of the feedback or the preferences, and none that changes nothing,
+  is told to the owner's open streams, as `feedback` with the story's
+  `story_id` and its area, or as `preferences`, and never as a comment. No
+  tool changes either. `list_feed_feedback` gives the stories the owner last
+  voted on or saved, the latest first, 20 unless asked for at most 50, each
+  with its publisher, tags, project and feedback, the tastes For you weighs
+  now and the counts. A list is in one of three orders, Latest unless it asks
+  for `for_you` or `saved`, each kept to the same project, days and words,
+  with `next` to give as `before` to read on. Saved gives the bookmarked
+  stories, the latest bookmark first and of one moment the newest made
+  first, and its `next` holds the last one's bookmark, so a story saved or
+  unsaved since moves no page. For you ranks the 500 newest published of the
+  stories made by its first page, leaving out a muted publisher's. A story scores minus its age in
+  days, from the day it was published to the ranking's day in the configured
+  `timezone`, plus a day when it proposes for one of the owner's projects,
+  the mean weight of its tags and its publisher's weight. A tag's or a
+  publisher's weight is the net of the owner's votes on its stories, a
+  quarter of a day a vote and at most a day either way, so one vote nudges
+  and none excludes, and a bookmark is no vote; a preferred publisher weighs
+  two days. It weighs the 20 strongest tags and the 20 strongest publishers
+  only voted on, beside every publisher the owner prefers or mutes. Each
+  story of a publisher then loses half a day for each of that publisher's
+  ranked above it, at most three, ties go to the newest published, then the
+  newest made, and every fifth place goes to the best story none of whose
+  tags and publisher carries a weight, while one is left. Its `next` holds
+  the ranking's moment and tastes, so a later page goes on in that ranking
+  whatever changed since, and a first page ranks again. A muted publisher's
+  stories stay in Latest, Saved and search. A comment is of one story: its
   author's kind, `owner` for the session cookie and `agent` for a token, since
   no token is named `web`; its source; a label, its source when given none; a
   body, Markdown; the comment of the same story it replies under, or none; and
@@ -422,13 +461,13 @@ Every package states its one responsibility in its package comment, and
   the same story it answers, which no other answers; the owner's answers none.
   A closed discussion takes no comment. A thread gives each comment after the
   one it replies under, and those under one in the order they were made. The
-  feedback, the preferences and the comments have no route or tool: they are
-  the package's own operations, which its tests call. Every row that names
-  another of the owner's carries the owner's id in a composite foreign key, so
-  the database refuses a predecessor, feedback or a comment across owners and
-  a parent or an answer across stories, and each row goes with its user. It
-  owns the tables `stories`, `story_sources`, `story_tags`, `story_feedback`,
-  `feed_preferences`, `story_comments` and `stories_fts`.
+  comments have no route or tool: they are the package's own operations,
+  which its tests call. Every row that names another of the owner's carries
+  the owner's id in a composite foreign key, so the database refuses a
+  predecessor, feedback or a comment across owners and a parent or an answer
+  across stories, and each row goes with its user. It owns the tables
+  `stories`, `story_sources`, `story_tags`, `story_feedback`,
+  `feed_preferences`, `feed_settings`, `story_comments` and `stories_fts`.
 - `internal/knowledge`: the knowledge module. It keeps the decisions that
   shape each user's projects, each in one project, named by the area's slug:
   what was decided, one line of at most 200 characters; why, at most 2,000;

@@ -23,14 +23,28 @@ func (f feed) tools() []module.Tool {
 			"media is a link with its alt text, or an image already on this server, by its path under /api/. "+
 			"A substantial update is a new story with its own key that gives the old one's story_id as predecessor; the old one stays as it is.",
 			module.Write, f.create),
-		module.NewTool("list_feed_posts", "List the owner's feed in Latest order: the newest published first, 20 a page unless limit says up to 50. "+
+		module.NewTool("list_feed_posts", "List the owner's feed, 20 stories a page unless limit says up to 50. "+
+			"order is latest, the newest published first, when left out; for_you, the owner's ranking: recency first, "+
+			"a story for one of their projects a day ahead, then at most a day either way from their repeated votes on its topics and its source, "+
+			"two days for a source they prefer, none of a source they mute, room for stories of something new and no run of one source; "+
+			"or saved, the stories they bookmarked, the most recently first. "+
 			"area keeps it to one project, by its slug or name, or to the stories that propose a new project with personal; "+
 			"from and to keep it to days published, YYYY-MM-DD; query to stories that hold its words. "+
-			"next is the story_id to give as before for the next page, and empty at the last.",
+			"next is what to give as before, with the same order, for the next page, and empty at the last; "+
+			"a page of for_you goes on in the ranking its first page made, and a first page ranks again. "+
+			"counts are how many stories the owner saved, voted up and voted down. Each story gives the owner's own vote and bookmark.",
 			module.Read, f.list),
 		module.NewTool("get_feed_post", "Read one story of the owner's feed in full by its story_id: "+
 			"its facts and sources, its proposal and the project it is for, its discussion in order, and what links to it.",
 			module.Read, f.getPost),
+		module.NewTool("list_feed_feedback", "Read the owner's feedback on their feed, to learn what they want of it: "+
+			"the stories they most recently voted on or saved, the latest first, 20 unless limit says up to 50, "+
+			"each with its source, its topics, the project it proposes for and their vote and bookmark; "+
+			"preferences, what the for_you order weighs now: the topics and the sources they voted on most, "+
+			"each with its net votes and its weight in days, and each source they prefer or mute; "+
+			"and how many stories are saved, voted up and voted down. A bookmark is no vote. "+
+			"It changes nothing: only the owner votes, saves and sets preferences, in the web app.",
+			module.Read, f.review),
 	}
 }
 

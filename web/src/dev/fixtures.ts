@@ -1057,7 +1057,8 @@ export const EVENTS: Series[] = (
 ).map((e, i) => ({ id: i + 1, area: 'personal', ...e }))
 
 // The feed as GET /api/feed lists it, newest published first: a story that proposes a new project, and one that proposes an
-// experiment for recallsynapsis, with a video to open at YouTube. The writer published both the evening before the fixed day.
+// experiment for recallsynapsis, with a video to open at YouTube, which the owner saved and voted up. The writer published both
+// the evening before the fixed day.
 export const STORIES: Story[] = [
   {
     story_id: '2',
@@ -1099,6 +1100,6 @@ export const STORIES: Story[] = [
     successor: null,
     created_by: 'claude',
     ingested_at: oslo('2026-11-22', '21:00'),
-    feedback: { bookmarked_at: null, vote: 0, voted_at: null, closed_at: null },
+    feedback: { bookmarked_at: oslo('2026-11-22', '21:30'), vote: 1, voted_at: oslo('2026-11-22', '21:31'), closed_at: null },
   },
 ]
