@@ -810,8 +810,8 @@ Every package states its one responsibility in its package comment, and
   often it is pressed, and once saved shows what it made with the way to it,
   which closes the dialog on desktop and replaces the page on a phone, where
   unseeded it closes. A kind a module adds to Capture gives what it made.
-  Feed sits below Inbox on desktop. On a phone it leads the tabs and
-  Inbox moves to More with its count. The page at `/feed` holds the list
+  Feed sits below Inbox on desktop. On a phone it opens at `/`, leads the tabs
+  and moves Inbox to More with its count. The page at `/feed` holds the list
   while a discussion at `/feed/{story_id}` opens beside or over it. Each
   story carries its comment count. Drafts stay on the page by story
   while the owner moves between discussions or opens seeded Capture.

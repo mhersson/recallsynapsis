@@ -425,7 +425,8 @@ had notifications on when the snapshot was taken.
 
 The feed is off until `[modules.feed]` switches it on
 ([configuration.md](configuration.md#recallsynapsistoml)). Open Feed in the sidebar or the first tab
-on a phone. Tasks still opens Agenda. On a phone with Feed and Notes,
+on a phone. With Feed enabled, opening the app at `/` on a phone starts on
+Feed. Links still open the page they name and Tasks opens Agenda. With Feed and Notes on a phone,
 Inbox and its count move to More.
 
 For you ranks the stories when you open it. Latest goes by publication

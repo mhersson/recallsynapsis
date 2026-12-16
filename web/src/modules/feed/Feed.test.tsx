@@ -149,3 +149,16 @@ test('the owner can opt out of automatic replies and back in through Settings', 
   expect(control).toHaveAttribute('aria-checked', 'true')
   expect(calls.filter((c) => c.method === 'PATCH').map((c) => c.body)).toEqual([{ discussion: false }, { discussion: true }])
 })
+
+test.each([
+  { phone: true, enabled: true, path: '/', destination: '/feed' },
+  { phone: false, enabled: true, path: '/', destination: '/tasks' },
+  { phone: true, enabled: false, path: '/', destination: '/tasks' },
+  { phone: true, enabled: true, path: '/tasks', destination: '/tasks' },
+  { phone: true, enabled: true, path: '/feed/1?comment=2', destination: '/feed/1?comment=2' },
+])('phone $phone with Feed $enabled opens $path at $destination', async ({ phone, enabled, path, destination }) => {
+  narrow(phone)
+  server(enabled ? ['tasks', 'feed'] : ['tasks'])
+  const app = await open(path)
+  expect(app.where()).toBe(destination)
+})
