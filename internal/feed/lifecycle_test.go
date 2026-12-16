@@ -545,9 +545,9 @@ func TestTheFeedsWholeLifeThroughASyntheticGateway(t *testing.T) {
 	require.Equal(t, http.StatusOK, code, found)
 	assert.Equal(t, made["ref"], found["groups"].([]any)[0].(object)["hits"].([]any)[0].(object)["ref"])
 
-	// The owner's turn awaits a reply, with no Portal to hand it to.
+	// The owner's turn waits unanswered, but with no Portal to hand it to no reply shows as awaited.
 	c1, d := turn(wal, "Would wal2 help the watering log?", "web-1", "", http.StatusCreated)
-	assert.Equal(t, object{"comments": 1.0, "unanswered": []any{c1}, "closed": false, "waiting": true, "handoff": ""}, d)
+	assert.Equal(t, object{"comments": 1.0, "unanswered": []any{c1}, "closed": false, "waiting": false, "handoff": ""}, d)
 	told("comment", wal, c1)
 
 	code, _ = l.do(t, http.MethodGet, "/api/feed/event-routes", "", claude)
@@ -661,8 +661,8 @@ func TestTheFeedsWholeLifeThroughASyntheticGateway(t *testing.T) {
 	gw.answer(http.StatusBadRequest)
 	l.run(t)
 	told("handoff", soil, s2)
-	assert.Equal(t, object{"comments": 2.0, "unanswered": []any{s1, s2}, "closed": false, "waiting": true, "handoff": "failed"}, discussion(soil),
-		"the handoff failed, and an answer is still awaited")
+	assert.Equal(t, object{"comments": 2.0, "unanswered": []any{s1, s2}, "closed": false, "waiting": false, "handoff": "failed"}, discussion(soil),
+		"the handoff failed, so no reply shows as awaited, and the turns stay unanswered")
 
 	l.pass(time.Hour)
 	l.run(t)

@@ -875,3 +875,54 @@ func TestARestoreWithoutTheSealingKeyResumesAtTheNextRefresh(t *testing.T) {
 	require.Len(t, p.requests(), 1)
 	assert.Equal(t, "delivered", fx.deliveries(t)[0].State)
 }
+
+func TestAReplyShowsAsAwaitedOnlyWhileATurnsHandoffIsUnderWayOrAccepted(t *testing.T) {
+	t.Parallel()
+
+	fx := newFixture(t)
+	p := fx.portal(t)
+	s := fx.make(t, "ada", news("wal"))
+	turn := func(key string) { fx.say(t, "web", s.ID, post{Text: "Worth it?", Key: key}) }
+	shown := func() []any {
+		t.Helper()
+
+		talked, err := fx.feed.talk(fx.as("ada", "web"), fx.st, s.ID)
+		require.NoError(t, err)
+
+		return []any{talked.Waiting, talked.Handoff}
+	}
+
+	turn("absent")
+	assert.Equal(t, []any{false, ""}, shown(), "a turn made with no route bound is handed to none")
+
+	fx.bind(t, p)
+	fx.run(t, p)
+	assert.Empty(t, p.requests(), "a route bound later replays no turn")
+	assert.Equal(t, []any{false, ""}, shown())
+
+	turn("pending")
+	assert.Equal(t, []any{true, "pending"}, shown())
+
+	fx.run(t, p)
+	assert.Equal(t, []any{true, "accepted"}, shown())
+
+	turn("refused")
+	p.answer(http.StatusBadRequest)
+	fx.run(t, p)
+	assert.Equal(t, []any{false, "failed"}, shown(), "a failed handoff shows apart from a reply awaited")
+
+	turn("expired")
+	assert.Equal(t, []any{true, "pending"}, shown())
+
+	fx.now = fx.now.Add(time.Hour)
+	fx.run(t, p)
+	assert.Equal(t, []any{false, "failed"}, shown(), "its route expired")
+
+	fx.bind(t, p)
+	turn("revoked")
+	assert.Equal(t, []any{true, "pending"}, shown())
+	require.NoError(t, auth.New(fx.st, time.Now).DeleteToken(t.Context(), fx.users["ada"], writer))
+	assert.Equal(t, []any{false, "failed"}, shown(), "its writer revoked")
+
+	assert.Len(t, p.requests(), 2, "the turn Portal took and the one it refused")
+}

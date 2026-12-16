@@ -46,12 +46,13 @@ type talk struct {
 	Comments   int      `json:"comments"`
 	Unanswered []string `json:"unanswered"` // the owner's turns no reply answers, by comment_id, oldest first
 	Closed     bool     `json:"closed"`
-	// Waiting is whether a reply is awaited: the owner opts in to
-	// discussions, the feed has a writer, and the open discussion has a turn unanswered.
+	// Waiting is whether a reply is awaited: the feed has a writer and the
+	// handoff of the newest turn unanswered is pending or accepted.
 	Waiting bool `json:"waiting"`
-	// Handoff is how the newest turn unanswered was handed to Portal while a
-	// reply is awaited: "" when it was not, "accepted" once Portal took it,
-	// "pending" while a delivery of it waits, and else "failed".
+	// Handoff is how the newest turn unanswered was handed to Portal while the
+	// owner opts in and the discussion is open: "" when it was not, as for a
+	// turn made with no route bound, "accepted" once Portal took it, "pending"
+	// while a delivery of it waits, and else "failed".
 	Handoff string `json:"handoff"`
 }
 
@@ -105,9 +106,10 @@ func scanComment(sc interface{ Scan(dest ...any) error }) (comment, error) {
 // which answers the owner's turn it is under and each earlier one of the
 // story still unanswered, so a later turn stays unanswered. A retry key the
 // owner has gives the comment it made when p asks for that again, and is a
-// conflict otherwise. A new turn a reply is awaited on is queued for Portal
-// in its own transaction, which wakes the delivery once committed, and a new
-// comment is told to the owner's pages once stored.
+// conflict otherwise. A new owner turn is queued for Portal in its own
+// transaction while the owner opts in and the feed has a writer, which wakes
+// the delivery once committed, and a new comment is told to the owner's pages
+// once stored.
 func (f feed) comment(ctx context.Context, id int64, p post) (said, error) {
 	c, _ := module.CallerFrom(ctx)
 
@@ -159,15 +161,19 @@ func (f feed) comment(ctx context.Context, id int64, p post) (said, error) {
 			return fmt.Errorf("feed: comment: %w", err)
 		}
 
-		if out.Discussion, err = f.talk(ctx, tx, id); err != nil {
-			return err
-		}
+		// A new turn is handed off while the owner opts in and the feed has a writer, as add refuses a closed discussion.
+		if out.Status == "created" && want.Kind == "owner" && f.settings.WriterToken != 0 {
+			var on bool
+			if on, err = optedIn(ctx, tx, c.UserID); err == nil && on {
+				queued, err = f.queue(ctx, tx, id, out.Comment)
+			}
 
-		if out.Status == "created" && want.Kind == "owner" && out.Discussion.Waiting {
-			if queued, err = f.queue(ctx, tx, id, out.Comment); queued {
-				out.Discussion.Handoff = "pending"
+			if err != nil {
+				return err
 			}
 		}
+
+		out.Discussion, err = f.talk(ctx, tx, id)
 
 		return err
 	})
@@ -306,10 +312,11 @@ func (f feed) talk(ctx context.Context, q querier, id int64) (talk, error) {
 		return talk{}, fmt.Errorf("feed: discussion: %w", err)
 	}
 
-	t.Waiting = opted && f.settings.WriterToken != 0 && !t.Closed && len(t.Unanswered) > 0
-	if !t.Waiting {
+	if !opted || t.Closed {
 		t.Handoff = ""
 	}
+
+	t.Waiting = f.settings.WriterToken != 0 && (t.Handoff == "pending" || t.Handoff == "accepted")
 
 	return t, nil
 }

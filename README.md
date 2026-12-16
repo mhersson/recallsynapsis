@@ -192,14 +192,14 @@ session renames a project or archives one.
   owner's turns it answers, which answers each earlier turn still
   unanswered too; a turn is answered once, and a retry gives what it made.
   The discussion is read in pages at `GET /api/feed/{id}/comments`, with
-  the turns still unanswered and whether a reply is awaited, which it is
-  only while the owner opts in to discussions. With `portal_url` set, it
-  tells a Portal gateway of each new turn of the owner's that awaits a reply,
+  the turns still unanswered. With `portal_url` set, while the owner opts in
+  to discussions, it tells a Portal gateway of each new turn of the owner's,
   over the routes the writer's token binds at `/api/feed/event-routes`,
   signed as Standard Webhooks sign and tried again until Portal takes it,
   and the discussion tells whether that handoff is pending, accepted or
   failed, which the owner's open pages hear of as it changes: at once after
-  an attempt, and within 15 seconds when a route ends otherwise.
+  an attempt, and within 15 seconds when a route ends otherwise. A reply
+  shows as awaited only while the handoff is pending or accepted.
   It has no page yet.
   For you scores a story minus its age in days, plus a day when it is for
   one of the owner's projects, plus the mean weight of its tags and the

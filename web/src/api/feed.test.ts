@@ -98,10 +98,9 @@ test.each([
   [talk({ closed: true, waiting: false }), 'closed'],
   [talk({ unanswered: [], waiting: false }), 'answered'],
   [talk({ waiting: false }), 'unanswered'],
-  [talk({ handoff: '' }), 'waiting'],
   [talk({ handoff: 'pending' }), 'waiting'],
   [talk({ handoff: 'accepted' }), 'accepted'],
-  [talk({ handoff: 'failed' }), 'failed'],
+  [talk({ waiting: false, handoff: 'failed' }), 'failed'],
 ])('the discussion %j shows as %s', (d, shown) => expect(talkOf(d)).toBe(shown))
 
 test('a seed starts a task with the experiment, an idea with the feature and a note with the facts, each with where it came from', () => {

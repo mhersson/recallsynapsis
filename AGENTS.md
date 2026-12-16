@@ -500,14 +500,16 @@ Every package states its one responsibility in its package comment, and
   stream again reads from the last comment it holds. A comment's answer, a
   page and a story in full give the discussion's state: how many comments it
   holds, the owner's turns unanswered, the oldest first, whether it is
-  closed, `waiting`, true only while the owner opts in to discussions, the
-  feed has a writer and the open discussion has a turn unanswered, and, while
-  waiting, `handoff`, how the newest turn unanswered was handed to Portal:
+  closed, and, while the owner opts in to discussions and the discussion is
+  open, `handoff`, how the newest turn unanswered was handed to Portal:
   `accepted` once Portal took its event, which the event keeps as its route
   goes, `pending` while a delivery of it waits, `failed` once none waits, and
-  `""` when it has no event. With
+  `""` when it has no event, as for a turn made with no route bound, which a
+  route bound later never replays; `waiting` is true only while the feed has
+  a writer and that handoff is pending or accepted, so a failed one shows
+  apart from it. With
   `portal_url`, an https origin or an http one on a loopback address, a new
-  owner turn that makes a reply awaited is queued in its own transaction, so
+  owner turn, while the owner opts in and the feed has a writer, is queued in its own transaction, so
   it commits with the turn or not at all: its event, `evt_` and a random id,
   with the body every attempt sends, its `story_id`, its `comment_id` and the
   moment the turn was made, and a pending delivery to each of the owner's

@@ -52,17 +52,19 @@ export const readComments = (id: string, after = '', signal?: AbortSignal) =>
 export const touches = (changes: Change[] | null, story?: string) =>
   !changes || changes.some((c) => c.module === 'feed' && (!story || c.story_id === story || c.kind === 'preferences'))
 
-// What a discussion shows: none while it holds nothing; closed; answered while no turn of the owner's waits; unanswered
-// while one waits and no reply is awaited, as when the owner does not opt in; failed once its handoff to Portal failed;
-// accepted once Portal took it; and else waiting.
+// What a discussion shows: none while it holds nothing; closed; answered while no turn of the owner's waits; failed once
+// the handoff of the newest turn unanswered to Portal failed; unanswered while a turn waits and no reply is awaited, as
+// when it was handed to no Portal or the owner does not opt in; accepted once Portal took it; and else waiting, while
+// its handoff is under way.
 export type Talk = 'none' | 'closed' | 'answered' | 'unanswered' | 'failed' | 'accepted' | 'waiting'
 
 export function talkOf(d: Discussion): Talk {
   if (d.closed) return 'closed'
   if (!d.comments) return 'none'
   if (!d.unanswered.length) return 'answered'
+  if (d.handoff === 'failed') return 'failed'
   if (!d.waiting) return 'unanswered'
-  return d.handoff === 'failed' || d.handoff === 'accepted' ? d.handoff : 'waiting'
+  return d.handoff === 'accepted' ? 'accepted' : 'waiting'
 }
 
 // What Capture starts with from a story, or from one reply of its discussion, with kind chosen first: a task starts with

@@ -987,8 +987,9 @@ func TestAPageOfADiscussionReadsOnFromWhatTheStreamTold(t *testing.T) {
 
 		return got
 	}
-	state := func(comments int, waiting bool, unanswered ...any) object {
-		return object{"comments": float64(comments), "unanswered": append([]any{}, unanswered...), "closed": false, "waiting": waiting, "handoff": ""}
+	// With no portal_url no turn is handed off, so no reply shows as awaited.
+	state := func(comments int, unanswered ...any) object {
+		return object{"comments": float64(comments), "unanswered": append([]any{}, unanswered...), "closed": false, "waiting": false, "handoff": ""}
 	}
 
 	o1, o2 := say("Does it need a rebuild?", "o1"), say("And over NFS?", "o2")
@@ -1001,7 +1002,7 @@ func TestAPageOfADiscussionReadsOnFromWhatTheStreamTold(t *testing.T) {
 	first := page("?limit=1")
 	assert.Equal(t, []any{o1}, first["comments"])
 	assert.Equal(t, o1["comment_id"], first["next"])
-	assert.Equal(t, state(2, true, o1["comment_id"], o2["comment_id"]), first["discussion"], "opted in, a reply is awaited")
+	assert.Equal(t, state(2, o1["comment_id"], o2["comment_id"]), first["discussion"])
 
 	rest := page("?after=" + first["next"].(string))
 	assert.Equal(t, []any{o2}, rest["comments"])
@@ -1024,11 +1025,11 @@ func TestAPageOfADiscussionReadsOnFromWhatTheStreamTold(t *testing.T) {
 	since := page("?after=" + o2["comment_id"].(string))
 	require.Len(t, since["comments"], 1)
 	assert.Equal(t, told["comment_id"], since["comments"].([]any)[0].(object)["comment_id"], "the page reads what the stream told")
-	assert.Equal(t, state(3, true, o2["comment_id"]), since["discussion"], "the later turn still waits")
+	assert.Equal(t, state(3, o2["comment_id"]), since["discussion"], "the later turn stays unanswered")
 
 	reply(o2, "r2")
 	heard()
-	assert.Equal(t, state(4, false), page("?after=" + told["comment_id"].(string))["discussion"])
+	assert.Equal(t, state(4), page("?after=" + told["comment_id"].(string))["discussion"])
 
 	for target, status := range map[string]int{
 		path + "?limit=51":       http.StatusBadRequest,

@@ -52,7 +52,7 @@ const events = session.modules.includes('calendar') && !empty ? EVENTS : []
 const stories = empty ? [] : STORIES.map((s) => structuredClone(s))
 const threads = empty ? {} : structuredClone(THREADS)
 const handoff = query.get('handoff')
-if (threads['1'] && (handoff === 'pending' || handoff === 'failed')) threads['1'].discussion.handoff = handoff
+if (threads['1'] && (handoff === 'pending' || handoff === 'failed')) Object.assign(threads['1'].discussion, { handoff, waiting: handoff === 'pending' })
 const preferences = structuredClone(FEED_PREFERENCES)
 
 function feedAnswer(method: string, url: URL, body: Record<string, unknown>): Response | Promise<Response> {

@@ -492,10 +492,11 @@ snapshot taken before it ([Upgrading](#upgrading)).
 
 With the feed on and `portal_url` set
 ([configuration.md](configuration.md#recallsynapsistoml)), the feed tells a
-Portal gateway of each new turn the owner adds to a story's discussion while a
-reply is awaited: while they opt in to discussions, the feed has a writer and
-the discussion is open. A reply, a turn sent again with its retry key,
-feedback and preferences tell nothing.
+Portal gateway of each new turn the owner adds to a story's open discussion
+while they opt in to discussions and the feed has a writer, over the routes
+bound when the turn is made. A reply, a turn sent again with its retry key,
+feedback and preferences tell nothing, and a route bound later sends no turn
+made before it.
 
 Portal binds its routes over this server's own address with the writer's
 token alone, the one `writer_token` names. The session cookie, any other
@@ -545,7 +546,7 @@ is tried again, with the same id and the same bytes, 15 seconds later, a wait
 that doubles with each attempt up to an hour, less a random part of up to
 half; any other answer fails the event, and it is not sent again. Each failure
 is logged with the event's id. A delivery is no answer: the turn stays
-unanswered, and a reply awaited, until the writer replies.
+unanswered until the writer replies.
 
 The server sends as soon as a turn is saved, as it starts, and every 15
 seconds what is due. An attempt a stop cuts short is tried again a minute after
@@ -559,13 +560,16 @@ gives the reply it made, and one to a turn answered already writes nothing and
 gives the reply that answered it, so a reply Portal is not sure went through
 is sent again.
 
-While a reply is awaited, the discussion's state, which a story read in full,
-a page of its discussion and the answer to a new turn give, tells as `handoff`
-how the newest turn still unanswered was handed to Portal: `accepted` once
-Portal took it, which stays so when its route ends later, `pending` while a
-delivery of it waits, `failed` once none waits, as after a refusal, a route
-that ended or the writer revoked, and `""` when none was queued, as with no
-route bound when the turn was made. An accepted turn still awaits its answer.
+While the owner opts in and the discussion is open, the discussion's state,
+which a story read in full, a page of its discussion and the answer to a new
+turn give, tells as `handoff` how the newest turn still unanswered was handed
+to Portal: `accepted` once Portal took it, which stays so when its route ends
+later, `pending` while a delivery of it waits, `failed` once none waits, as
+after a refusal, a route that ended or the writer revoked, and `""` when none
+was queued, as with no route bound when the turn was made. Its `waiting`, a
+reply awaited, is true only while the feed has a writer and that handoff is
+`pending` or `accepted`: a turn handed to no Portal is not awaited, and a
+failed one shows as failed. An accepted turn still awaits its answer.
 
 Each change of a handoff is told to the owner's open event streams, once it is
 stored, as a change of kind `handoff` that holds the story's and the turn's ids
