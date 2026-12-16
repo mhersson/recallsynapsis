@@ -164,10 +164,14 @@ After a change to `web/`, look at the screen before you finish.
   of notification, a story's feedback or discussion or the feed's
   preferences reaches the event stream, as the server's does.
 - Read the PNG and say what you see. Fix what looks wrong and shoot again.
-- The README's image, `docs/screenshot.png`, is the page of the project
-  `recallsynapsis` on Decisions, in copper and dark at 1280 by 900. Take it
-  again from `web/` whenever that page's look changes:
-  `node shoot.mjs 1280 900 "http://127.0.0.1:5197/harness.html?palette=copper&theme=dark&modules=tasks,notes,knowledge&path=%2Fareas%2F2%3Ftab%3Ddecisions" ../docs/screenshot.png`.
+- The README shows Feed in Ex Libris at 1280 by 900. When that view
+  changes, capture both `docs/screenshot.png` (dark) and
+  `docs/screenshot-light.png` (light) from the harness with
+  `palette=exlibris&modules=tasks,calendar,feed,notes,knowledge` and the
+  corresponding `theme`. In Settings, Feed, save Scout with the robot
+  avatar, then open Feed and select the SQLite story without reloading.
+  The sample discussion takes place on 22 November 2026 at 21:40 to
+  21:45 in Oslo. Set the browser clock to 21:46 that day for the capture.
 - Stop Vite by the pid you recorded, never by port or name.
 
 ## Layout
