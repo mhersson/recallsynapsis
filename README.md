@@ -290,8 +290,8 @@ To run it from the image instead, see
 - [docs/configuration.md](docs/configuration.md): the data directory and every
   key of `recallsynapsis.toml`.
 - [docs/running.md](docs/running.md): building, the verbs, the password, the
-  API tokens, the image, what stands in front, notifications, backups and
-  restoring, and upgrading.
+  API tokens, the image, what stands in front, notifications, setting up the
+  feed and its events to Portal, backups and restoring, and upgrading.
 
 ## Contributing
 

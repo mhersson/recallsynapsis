@@ -2,8 +2,8 @@
 
 This document covers building Recall Synapsis, the verbs, the password, the API
 tokens, running it from the image, what stands in front of it, notifications,
-backups and upgrading. The data directory and every key of
-`recallsynapsis.toml` are in [configuration.md](configuration.md).
+the feed and its events to Portal, backups and upgrading. The data directory
+and every key of `recallsynapsis.toml` are in [configuration.md](configuration.md).
 
 ## Building
 
@@ -421,6 +421,72 @@ The server makes its signing key the first time push needs it and keeps it in
 the database, so a snapshot holds it, and a restore keeps every browser that
 had notifications on when the snapshot was taken.
 
+## The feed
+
+The feed is off until `[modules.feed]` switches it on
+([configuration.md](configuration.md#recallsynapsistoml)). The web app has no
+Feed page yet, so the feed is reached over REST and MCP.
+
+### Setting it up
+
+1. Signed in to the web app, make one token for the agent that writes the
+   feed, with `write` access, in Settings, Tokens, New token. Its name is the
+   name its stories and replies show, such as `claude`. Give it to that agent
+   alone.
+2. Open `/api/tokens` in the same browser and note that token's `id`.
+3. Name it in `recallsynapsis.toml`, with Portal's private origin when the feed
+   is to tell Portal of the owner's turns ([Events to Portal](#events-to-portal)):
+
+   ```toml
+   [modules.feed]
+   enabled      = true
+   writer_token = 12
+   portal_url   = "https://portal.home.arpa"
+   ```
+
+4. Restart the server. The writer then publishes with `create_feed_post`, and
+   every token of the owner's reads with `list_feed_posts` and `get_feed_post`.
+5. Discussions stay off until the owner opts in, which takes the session
+   cookie. Until the web app has its Feed page, that is one request from the
+   console of a browser signed in:
+
+   ```js
+   fetch('/api/feed/preferences', { method: 'PATCH', headers: { 'Content-Type': 'application/json', 'X-Recallsynapsis-CSRF': '1' }, body: '{"discussion":true}' })
+   ```
+
+6. With `portal_url` set, give Portal the writer's token, with which it binds
+   its routes and calls the feed's tools.
+
+### Least privilege
+
+- The writer is the one token that publishes, replies and binds Portal's
+  routes, and it acts as its owner, so keep it for the one agent that writes
+  the feed and give every other client a token of its own, `read` when it only
+  reads. A `write` token that is not the writer publishes, replies and binds
+  nothing.
+- What the owner does with a story, saving it, voting on it, their
+  preferences and their turns in its discussion, takes the session cookie, so
+  no token speaks as the owner.
+- `portal_url` is a private origin: `https`, or `http` on a loopback address.
+  An event goes there alone and holds a story's and a turn's ids and nothing
+  of their text, which Portal reads with the writer's token.
+- Revoking the writer in Settings refuses it from its next request and ends its
+  routes at once: nothing that waited on them is sent, and a turn that waited
+  shows its handoff failed. Make a new token and name its id in
+  `writer_token` to go on.
+
+### Switching it off and going back
+
+With `enabled = false` the feed serves no route or tool, sends nothing to
+Portal and keeps everything it holds. Switched on again, it serves it all
+again, and what waited for Portal is sent while its route lives.
+
+A version without the feed refuses a configuration that has a
+`[modules.feed]` table, so take the table out before going back to one. The
+feed's tables stay in the database, unread, and are used again after the next
+upgrade. To have the database as it was before an upgrade, restore the
+snapshot taken before it ([Upgrading](#upgrading)).
+
 ## Events to Portal
 
 With the feed on and `portal_url` set
@@ -550,7 +616,10 @@ answers.
 - `recallsynapsis-YYYYMMDD.db`: a snapshot of the whole database, push's
   signing key with it, taken while the server serves, named by its day in
   `timezone`. A second backup the same day replaces that day's snapshot. The
-  newest `keep` snapshots are kept.
+  newest `keep` snapshots are kept. No copy of `feed-events.key` is in it, so
+  it holds no key Portal bound a route of the feed with
+  ([Events to Portal](#events-to-portal)). It holds no copy of `feed-events.key`, so
+  no key Portal bound a route of the feed with ([Events to Portal](#events-to-portal)).
 - `files/`: the contents of the attached files that the data directory's
   `files/` holds. A backup copies only those the backup lacks, and never
   removes one, so this one `files/` serves every snapshot, and the contents
