@@ -485,6 +485,24 @@ seconds what is due. An attempt a stop cuts short is tried again a minute after
 it began. Portal keeps each event once by its route and its id, so an event
 sent again is taken as the one it kept.
 
+Portal checks the signature with the key it bound, reads the story with
+`get_feed_post` and answers with `reply_feed_comment`, naming the event's
+`comment_id` and a `retry_key` of its own. A reply sent again with that key
+gives the reply it made, and one to a turn answered already writes nothing and
+gives the reply that answered it, so a reply Portal is not sure went through
+is sent again.
+
+While a reply is awaited, the discussion's state, which a story read in full,
+a page of its discussion and the answer to a new turn give, tells as `handoff`
+how the newest turn still unanswered was handed to Portal: `pending` while a
+delivery of it waits, `accepted` once Portal took it, `failed` once none
+waits, as after a refusal, a route that ended or the writer revoked, and `""`
+when none was queued, as with no route bound when the turn was made. An
+accepted turn still awaits its answer. Each attempt that delivers the event,
+fails it for good or ends its route is told to the owner's open event streams,
+once it is stored, as a change of kind `handoff` that holds the story's and the
+turn's ids alone, and a page reads the discussion again to learn what changed.
+
 Each route's key is kept in the database sealed with AES-256-GCM under the key
 in the data directory's `feed-events.key`, which the server makes with mode
 600 when it first needs it, and no answer and no log holds a route's key. No

@@ -859,7 +859,7 @@ func TestTheOwnersSessionAloneCommentsAndTheWriterAloneReplies(t *testing.T) {
 		"comment_id": o1["comment_id"], "story_id": id, "kind": "owner", "author": "web", "label": "Owner", "text": "Is wal2 **stable**?",
 		"parent": "", "answers": "", "retry_key": "turn-1", "at": o1["at"],
 	}, o1)
-	assert.Equal(t, object{"comments": float64(1), "unanswered": []any{o1["comment_id"]}, "closed": false, "waiting": false}, made["discussion"],
+	assert.Equal(t, object{"comments": float64(1), "unanswered": []any{o1["comment_id"]}, "closed": false, "waiting": false, "handoff": ""}, made["discussion"],
 		"no reply is awaited while the owner has not opted in")
 	assert.JSONEq(t, told("comment", o1), next())
 
@@ -894,7 +894,7 @@ func TestTheOwnersSessionAloneCommentsAndTheWriterAloneReplies(t *testing.T) {
 		"comment_id": a1["comment_id"], "story_id": id, "kind": "agent", "author": "claude", "label": "Assistant", "text": "Yes, since 3.50.",
 		"parent": o1["comment_id"], "answers": o1["comment_id"], "retry_key": "reply-1", "at": a1["at"],
 	}, a1, "the writer, by its token, under the turn it answers")
-	assert.Equal(t, object{"comments": float64(2), "unanswered": []any{}, "closed": false, "waiting": false}, got["discussion"])
+	assert.Equal(t, object{"comments": float64(2), "unanswered": []any{}, "closed": false, "waiting": false, "handoff": ""}, got["discussion"])
 	assert.JSONEq(t, told("reply", a1), next())
 
 	again, line = call(t, cs, "reply_feed_comment", reply)
@@ -988,7 +988,7 @@ func TestAPageOfADiscussionReadsOnFromWhatTheStreamTold(t *testing.T) {
 		return got
 	}
 	state := func(comments int, waiting bool, unanswered ...any) object {
-		return object{"comments": float64(comments), "unanswered": append([]any{}, unanswered...), "closed": false, "waiting": waiting}
+		return object{"comments": float64(comments), "unanswered": append([]any{}, unanswered...), "closed": false, "waiting": waiting, "handoff": ""}
 	}
 
 	o1, o2 := say("Does it need a rebuild?", "o1"), say("And over NFS?", "o2")

@@ -485,8 +485,11 @@ Every package states its one responsibility in its package comment, and
   stream again reads from the last comment it holds. A comment's answer, a
   page and a story in full give the discussion's state: how many comments it
   holds, the owner's turns unanswered, the oldest first, whether it is
-  closed, and `waiting`, true only while the owner opts in to discussions, the
-  feed has a writer and the open discussion has a turn unanswered. With
+  closed, `waiting`, true only while the owner opts in to discussions, the
+  feed has a writer and the open discussion has a turn unanswered, and, while
+  waiting, `handoff`, how the newest turn unanswered was handed to Portal:
+  `pending` while a delivery of its event waits, `accepted` once Portal took
+  one, `failed` once none waits, and `""` when it has no event. With
   `portal_url`, an https origin or an http one on a loopback address, a new
   owner turn that makes a reply awaited is queued in its own transaction, so
   it commits with the turn or not at all: its event, `evt_` and a random id,
@@ -520,7 +523,9 @@ Every package states its one responsibility in its package comment, and
   no answer. A new comment is
   told to the owner's open streams once it is stored, as `comment` for the
   owner's turn and `reply` for the writer's, with the story's `story_id` and
-  the comment's `comment_id`. A discussion's texts are data: the feed keeps
+  the comment's `comment_id`, and so is an attempt once kept that delivers
+  its event, fails it or retires its route, as `handoff` with the turn's
+  `comment_id`; a change holds ids alone. A discussion's texts are data: the feed keeps
   and gives them, trimmed, and runs or sends none of them. Every row that names
   another of the owner's carries the owner's id in a composite foreign key,
   so the database refuses a predecessor, feedback, a comment, an answer, an

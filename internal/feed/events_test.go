@@ -525,7 +525,7 @@ func TestARefusalIsNotTriedAgainAndAGoneRouteIsRetired(t *testing.T) {
 	p := fx.portal(t)
 	fx.bind(t, p)
 	s := fx.make(t, "ada", news("wal"))
-	fx.say(t, "web", s.ID, post{Text: "Worth it?", Key: "turn"})
+	first := fx.say(t, "web", s.ID, post{Text: "Worth it?", Key: "turn"})
 
 	p.answer(http.StatusGone)
 	fx.run(t, p)
@@ -533,8 +533,19 @@ func TestARefusalIsNotTriedAgainAndAGoneRouteIsRetired(t *testing.T) {
 	assert.Zero(t, fx.count(t, "feed_event_routes"), "Portal retired the route")
 	assert.Empty(t, fx.deliveries(t))
 
-	fx.say(t, "web", s.ID, post{Text: "Anyone?", Key: "again"})
+	ada := fx.as("ada", "web")
+	talked, err := fx.feed.talk(ada, fx.st, s.ID)
+	require.NoError(t, err)
+	assert.Equal(t, "failed", talked.Handoff, "the turn's handoff ended with its route")
+	assert.Len(t, fx.told("handoff"), 1, "and the owner's pages heard of it")
+
+	again := fx.say(t, "web", s.ID, post{Text: "Anyone?", Key: "again"})
 	assert.Empty(t, fx.deliveries(t), "and it takes no event")
+
+	talked, err = fx.feed.talk(ada, fx.st, s.ID)
+	require.NoError(t, err)
+	assert.Equal(t, []string{first.CommentID, again.CommentID}, talked.Unanswered)
+	assert.Empty(t, talked.Handoff, "a turn that was handed to no route")
 }
 
 func TestNothingIsSentOnceTheTurnIsAnsweredOrTheBindingEnds(t *testing.T) {

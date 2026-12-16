@@ -196,7 +196,9 @@ session renames a project or archives one.
   only while the owner opts in to discussions. With `portal_url` set, it
   tells a Portal gateway of each new turn of the owner's that awaits a reply,
   over the routes the writer's token binds at `/api/feed/event-routes`,
-  signed as Standard Webhooks sign and tried again until Portal takes it.
+  signed as Standard Webhooks sign and tried again until Portal takes it,
+  and the discussion tells whether that handoff is pending, accepted or
+  failed, which the owner's open pages hear of as it changes.
   It has no page yet.
   For you scores a story minus its age in days, plus a day when it is for
   one of the owner's projects, plus the mean weight of its tags and the

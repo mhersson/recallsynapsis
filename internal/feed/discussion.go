@@ -49,6 +49,10 @@ type talk struct {
 	// Waiting is whether a reply is awaited: the owner opts in to
 	// discussions, the feed has a writer, and the open discussion has a turn unanswered.
 	Waiting bool `json:"waiting"`
+	// Handoff is how the newest turn unanswered was handed to Portal while a
+	// reply is awaited: "" when it was not, "pending" while a delivery of it
+	// waits, "accepted" once Portal took one, and "failed" once none waits.
+	Handoff string `json:"handoff"`
 }
 
 // said is what adding a comment gives.
@@ -160,7 +164,9 @@ func (f feed) comment(ctx context.Context, id int64, p post) (said, error) {
 		}
 
 		if out.Status == "created" && want.Kind == "owner" && out.Discussion.Waiting {
-			queued, err = f.queue(ctx, tx, id, out.Comment)
+			if queued, err = f.queue(ctx, tx, id, out.Comment); queued {
+				out.Discussion.Handoff = "pending"
+			}
 		}
 
 		return err
@@ -277,12 +283,17 @@ func (f feed) talk(ctx context.Context, q querier, id int64) (talk, error) {
 		opted      bool
 	)
 
-	err := q.QueryRowContext(ctx, `SELECT (SELECT count(*) FROM story_comments WHERE story_id = s.id),
-			(SELECT json_group_array(cast(id AS TEXT) ORDER BY id) FROM story_comments c WHERE story_id = s.id AND author_kind = 'owner'
-				AND NOT EXISTS (SELECT 1 FROM story_answers WHERE story_id = c.story_id AND turn = c.id)),
-			f.closed_at IS NOT NULL, coalesce((SELECT discussion FROM feed_settings WHERE user_id = s.user_id), 0)
-		FROM stories s LEFT JOIN story_feedback f ON f.user_id = s.user_id AND f.story_id = s.id WHERE s.user_id = ? AND s.id = ?`,
-		c.UserID, id).Scan(&t.Comments, &unanswered, &t.Closed, &opted)
+	// The handoff is that of the newest open turn's event, grouped so a turn with no event gives none.
+	err := q.QueryRowContext(ctx, `WITH open (id) AS (SELECT id FROM story_comments c WHERE story_id = ?2 AND author_kind = 'owner'
+			AND NOT EXISTS (SELECT 1 FROM story_answers WHERE story_id = c.story_id AND turn = c.id))
+		SELECT (SELECT count(*) FROM story_comments WHERE story_id = s.id),
+			(SELECT json_group_array(cast(id AS TEXT) ORDER BY id) FROM open),
+			f.closed_at IS NOT NULL, coalesce((SELECT discussion FROM feed_settings WHERE user_id = s.user_id), 0),
+			coalesce((SELECT iif(max(d.state = 'delivered'), 'accepted', iif(max(d.state = 'pending'), 'pending', 'failed'))
+				FROM feed_events e LEFT JOIN feed_deliveries d ON d.user_id = e.user_id AND d.event = e.id
+				WHERE e.comment_id = (SELECT max(id) FROM open) GROUP BY e.id), '')
+		FROM stories s LEFT JOIN story_feedback f ON f.user_id = s.user_id AND f.story_id = s.id WHERE s.user_id = ?1 AND s.id = ?2`,
+		c.UserID, id).Scan(&t.Comments, &unanswered, &t.Closed, &opted, &t.Handoff)
 	if errors.Is(err, sql.ErrNoRows) {
 		return talk{}, fmt.Errorf("story %s: %w", module.NewRef(name, id), store.ErrNotFound)
 	}
@@ -296,6 +307,9 @@ func (f feed) talk(ctx context.Context, q querier, id int64) (talk, error) {
 	}
 
 	t.Waiting = opted && f.settings.WriterToken != 0 && !t.Closed && len(t.Unanswered) > 0
+	if !t.Waiting {
+		t.Handoff = ""
+	}
 
 	return t, nil
 }
