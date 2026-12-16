@@ -1,4 +1,4 @@
-import type { Area, Discussion, Hit, Linked, Session, Story, StoryComment, Token } from '../api/types.ts'
+import type { Area, Change, Discussion, FeedCounts, FeedPreferences, Hit, Linked, Session, Story, StoryComment, Token } from '../api/types.ts'
 import type { Wording } from '../pages/Projects/Brief.tsx'
 import type { Now as CalendarNow, Full as CalendarEvent, Kinds as CalendarKinds, Occurrence, Page as CalendarPage } from '../modules/calendar/api.ts'
 import { fieldsOf, type Decision, type Full, type Wording as Worded } from '../modules/knowledge/api.ts'
@@ -1104,46 +1104,112 @@ export const STORIES: Story[] = [
   },
 ]
 
-// The discussion of the story about wal2 as GET /api/feed/1 gives it: the owner's question, the assistant's reply under it,
-// and the owner's follow-up under the reply, which waits for an answer since the owner opts in to discussions.
-export const DISCUSSION: { thread: StoryComment[]; discussion: Discussion } = {
-  thread: [
-    {
-      comment_id: '1',
-      story_id: '1',
-      kind: 'owner',
-      author: 'web',
-      label: 'Owner',
-      text: 'Would wal2 help the event stream, or only the searches?',
-      parent: '',
-      answers: '',
-      retry_key: 'web-6f1c2a',
-      at: oslo('2026-11-22', '21:40'),
-    },
-    {
-      comment_id: '2',
-      story_id: '1',
-      kind: 'agent',
-      author: 'claude',
-      label: 'Assistant',
-      text: 'Both: a checkpoint no longer **waits for a reader**, so a long search stops holding back the stream’s writes.',
-      parent: '1',
-      answers: '1',
-      retry_key: 'claude-r1',
-      at: oslo('2026-11-22', '21:42'),
-    },
-    {
-      comment_id: '3',
-      story_id: '1',
-      kind: 'owner',
-      author: 'web',
-      label: 'Owner',
-      text: 'Does it need a rebuild of the database?',
-      parent: '2',
-      answers: '',
-      retry_key: 'web-9b04d7',
-      at: oslo('2026-11-22', '21:45'),
-    },
-  ],
-  discussion: { comments: 3, unanswered: ['3'], closed: false, waiting: true },
+// Each story's discussion as GET /api/feed/{id} gives it. Of the story about wal2: the owner's question, the assistant's
+// reply under it, and the owner's follow-up under the reply, which Portal took and which waits for an answer, since the
+// owner opts in to discussions. Of the soil sensors: the owner's question, which the assistant answered.
+export const THREADS: Record<string, { thread: StoryComment[]; discussion: Discussion }> = {
+  '1': {
+    thread: [
+      turn('1', '1', 'owner', 'Would wal2 help the event stream, or only the searches?', '', '21:40'),
+      turn('2', '1', 'agent', 'Both: a checkpoint no longer **waits for a reader**, so a long search stops holding back the stream’s writes.', '1', '21:42'),
+      turn('3', '1', 'owner', 'Does it need a rebuild of the database?', '2', '21:45'),
+    ],
+    discussion: { comments: 3, unanswered: ['3'], closed: false, waiting: true, handoff: 'accepted' },
+  },
+  '2': {
+    thread: [
+      turn('4', '2', 'owner', 'Which radio do the boards use?', '', '21:50'),
+      turn('5', '2', 'agent', 'LoRa at 868 MHz: one gateway at the cabin reaches every bed.', '4', '21:52'),
+    ],
+    discussion: { comments: 2, unanswered: [], closed: false, waiting: false, handoff: '' },
+  },
+}
+
+// A turn of a discussion on the evening before the fixed day; a reply answers the turn it is under.
+function turn(id: string, story: string, kind: 'owner' | 'agent', text: string, parent: string, time: string): StoryComment {
+  const owner = kind === 'owner'
+  const [label, author, key] = owner ? ['Owner', 'web', `web-${id}`] : ['Assistant', 'claude', `claude-${id}`]
+  return { comment_id: id, story_id: story, kind, author, label, text, parent, answers: owner ? '' : parent, retry_key: key, at: oslo('2026-11-22', time) }
+}
+
+// The owner's preferences: they opt in to discussions and prefer LWN.
+export const FEED_PREFERENCES: FeedPreferences = { discussion: true, sources: [{ publisher: 'LWN', preference: 'prefer', changed_at: oslo('2026-11-22', '21:20') }] }
+
+// The feed's routes as the server answers them, from the stories, their discussions and the preferences given, which it
+// changes: a page of Latest, of Saved, the latest saved first, or of For you, which keeps Latest's order without a muted
+// publisher's stories, with no next; a story in full; the feedback; the preferences; and a discussion, where the owner's
+// new turn awaits a reply, pending its handoff, while they opt in. told hears each change, as the stream does.
+export function answerFeed(
+  stories: Story[],
+  threads: Record<string, { thread: StoryComment[]; discussion: Discussion }>,
+  prefs: FeedPreferences,
+  method: string,
+  url: URL,
+  body: Record<string, unknown>,
+  told: (c: Change) => void,
+): [number, unknown] {
+  const counts = (): FeedCounts => ({
+    saved: stories.filter((s) => s.feedback.bookmarked_at).length,
+    up: stories.filter((s) => s.feedback.vote === 1).length,
+    down: stories.filter((s) => s.feedback.vote === -1).length,
+  })
+  const areaOf = (s: Story) => AREAS.find((a) => a.slug === s.proposal.area)
+  const tell = (kind: string, s?: Story, comment_id?: string) =>
+    told({ module: 'feed', kind, id: Number(s?.story_id ?? 0), area: (s && areaOf(s)?.id) ?? 0, ...(s && { story_id: s.story_id }), ...(comment_id && { comment_id }) })
+  if (url.pathname === '/api/feed/preferences') {
+    if (method === 'PATCH') {
+      const picks = (body.sources ?? []) as { publisher: string; preference: '' | 'prefer' | 'mute' }[]
+      const others = prefs.sources.filter((p) => !picks.some((x) => x.publisher.toLowerCase() === p.publisher.toLowerCase()))
+      const at = new Date().toISOString()
+      Object.assign(prefs, {
+        discussion: typeof body.discussion === 'boolean' ? body.discussion : prefs.discussion,
+        sources: [...others, ...picks.flatMap((p) => (p.preference ? [{ ...p, changed_at: at }] : []))],
+      })
+      tell('preferences')
+    }
+    return [200, prefs]
+  }
+  if (method === 'GET' && url.pathname === '/api/feed') {
+    const order = url.searchParams.get('order')
+    const muted = (s: Story) => prefs.sources.some((p) => p.preference === 'mute' && p.publisher.toLowerCase() === s.publisher.toLowerCase())
+    const listed =
+      order === 'saved'
+        ? stories.filter((s) => s.feedback.bookmarked_at).sort((a, b) => b.feedback.bookmarked_at!.localeCompare(a.feedback.bookmarked_at!))
+        : stories.filter((s) => order !== 'for_you' || !muted(s))
+    return [200, { stories: listed, next: '', counts: counts() }]
+  }
+  const [, storyId, part] = /^\/api\/feed\/(\d+)(?:\/(feedback|comments))?$/.exec(url.pathname) ?? []
+  const s = stories.find((x) => x.story_id === storyId)
+  if (!s) return [404, { error: 'not found' }]
+  const t = (threads[s.story_id] ??= { thread: [], discussion: { comments: 0, unanswered: [], closed: false, waiting: false, handoff: '' } })
+  if (!part && method === 'GET') {
+    const a = areaOf(s)
+    return [200, { ...s, area: a ? { slug: a.slug, name: a.name, archived: a.archived } : null, ...t, linked_from: [] }]
+  }
+  if (part === 'feedback' && method === 'PATCH') {
+    const was = JSON.stringify(s.feedback)
+    const at = new Date().toISOString()
+    if (typeof body.bookmarked === 'boolean') s.feedback = { ...s.feedback, bookmarked_at: body.bookmarked ? (s.feedback.bookmarked_at ?? at) : null }
+    const vote = body.vote as -1 | 0 | 1 | undefined
+    if (vote !== undefined && vote !== s.feedback.vote) s.feedback = { ...s.feedback, vote, voted_at: vote ? at : null }
+    if (JSON.stringify(s.feedback) !== was) tell('feedback', s)
+    return [200, { story_id: s.story_id, feedback: s.feedback, counts: counts() }]
+  }
+  const all = Object.values(threads).flatMap((x) => x.thread)
+  if (part === 'comments' && method === 'GET') {
+    const after = Number(url.searchParams.get('after') ?? 0)
+    const comments = t.thread.filter((c) => Number(c.comment_id) > after).sort((a, b) => Number(a.comment_id) - Number(b.comment_id))
+    return [200, { comments, next: '', discussion: t.discussion }]
+  }
+  if (part !== 'comments' || method !== 'POST') return [404, { error: 'not found' }]
+  const was = all.find((c) => c.retry_key === body.retry_key)
+  if (was) return [200, { status: 'replayed', comment: was, discussion: threads[was.story_id].discussion }]
+  const text = String(body.text ?? '').trim()
+  if (!text || [...text].length > 4000) return [400, { error: 'text is 1 to 4000 characters, with no control characters but newlines and tabs: invalid' }]
+  const next = String(Math.max(0, ...all.map((c) => Number(c.comment_id))) + 1)
+  const c: StoryComment = { comment_id: next, story_id: s.story_id, kind: 'owner', author: 'web', label: 'Owner', text, parent: String(body.parent ?? ''), answers: '', retry_key: String(body.retry_key), at: new Date().toISOString() }
+  t.thread.push(c)
+  t.discussion = { ...t.discussion, comments: t.discussion.comments + 1, unanswered: [...t.discussion.unanswered, next], waiting: prefs.discussion, handoff: prefs.discussion ? 'pending' : '' }
+  tell('comment', s, next)
+  return [201, { status: 'created', comment: c, discussion: t.discussion }]
 }

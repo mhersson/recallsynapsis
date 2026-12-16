@@ -1,18 +1,22 @@
 // Development only: shows any route on fixed data, with no server. Vite builds index.html alone.
-import { useEffect } from 'react'
+import { useEffect, useRef } from 'react'
 import { createRoot } from 'react-dom/client'
-import { RouterProvider, createMemoryRouter } from 'react-router'
+import { RouterProvider, createMemoryRouter, useNavigate } from 'react-router'
 import '../theme/tokens.css'
 import '../theme/base.css'
 import App from '../App.tsx'
 import { api } from '../api/client.ts'
+import { seedOf } from '../api/feed.ts'
+import { useNarrow } from '../components/useNarrow.ts'
+import { modules } from '../modules/registry.ts'
+import { useAction } from '../session.ts'
 import { paletteOf, useLook } from '../theme/theme.ts'
 import type { Look } from '../theme/theme.ts'
 import type { Area, Token } from '../api/types.ts'
 import type { Wording } from '../pages/Projects/Brief.tsx'
 import { fieldsOf, type Decision, type Fields, type Line } from '../modules/knowledge/api.ts'
 import type { Note, Version } from '../modules/notes/api.ts'
-import { AREAS, CALENDAR_KINDS, CALENDAR_NOW, DECIDED_TODAY, DECISIONS, DONE, EVENTS, HEALTH, KINDS, NOTES, NOW, OLDER, OLDER_DONE, SECRET, SESSION, TASKS, TOKENS, TRASHED, answerEvents, answerTasks, decisionOf, decisionWording, decisionWordings, eventOf, full, history, listEvents, listNotes, listed, note, onToday, refs, searchDecisions, searchEvents, searchNotes, searchTasks, tagsOf, version, wordings } from './fixtures.ts'
+import { AREAS, CALENDAR_KINDS, CALENDAR_NOW, DECIDED_TODAY, DECISIONS, DONE, EVENTS, FEED_PREFERENCES, HEALTH, KINDS, NOTES, NOW, OLDER, OLDER_DONE, SECRET, SESSION, STORIES, TASKS, THREADS, TOKENS, TRASHED, answerEvents, answerFeed, answerTasks, decisionOf, decisionWording, decisionWordings, eventOf, full, history, listEvents, listNotes, listed, note, onToday, refs, searchDecisions, searchEvents, searchNotes, searchTasks, tagsOf, version, wordings } from './fixtures.ts'
 
 const query = new URLSearchParams(window.location.search)
 
@@ -41,6 +45,22 @@ const session = {
 // A link to a decision or an event leads nowhere while its module is off, as the server resolves it.
 const decisions = session.modules.includes('knowledge') && !empty ? DECISIONS : []
 const events = session.modules.includes('calendar') && !empty ? EVENTS : []
+
+// The feed's stories, their discussions and the preferences, served while feed is among modules=. feed=wait holds every
+// request of the feed, feed=failed refuses each as a failing server does, and handoff=pending or failed is the handoff of
+// the follow-up that waits on the story about wal2, which Portal took otherwise.
+const stories = empty ? [] : STORIES.map((s) => structuredClone(s))
+const threads = empty ? {} : structuredClone(THREADS)
+const handoff = query.get('handoff')
+if (threads['1'] && (handoff === 'pending' || handoff === 'failed')) threads['1'].discussion.handoff = handoff
+const preferences = structuredClone(FEED_PREFERENCES)
+
+function feedAnswer(method: string, url: URL, body: Record<string, unknown>): Response | Promise<Response> {
+  if (query.get('feed') === 'wait') return new Promise(() => {})
+  if (query.get('feed') === 'failed') return json({ error: 'internal error' }, 500)
+  const [status, answered] = answerFeed(stories, threads, preferences, method, url, body, tell)
+  return json(answered, status)
+}
 
 // push=off, on, failed, home, refused or none makes this browser one with Web Push that is off, on, or on with its last
 // notification failed, an iPhone's Safari tab, one that refuses notifications, or one with no Web Push. Two other
@@ -150,6 +170,7 @@ function answer(method: string, url: URL, body: Record<string, unknown>, file?: 
   if (path.startsWith('/api/areas/')) return answerArea(method, path, body)
   if (path.startsWith('/api/notes')) return answerNotes(method, url, body, file)
   if (path.startsWith('/api/push')) return answerPush(method, url)
+  if (path.startsWith('/api/feed') && session.modules.includes('feed')) return feedAnswer(method, url, body)
   if (path.startsWith('/api/knowledge') && session.modules.includes('knowledge')) return answerKnowledge(method, url, body)
   if (path.startsWith('/api/calendar') && session.modules.includes('calendar')) {
     if (path === '/api/calendar/notify') return answerNotify('calendar', method, body)
@@ -455,8 +476,22 @@ if (query.get('lapsed') === '1') {
   }, 500)
 }
 
+// offline=1 takes the network away a moment after the page loads: the stream drops, and every later request fails as
+// fetch fails offline.
+let offline = false
+if (query.get('offline') === '1') {
+  setTimeout(() => {
+    offline = true
+    for (const s of sources) {
+      s.readyState = 0
+      s.onerror?.()
+    }
+  }, 500)
+}
+
 window.fetch = (input, init) => {
   if (lapsed) return Promise.resolve(Object.defineProperties(new Response(null), { type: { value: 'opaqueredirect' }, status: { value: 0 } }))
+  if (offline) return Promise.reject(new TypeError('Failed to fetch'))
   const body = typeof init?.body === 'string' ? (JSON.parse(init.body) as Record<string, unknown>) : {}
   const file = init?.body instanceof Blob ? init.body : undefined
   return Promise.resolve(answer(init?.method ?? 'GET', new URL(String(input), window.location.origin), body, file))
@@ -469,6 +504,7 @@ class LiveEventSource {
   readyState = 1
   onopen: (() => void) | null = null
   onmessage: ((m: { data: string }) => void) | null = null
+  onerror: (() => void) | null = null
   constructor() {
     sources.add(this)
     setTimeout(() => this.onopen?.(), 0)
@@ -546,6 +582,33 @@ void (async () => {
   for (const scrolled of document.querySelectorAll(end ? 'main, .panes > .box, .cal-hours' : '.cal-hours')) scrolled.scrollTo(0, end ? scrolled.scrollHeight : 0)
 })()
 
+// capture=STORY, or STORY:COMMENT, opens the shell's Capture from that story of the feed, or that reply of its discussion,
+// as a Feed screen opens it: through a stand-in module with no navigation, whose one page opens it once and gives way to
+// the page path names.
+const captured = query.get('capture')?.split(':')
+const seed = captured && seedOf(STORIES.find((s) => s.story_id === captured[0])!, 'note', THREADS[captured[0]]?.thread.find((c) => c.comment_id === captured[1]))
+let opened = false
+function Opener() {
+  const action = useAction()
+  const narrow = useNarrow()
+  const navigate = useNavigate()
+  // Once per visit: the shell gives a new action as it renders again, which must not open it twice.
+  const acted = useRef(false)
+  useEffect(() => {
+    if (!action || !seed || acted.current) return
+    acted.current = true
+    if (!opened) action.open(undefined, seed)
+    // On a phone the action opens as its page; on desktop, and on coming back, the page path names is shown.
+    if (opened || !narrow) void navigate(query.get('path') ?? '/', { replace: true })
+    opened = true
+  }, [action, narrow, navigate])
+  return null
+}
+if (seed) {
+  modules.push({ name: 'harness', nav: [], tabs: [], more: [], routes: [{ path: '/harness/capture', element: <Opener /> }] })
+  session.modules.push('harness')
+}
+
 createRoot(document.getElementById('root')!).render(
   <RouterProvider
     router={createMemoryRouter(
@@ -560,7 +623,7 @@ createRoot(document.getElementById('root')!).render(
           ),
         },
       ],
-      { initialEntries: [query.get('path') ?? '/'] },
+      { initialEntries: [seed ? '/harness/capture' : (query.get('path') ?? '/')] },
     )}
   />,
 )

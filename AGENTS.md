@@ -94,8 +94,9 @@ After a change to `web/`, look at the screen before you finish.
   four paragraphs at its third revision. Beside them it holds two stories of
   the feed, one that proposes an experiment for `recallsynapsis`, saved and
   voted up, with a discussion of the owner's question, the assistant's reply
-  and the owner's follow-up, which waits, and one a new project, which the
-  harness serves to no page. Its `palette` is `copper`, `catppuccin`,
+  and the owner's follow-up, which Portal took and which waits, and one a new
+  project, whose one question the assistant answered, and the owner's
+  preferences, opted in and preferring LWN. Its `palette` is `copper`, `catppuccin`,
   `stratus`, `exlibris` or `relay`, its `theme` is `dark` or `light`, and its `path` picks the
   route, for example `path=/settings`. `click=TEXT` clicks the first button,
   link, summary or label whose text, or label, starts with TEXT, in the
@@ -108,8 +109,10 @@ After a change to `web/`, look at the screen before you finish.
   the calendar's hours to their end, and `top=1` the calendar's hours to
   00:00.
   `login=wrong` refuses a sign-in and `login=wait` makes it wait; `lapsed=1`
-  ends the access to the page; `empty=1` starts with the personal area
-  alone, no token, no note, no task and no event; `brief=none` starts every
+  ends the access to the page; `offline=1` takes the network away a moment
+  after the page loads, so the stream drops and every later request fails as
+  fetch fails offline; `empty=1` starts with the personal area
+  alone, no token, no note, no task, no event and no story; `brief=none` starts every
   area with no brief; `many=1` adds older notes and done tasks, so a list
   holds more than it shows; `today=none` leaves out the tasks Today would show;
   `save=moved` refuses the first save of each note's text, of each brief
@@ -145,10 +148,22 @@ After a change to `web/`, look at the screen before you finish.
   Safari tab, one that refuses notifications, or one with no Web Push, with
   two other browsers on but for `off`; with `tasks` or `calendar` and `push`
   among `modules=`, Settings shows that module's kinds of notification at
-  their first values, and `notify=refused` refuses every change of them.
-  What the page changes holds until it reloads, and a change of an area, a
-  note, a task, a decision, an event, a browser or a kind of notification
-  reaches the event stream, as the server's does.
+  their first values, and `notify=refused` refuses every change of them;
+  with `feed` among `modules=`, the harness answers the feed's routes from
+  its stories as the server does, to no page, since the web app has none
+  yet: Latest, Saved, For you in Latest's order without a muted publisher's
+  stories, a story in full, the feedback, the preferences and a
+  discussion, where a turn the owner adds waits with its handoff pending;
+  `feed=wait` holds every request of the feed and `feed=failed` refuses
+  each as a failing server does, and `handoff=pending` or `failed` makes
+  that the handoff of the follow-up on `recallsynapsis`'s story.
+  `capture=STORY`, or `STORY:COMMENT`, with `notes` among `modules=`, opens
+  the shell's Capture from that story, or that reply of its discussion, as a
+  Feed screen will: in its dialog over the page `path` names on desktop, and
+  as its page on a phone. What the page changes holds until it reloads, and a
+  change of an area, a note, a task, a decision, an event, a browser, a kind
+  of notification, a story's feedback or discussion or the feed's
+  preferences reaches the event stream, as the server's does.
 - Read the PNG and say what you see. Fix what looks wrong and shoot again.
 - The README's image, `docs/screenshot.png`, is the page of the project
   `recallsynapsis` on Decisions, in copper and dark at 1280 by 900. Take it
@@ -766,7 +781,27 @@ Every package states its one responsibility in its package comment, and
   first day or none, whether it is a deadline, whether it is done, and its
   area's slug, which the calendar asks of every module switched on but
   itself. The second line of a row of More is fixed, or made of the modules
-  switched on. The push module gives no page, only the part Notifications,
+  switched on. The shell's action, Capture while notes is on, opens with an
+  optional seed, through `useAction`: the kind chosen first, the area chosen
+  and the text each kind starts with, which follows the kind until it is
+  edited, while the kind, the area and the text stay the person's to change.
+  On a phone the seed travels in the page's state, never in its address.
+  Seeded, Capture sends nothing before Capture is pressed and nothing on
+  Cancel, keeps the draft when the server refuses it, sends once however
+  often it is pressed, and once saved shows what it made with the way to it,
+  which closes the dialog on desktop and replaces the page on a phone, where
+  unseeded it closes. A kind a module adds to Capture gives what it made.
+  `web/src/api/feed.ts` holds the feed's routes typed for the Feed screens,
+  which are not built yet, beside a discussion's state for a screen, the
+  check of a burst of changes that makes a page read a story again, and
+  `seedOf`, which seeds Capture from a story, or from one reply of its
+  discussion: a task with the experiment, or the feature when there is
+  none, and no date, an idea with the feature and its rationale, a note with
+  the story's headline and summary, the reply after them, and each with the
+  headline, the publisher, the day, the canonical address, the other
+  sources, and the story's address in the app, `/feed/{story_id}`, with
+  `?comment={comment_id}` for a reply, and the project the story proposes
+  for. The push module gives no page, only the part Notifications,
   and turns this browser's notifications off as a person signs out. The
   tasks module gives its four kinds of notification, each a switch applied
   as it is flipped, three with an hour that waits for Save, and as its dated

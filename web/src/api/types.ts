@@ -1,7 +1,8 @@
 // One change on the event stream: which item of which module changed, and in which area. A change of a feed story, kind story,
-// of the owner's feedback on one, kind feedback, or of its discussion, kind comment for the owner's new turn and reply for the
-// assistant's, gives the story's id as story_id too, a decimal string, and the area 0 for a new project, and a change of a
-// discussion gives the new comment's comment_id; a change of the feed's preferences is kind preferences, with id and area 0.
+// of the owner's feedback on one, kind feedback, or of its discussion, kind comment for the owner's new turn, reply for the
+// assistant's and handoff once a turn's delivery to Portal settles, gives the story's id as story_id too, a decimal string,
+// and the area 0 for a new project, and a change of a discussion gives that comment's comment_id; a change of the feed's
+// preferences is kind preferences, with id and area 0. A change holds ids alone: a page reads what changed again.
 export type Change = { module: string; kind: string; id: number; area: number; story_id?: string; comment_id?: string }
 
 // GET /api/session: who is signed in and what the server has switched on. last_backup is null until there is one.
@@ -99,9 +100,12 @@ export type StoryComment = {
   at: string
 }
 
-// The state of a story's discussion: how many comments it holds, the owner's turns no reply answers yet, oldest first, and
-// waiting, true only while the owner opts in to discussions, the feed has a writer and the open discussion has a turn unanswered.
-export type Discussion = { comments: number; unanswered: string[]; closed: boolean; waiting: boolean }
+// The state of a story's discussion: how many comments it holds, the owner's turns no reply answers yet, oldest first,
+// waiting, true only while the owner opts in to discussions, the feed has a writer and the open discussion has a turn
+// unanswered, and, while waiting, how the newest turn unanswered was handed to Portal: '' when it was not, pending while
+// its delivery waits, accepted once Portal took it, and failed once none waits.
+export type Discussion = { comments: number; unanswered: string[]; closed: boolean; waiting: boolean; handoff: Handoff }
+export type Handoff = '' | 'pending' | 'accepted' | 'failed'
 
 // POST /api/feed/{id}/comments, with the session alone, takes the owner's text, a retry_key and optionally the comment_id of
 // the comment it follows up as parent, and answers 201 with the turn, or 200 with the one its retry_key made, status replayed.

@@ -10,7 +10,7 @@ import PhoneTabs from './components/PhoneTabs.tsx'
 import SideBar from './components/SideBar.tsx'
 import { back, useClose } from './components/useClose.ts'
 import { useNarrow } from './components/useNarrow.ts'
-import { modules, type Action } from './modules/registry.ts'
+import { modules, type Action, type Seed } from './modules/registry.ts'
 import Login from './pages/Login/Login.tsx'
 import More from './pages/More/More.tsx'
 import AreaPage from './pages/Projects/AreaPage.tsx'
@@ -21,14 +21,15 @@ import { ActionContext, AreaShownContext, ModulesContext, SessionContext } from 
 import './App.css'
 import './components/Workspace.css'
 
-// The page of a module's action, as a phone opens it.
+// The page of a module's action, as a phone opens it. A seed comes in the page's state, so no draft is in its address.
 function ActionPage({ action, home }: { action: Action; home: string }) {
   const close = useClose(home)
   const [params] = useSearchParams()
+  const seed = (useLocation().state as { seed?: Seed } | null)?.seed
   return (
     <div className="page">
       <PageHead title={action.label} label="Workspace" />
-      <action.form area={Number(params.get('area')) || undefined} onClose={close} />
+      <action.form area={Number(params.get('area')) || undefined} seed={seed} onClose={close} />
     </div>
   )
 }
@@ -39,8 +40,8 @@ function Frame() {
   const [session, setSession] = useState<Session | null>(null)
   const { live } = useEvents()
   const area = Number(useMatch('/areas/:id')?.params.id) || undefined
-  // The open dialog of the action keeps the area it was opened with.
-  const [acting, setActing] = useState<{ area?: number }>()
+  // The open dialog of the action keeps the area and the seed it was opened with.
+  const [acting, setActing] = useState<{ area?: number; seed?: Seed }>()
   const [shown, setShown] = useState<number>()
   // Read whenever the stream opens or drops: a restart may have switched a module, and an ended session answers 401, which opens sign-in.
   useEffect(() => {
@@ -54,7 +55,8 @@ function Frame() {
   const action = on.find((m) => m.action)?.action
   const opener = action && {
     label: action.label,
-    open: (at: number) => (narrow ? void navigate(`${action.to}?area=${at}`, { state: back }) : setActing({ area: at })),
+    open: (at?: number, seed?: Seed) =>
+      narrow ? void navigate(at ? `${action.to}?area=${at}` : action.to, { state: { ...back, seed } }) : setActing({ area: at, seed }),
   }
 
   return (
@@ -82,7 +84,7 @@ function Frame() {
               {narrow && <PhoneTabs modules={on} action={action} area={area} />}
               {acting && action && (
                 <Dialog title={action.label} onClose={() => setActing(undefined)}>
-                  <action.form dialog area={acting.area} onClose={() => setActing(undefined)} />
+                  <action.form dialog area={acting.area} seed={acting.seed} onClose={() => setActing(undefined)} />
                 </Dialog>
               )}
             </div>

@@ -13,7 +13,7 @@ const entry: Entry = { to: '/tasks', label: 'Tasks', icon: <TasksIcon />, count:
 export const tasks: Module = {
   name: 'tasks',
   home: '/tasks',
-  capture: [{ name: 'task', label: 'Task', more: When, save: (text, area, more) => make({ ...split(text), area, ...more }) }],
+  capture: [{ name: 'task', label: 'Task', more: When, save: (text, area, more) => make({ ...split(text), area, ...more }).then(made) }],
   nav: [entry],
   tabs: [entry],
   more: [],
