@@ -74,13 +74,16 @@ export type FeedPage = { stories: Story[]; next: string; counts: FeedCounts }
 // PATCH /api/feed/{id}/feedback, with the session alone, sets bookmarked, vote or both to the values it gives, and answers this.
 export type Reacted = { story_id: string; feedback: Feedback; counts: FeedCounts }
 
-// GET /api/feed/preferences, with the session alone: whether the owner opts in to discussions with an agent, and their
-// preference of each publisher. PATCH takes a change of discussion, sources or both, '' for no preference, and answers them.
+export type Assistant = { name: string; avatar: '' | 'initial' | 'robot' | 'spark' | 'cat' }
+
+// GET and PATCH /api/feed/preferences are for the session alone. An empty name shows each writer's token name.
 export type FeedPreferences = {
+  assistant?: Assistant
   discussion: boolean
   sources: { publisher: string; preference: 'prefer' | 'mute'; changed_at: string }[]
 }
 export type FeedPreferencesChange = {
+  assistant?: Assistant
   discussion?: boolean
   sources?: { publisher: string; preference: 'prefer' | 'mute' | '' }[]
 }

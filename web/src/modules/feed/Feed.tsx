@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useContext, useEffect, useRef, useState } from 'react'
 import { Link, Navigate, useNavigate, useParams, useSearchParams } from 'react-router'
 import { nameOf, useAreas } from '../../api/areas.ts'
 import { message } from '../../api/client.ts'
@@ -12,6 +12,7 @@ import { useClose } from '../../components/useClose.ts'
 import { atMost } from '../../components/useNarrow.ts'
 import { useSession } from '../../session.ts'
 import Discussion, { type Draft } from './Discussion.tsx'
+import { AssistantContext, usePreferences } from './assistant.ts'
 import { Card } from './Story.tsx'
 import { bookmark, spark } from './glyphs.tsx'
 import './Feed.css'
@@ -88,6 +89,7 @@ function useStories(order: FeedOrder, area: string, q: string) {
 type Filter = { order: FeedOrder; area: string; q: string }
 
 export default function Feed() {
+  const { prefs } = usePreferences()
   const { id } = useParams()
   const [params] = useSearchParams()
   const order = orders.find(([o]) => o === params.get('order'))?.[0] ?? 'for_you'
@@ -98,7 +100,11 @@ export default function Feed() {
   const [tools, toggle] = useState<'search' | 'area' | ''>(q ? 'search' : area ? 'area' : '')
 
   if (id && !/^[1-9]\d*$/.test(id)) return <Navigate to="/feed" replace />
-  return <Browser key={address(order, area, q)} order={order} area={area} q={q} drafts={drafts} edit={edit} tools={tools} toggle={toggle} />
+  return (
+    <AssistantContext value={prefs?.assistant}>
+      <Browser key={address(order, area, q)} order={order} area={area} q={q} drafts={drafts} edit={edit} tools={tools} toggle={toggle} />
+    </AssistantContext>
+  )
 }
 
 type Props = Filter & {
@@ -127,8 +133,10 @@ function Browser({ order, area, q, drafts, edit, tools, toggle }: Props) {
   const [revision, update] = useState(0)
   const timezone = useSession().timezone
   const date = new Date().toLocaleDateString('en-GB', { timeZone: timezone, weekday: 'long', day: 'numeric', month: 'long' })
+  const assistant = useContext(AssistantContext)
   const authors = new Set(stories.map((s) => s.created_by))
-  const curator = authors.size === 1 && stories[0].created_by !== 'web' ? 'Curated by ' + stories[0].created_by : 'Stories for you'
+  const curator = stories.length && !authors.has('web') && (assistant?.name || authors.size === 1)
+    ? 'Curated by ' + (assistant?.name || stories[0].created_by) : 'Stories for you'
   const [term, type] = useState(q)
 
   const search = useRef<HTMLInputElement>(null)

@@ -445,8 +445,11 @@ Every package states its one responsibility in its package comment, and
   the session cookie reads and changes `/api/feed/preferences`: whether the
   owner opts in to discussing their stories with an agent, off until they
   turn it on, and their preference of each publisher, `prefer`, `mute` or
-  none, named in any case of its ASCII letters; a change gives the opt-in,
-  the preferences of up to 50 publishers or both, saved all or none. Each
+  none, named in any case of its ASCII letters. A change can also replace
+  `assistant`, the display name (up to 64 characters) and avatar (empty,
+  `initial`, `robot`, `spark` or `cat`) the app shows on assistant stories
+  and replies. An empty name uses the original author. Any combination
+  of the profile, opt-in and up to 50 source choices is saved atomically. Each
   change of the feedback or the preferences, and none that changes nothing,
   is told to the owner's open streams, as `feedback` with the story's
   `story_id` and its area, or as `preferences`, and never as a comment. No

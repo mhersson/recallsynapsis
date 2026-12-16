@@ -1164,6 +1164,7 @@ export function answerFeed(
       const others = prefs.sources.filter((p) => !picks.some((x) => x.publisher.toLowerCase() === p.publisher.toLowerCase()))
       const at = new Date().toISOString()
       Object.assign(prefs, {
+        assistant: body.assistant ?? prefs.assistant,
         discussion: typeof body.discussion === 'boolean' ? body.discussion : prefs.discussion,
         sources: [...others, ...picks.flatMap((p) => (p.preference ? [{ ...p, changed_at: at }] : []))],
       })

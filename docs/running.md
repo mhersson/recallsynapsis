@@ -440,12 +440,16 @@ With Tasks on too, Task starts with the experiment. Change the text,
 kind or area before saving. A story for a new project suggests Personal.
 The story and reply links in the text open the original discussion.
 
+In Settings, open Feed to choose your assistant's display name and avatar.
+Save applies both to past and future stories and replies on all your devices.
+Clear the name to show the original token name again. Orbit restores the
+default avatar. Your own byline and the stored authors stay the same.
+
 ### Setting it up
 
 1. Signed in to the web app, make one token for the agent that writes the
    feed, with `write` access, in Settings, Tokens, New token. Its name is the
-   name its stories and replies show, such as `claude`. Give it to that agent
-   alone.
+   default byline on its stories and replies. Give it to that agent alone.
 2. Open `/api/tokens` in the same browser and note that token's `id`.
 3. Name it in `recallsynapsis.toml`, with Portal's private origin when the feed
    is to tell Portal of the owner's turns ([Events to Portal](#events-to-portal)):

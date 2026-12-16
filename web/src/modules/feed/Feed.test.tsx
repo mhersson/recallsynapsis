@@ -162,3 +162,30 @@ test.each([
   const app = await open(path)
   expect(app.where()).toBe(destination)
 })
+
+test('a saved assistant profile covers earlier stories and replies, leaving owner bylines alone', async () => {
+  const { calls, stories } = server(['feed'], (c) => c.path === '/api/tokens' ? json({ tokens: [] }) : undefined)
+  stories[1].created_by = 'web'
+  const { container } = await open('/settings')
+  await userEvent.type(screen.getByRole('textbox', { name: 'Display name' }), ' Charlie ')
+  await userEvent.click(screen.getByRole('radio', { name: 'Robot' }))
+  await userEvent.click(screen.getByRole('button', { name: 'Save' }))
+  expect(calls.filter((c) => c.method === 'PATCH').map((c) => c.body)).toEqual([{ assistant: { name: 'Charlie', avatar: 'robot' } }])
+  await userEvent.click(within(screen.getByRole('navigation', { name: '' })).getByRole('link', { name: 'Feed' }))
+  await waitFor(() => expect(screen.getAllByText('Charlie')).toHaveLength(2))
+  expect(card(0).getByText('Charlie')).toBeInTheDocument()
+  expect(container.querySelectorAll('.feed-author [data-avatar="robot"]')).toHaveLength(2)
+  expect(container.querySelectorAll('.feed-me')).toHaveLength(2)
+})
+
+test('clearing the profile restores the original bylines in an open feed', async () => {
+  let assistant = { name: 'Charlie', avatar: 'initial' }
+  server(['feed'], (c) => c.path === '/api/feed/preferences' ? json({ ...FEED_PREFERENCES, assistant }) : undefined)
+  await open('/feed/1')
+  expect(card(1).getByText('Charlie')).toBeInTheDocument()
+  assistant = { name: '', avatar: '' }
+  const source = FakeEventSource.all.at(-1)!
+  await act(async () => { source.open(); source.fail(); source.open() })
+  expect(card(1).getByText(STORIES[1].created_by)).toBeInTheDocument()
+  expect(screen.queryByText('Charlie')).toBeNull()
+})

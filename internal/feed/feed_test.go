@@ -889,6 +889,40 @@ func TestPreferencesAndTheDiscussionOptInChangeAllOrNoneAndOnceEach(t *testing.T
 	assert.Empty(t, fx.told("comment"), "a setting is no comment")
 }
 
+func TestAssistantProfile(t *testing.T) {
+	t.Parallel()
+
+	fx := newFixture(t)
+	ada := fx.as("ada", "web")
+	profile := assistant{Name: "Charlie", Avatar: "robot"}
+	got, err := fx.feed.setControls(ada, adjust{Assistant: &assistant{Name: "  Charlie ", Avatar: "robot"}})
+	require.NoError(t, err)
+	assert.Equal(t, profile, got.Assistant)
+	assert.False(t, got.Discussion)
+
+	got, err = fx.feed.setControls(ada, adjust{Discussion: new(true)})
+	require.NoError(t, err)
+	assert.Equal(t, profile, got.Assistant)
+	_, err = fx.feed.setControls(ada, adjust{Assistant: &profile})
+	require.NoError(t, err)
+	assert.Len(t, fx.told("preferences"), 2)
+
+	for _, bad := range []assistant{{Name: "a\nb"}, {Name: strings.Repeat("a", 65)}, {Avatar: "https://example.org"}} {
+		_, err = fx.feed.setControls(ada, adjust{Assistant: &bad, Discussion: new(false)})
+		require.ErrorIs(t, err, store.ErrInvalid)
+	}
+
+	other, err := fx.feed.readControls(fx.as("grace", "web"))
+	require.NoError(t, err)
+	assert.Empty(t, other.Assistant)
+
+	got, err = fx.feed.setControls(ada, adjust{Assistant: &assistant{}})
+	require.NoError(t, err)
+	assert.Empty(t, got.Assistant)
+	assert.True(t, got.Discussion)
+	assert.Len(t, fx.told("preferences"), 3)
+}
+
 func TestADiscussionIsThreadedAndEachOwnerTurnIsAnsweredOnce(t *testing.T) {
 	t.Parallel()
 
