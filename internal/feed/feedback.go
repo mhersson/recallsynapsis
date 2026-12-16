@@ -170,16 +170,24 @@ type preference struct {
 	ChangedAt time.Time `json:"changed_at"`
 }
 
+// assistant changes the byline in the app. Stories and replies keep their original author.
+type assistant struct {
+	Name   string `json:"name"`
+	Avatar string `json:"avatar"`
+}
+
 // controls are the owner's own settings of their feed.
 type controls struct {
+	Assistant  assistant    `json:"assistant,omitzero"`
 	Discussion bool         `json:"discussion"` // whether the owner opts in to discussing their stories with an agent
 	Sources    []preference `json:"sources"`    // by publisher
 }
 
-// adjust is a change of controls: discussion when it is given, and each source it picks for, in order.
+// adjust replaces only the settings and source preferences it names.
 type adjust struct {
-	Discussion *bool  `json:"discussion"`
-	Sources    []pick `json:"sources"`
+	Assistant  *assistant `json:"assistant"`
+	Discussion *bool      `json:"discussion"`
+	Sources    []pick     `json:"sources"`
 }
 
 // readControls gives the caller's controls: discussion off until they turn it on.
@@ -188,8 +196,8 @@ func (f feed) readControls(ctx context.Context) (controls, error) {
 
 	out := controls{Sources: []preference{}}
 
-	if err := f.Store.QueryRowContext(ctx, `SELECT coalesce((SELECT discussion FROM feed_settings WHERE user_id = ?), 0)`, c.UserID).
-		Scan(&out.Discussion); err != nil {
+	if err := f.Store.QueryRowContext(ctx, `SELECT discussion, assistant_name, assistant_avatar FROM feed_settings WHERE user_id = ?`, c.UserID).
+		Scan(&out.Discussion, &out.Assistant.Name, &out.Assistant.Avatar); err != nil && !errors.Is(err, sql.ErrNoRows) {
 		return controls{}, fmt.Errorf("feed: preferences: %w", err)
 	}
 
@@ -228,10 +236,22 @@ func (f feed) setControls(ctx context.Context, a adjust) (controls, error) {
 	c, _ := module.CallerFrom(ctx)
 
 	switch {
-	case a.Discussion == nil && len(a.Sources) == 0:
-		return controls{}, fmt.Errorf("a change of preferences gives discussion or sources: %w", store.ErrInvalid)
+	case a.Assistant == nil && a.Discussion == nil && len(a.Sources) == 0:
+		return controls{}, fmt.Errorf("a change of preferences gives assistant, discussion or sources: %w", store.ErrInvalid)
 	case len(a.Sources) > maxPicks:
 		return controls{}, fmt.Errorf("a change picks for at most %d sources: %w", maxPicks, store.ErrInvalid)
+	}
+
+	if profile := a.Assistant; profile != nil {
+		if err := clean("assistant name", &profile.Name, 0, 64, false); err != nil {
+			return controls{}, err
+		}
+
+		switch profile.Avatar {
+		case "", "initial", "robot", "spark", "cat":
+		default:
+			return controls{}, fmt.Errorf("unknown assistant avatar: %w", store.ErrInvalid)
+		}
 	}
 
 	for i := range a.Sources {
@@ -257,6 +277,16 @@ func (f feed) setControls(ctx context.Context, a adjust) (controls, error) {
 			}
 
 			if err := exec(ctx, tx, &changed, q, args...); err != nil {
+				return err
+			}
+		}
+
+		if profile := a.Assistant; profile != nil {
+			if err := exec(ctx, tx, &changed, `INSERT INTO feed_settings (user_id, discussion, assistant_name, assistant_avatar)
+				SELECT ?1, 0, ?2, ?3 WHERE ?2 <> '' OR ?3 <> '' OR EXISTS (SELECT 1 FROM feed_settings WHERE user_id = ?1)
+				ON CONFLICT DO UPDATE SET assistant_name = excluded.assistant_name, assistant_avatar = excluded.assistant_avatar
+				WHERE assistant_name <> excluded.assistant_name OR assistant_avatar <> excluded.assistant_avatar`,
+				c.UserID, profile.Name, profile.Avatar); err != nil {
 				return err
 			}
 		}

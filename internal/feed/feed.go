@@ -240,6 +240,9 @@ END;
 CREATE TRIGGER feed_deliveries_ended AFTER DELETE ON feed_deliveries WHEN old.state = 'pending' BEGIN
 	INSERT OR IGNORE INTO feed_handoffs (user_id, event) VALUES (old.user_id, old.event);
 END;
+`}, {Version: 7, SQL: `
+ALTER TABLE feed_settings ADD COLUMN assistant_name TEXT NOT NULL DEFAULT '';
+ALTER TABLE feed_settings ADD COLUMN assistant_avatar TEXT NOT NULL DEFAULT '';
 `}}
 
 const (

@@ -81,6 +81,7 @@ function Frame() {
                     <Route key={r.path} path={r.path} element={r.element} />
                   ))}
                   {action && <Route path={action.to} element={<ActionPage action={action} home={home} />} />}
+                  {narrow && session.modules.includes('feed') && <Route path="/" element={<Navigate to="/feed" replace />} />}
                   <Route path="*" element={<Navigate to={home} replace />} />
                 </Routes>
               </main>

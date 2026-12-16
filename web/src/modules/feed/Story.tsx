@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useContext, useState } from 'react'
 import { Link } from 'react-router'
 import { message } from '../../api/client.ts'
 import { react } from '../../api/feed.ts'
@@ -8,16 +8,20 @@ import { Icon, ProjectsIcon } from '../../components/icons.tsx'
 import { Markdown } from '../../components/Markdown.tsx'
 import { ago, when } from '../../components/time.ts'
 import { back } from '../../components/useClose.ts'
+import { AssistantContext } from './assistant.ts'
+import Avatar from './Avatar.tsx'
 import { bookmark, bulb, external } from './glyphs.tsx'
 
 const bubble = <Icon><path d="M2 3h12v8H7l-3.5 2.5V11H2z" /></Icon>
 const thumb = <Icon><path d="M5 6.5 7 4l1-2.8c2.3 0 2.6 1.5 2 4.3h3a1.5 1.5 0 0 1 1.4 1.9L13 13a1.5 1.5 0 0 1-1.5 1H7l-2-1zM5 6.5H1.7V13H5" /></Icon>
 
 export function Author({ name, time, owner = false }: { name: string; time: string; owner?: boolean }) {
+  const assistant = useContext(AssistantContext)
+  const byline = assistant?.name || name
   return (
     <div className="feed-author">
-      {owner ? <span className="feed-me"><Icon><circle cx="8" cy="5" r="2.5" /><path d="M3.5 14a4.5 4 0 0 1 9 0" /></Icon></span> : <span className="feed-dot" />}
-      <strong>{owner ? 'You' : name}</strong>
+      {owner ? <span className="feed-me"><Icon><circle cx="8" cy="5" r="2.5" /><path d="M3.5 14a4.5 4 0 0 1 9 0" /></Icon></span> : <Avatar avatar={assistant?.avatar ?? ''} name={byline} />}
+      <strong>{owner ? 'You' : byline}</strong>
       <time dateTime={time} title={when(time)}>{ago(time)}</time>
     </div>
   )
