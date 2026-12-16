@@ -27,8 +27,9 @@ type Group struct {
 
 // LoadModules builds each module of list with d, which it completes with the
 // store, the area lookups, Resolve, LinksTo and Notify, decodes the module's
-// table of cfg, and applies every module's migrations, on or off, after
-// auth's and core's. A table no module of list has is refused, and so are,
+// table of cfg, applies every module's migrations, on or off, after auth's
+// and core's, and then runs Off of each module switched off that has one.
+// A table no module of list has is refused, and so are,
 // on or off, settings their own check refuses, an open module route and a
 // module tool that asks for neither read nor write.
 func (c *Service) LoadModules(ctx context.Context, list []func(module.Deps) module.Module, cfg *config.Config, d module.Deps) (*Modules, error) {
@@ -40,6 +41,7 @@ func (c *Service) LoadModules(ctx context.Context, list []func(module.Deps) modu
 
 	var (
 		names      []string
+		off        []module.Module
 		migrations []store.Migration
 	)
 
@@ -79,6 +81,10 @@ func (c *Service) LoadModules(ctx context.Context, list []func(module.Deps) modu
 			migrations = append(migrations, mg)
 		}
 
+		if !on && m.Off != nil {
+			off = append(off, m)
+		}
+
 		if on {
 			ms.on = append(ms.on, m)
 		}
@@ -92,6 +98,12 @@ func (c *Service) LoadModules(ctx context.Context, list []func(module.Deps) modu
 
 	if err := c.store.Migrate(ctx, migrations); err != nil {
 		return nil, err
+	}
+
+	for _, m := range off {
+		if err := m.Off(ctx); err != nil {
+			return nil, fmt.Errorf("module %s switched off: %w", m.Name, err)
+		}
 	}
 
 	return ms, nil

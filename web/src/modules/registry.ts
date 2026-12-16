@@ -11,16 +11,23 @@ import { tasks } from './tasks/index.tsx'
 export type Entry = { to: string; label: string; icon: ReactNode; count?: ComponentType }
 
 // A module's one action, such as Capture. The shell opens form in a dialog over the page on desktop, and as a page at
-// to on a phone. Opened from an area's page, it is given that area's id, which the page takes as ?area=.
-export type Action = Pick<Entry, 'to' | 'label' | 'icon'> & { form: ComponentType<{ area?: number; dialog?: boolean; onClose: () => void }> }
+// to on a phone. Opened from an area's page, it is given that area's id, which the page takes as ?area=, and opened from
+// another item, the seed it starts with.
+export type Action = Pick<Entry, 'to' | 'label' | 'icon'> & { form: ComponentType<{ area?: number; seed?: Seed; dialog?: boolean; onClose: () => void }> }
+
+// What Capture starts with when opened from another item, such as a story of the feed or one reply of its discussion: the
+// kind chosen first, by its name, the slug of the area chosen, and the text each kind starts with, by its name, the note's
+// for a kind it gives none. Each stays the person's to change, and nothing is sent before they save.
+export type Seed = { kind: string; area?: string; text: Record<string, string> }
 
 // A kind a module adds to Capture beside Note and Idea. Chosen, Capture goes to an area, never to the Inbox, and shows more
-// under its text, which keeps what is chosen there; save sends the text to the area with it, and throws a refusal.
+// under its text, which keeps what is chosen there; save sends the text to the area with it, gives what it made, and
+// throws a refusal.
 export type CaptureKind = {
   name: string
   label: string
   more: ComponentType<{ value: Record<string, string>; onChange: (v: Record<string, string>) => void }>
-  save: (text: string, area: string, more: Record<string, string>) => Promise<unknown>
+  save: (text: string, area: string, more: Record<string, string>) => Promise<Named>
 }
 
 // An item, as a link names it.

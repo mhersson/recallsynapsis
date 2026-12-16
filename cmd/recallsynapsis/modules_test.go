@@ -84,6 +84,13 @@ func TestEveryVerbAppliesTheMigrationsOfAModuleThatIsOff(t *testing.T) {
 			assert.True(t, hasTable(t, dir, "decision_revisions"))
 			assert.True(t, hasTable(t, dir, "push_subscriptions"))
 			assert.True(t, hasTable(t, dir, "push_key"))
+
+			for _, table := range []string{
+				"stories", "story_sources", "story_tags", "story_feedback", "feed_preferences", "feed_settings", "feed_rankings", "story_comments",
+				"story_answers", "feed_event_routes", "feed_events", "feed_deliveries", "feed_handoffs",
+			} {
+				assert.True(t, hasTable(t, dir, table), table)
+			}
 		})
 	}
 }
@@ -97,6 +104,9 @@ func TestAModuleTableTheBinaryCannotUseStopsTheStart(t *testing.T) {
 		{"an unknown key of notes", "[modules.notes]\ncolour = \"red\"\n", "modules.notes.colour"},
 		{"a first day of the week that is none", "[modules.tasks]\nweek_start = \"someday\"\n", "modules.tasks.week_start"},
 		{"a key of knowledge but enabled", "[modules.knowledge]\nenabled = true\ncapture_max_chars = 4000\n", "modules.knowledge.capture_max_chars"},
+		{"a key of feed but enabled", "[modules.feed]\nenabled = true\npage = 20\n", "modules.feed.page"},
+		{"a writer that is no token", "[modules.feed]\nwriter_token = -1\n", "modules.feed.writer_token"},
+		{"a Portal on plain http to another host", "[modules.feed]\nportal_url = \"http://portal.lan:8090\"\n", "modules.feed.portal_url"},
 	}
 	for _, tt := range tests {
 		for _, verb := range []string{"serve", "password"} {
@@ -176,13 +186,14 @@ func TestEveryToolOfTheBinaryAsClaudeCodeReadsIt(t *testing.T) {
 	others := []string{
 		"list_areas", "search", "update_area", "create_note", "list_notes", "get_note", "update_note", "archive_note", "unarchive_note",
 		"trash_note", "create_tasks", "list_tasks", "get_task", "update_task", "trash_task", "list_events", "get_event", "create_event",
-		"update_event", "add_item",
+		"update_event", "create_feed_post", "list_feed_posts", "get_feed_post", "reply_feed_comment", "list_feed_feedback", "add_item",
 	}
 	marker, instructions := mcp.Meta{"anthropic/requiresUserInteraction": true}, map[bool]string{}
 
 	for _, on := range []bool{true, false} {
 		config := writeConfig(t, t.TempDir(), validConfig+fakeOn+"[modules.notes]\nenabled = true\n[modules.tasks]\nenabled = true\n"+
-			"[modules.push]\nenabled = true\n[modules.calendar]\nenabled = true\n[modules.knowledge]\nenabled = "+strconv.FormatBool(on)+"\n")
+			"[modules.push]\nenabled = true\n[modules.calendar]\nenabled = true\n[modules.feed]\nenabled = true\n[modules.knowledge]\nenabled = "+
+			strconv.FormatBool(on)+"\n")
 
 		d, err := openData(t.Context(), filepath.Join(t.TempDir(), "data"), config, nil)
 		require.NoError(t, err)
@@ -390,4 +401,26 @@ func TestRunJobs(t *testing.T) {
 	}
 
 	assert.Equal(t, 1, strings.Count(logged.String(), "module=alpha job=sweep"), "the failed run is logged, the one the stop cut short is not")
+}
+
+func TestAJobRunsAsItIsWokenBetweenItsTicks(t *testing.T) {
+	t.Parallel()
+
+	wake, ran := make(chan struct{}, 1), make(chan struct{}, 1)
+	wake <- struct{}{}
+
+	ms := []module.Module{{Name: "alpha", Jobs: []module.Job{{Name: "send", Every: time.Hour, Wake: wake, Run: func(context.Context) error {
+		ran <- struct{}{}
+
+		return nil
+	}}}}}
+
+	stop := runJobs(t.Context(), ms, slog.New(slog.DiscardHandler))
+	defer stop()
+
+	within(t, ran, "a wake held as the server starts made no first run")
+
+	wake <- struct{}{}
+
+	within(t, ran, "a wake between the ticks made no run")
 }

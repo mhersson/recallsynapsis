@@ -3,8 +3,8 @@
 Recall Synapsis keeps what it owns in one data directory and reads its settings
 from `recallsynapsis.toml`, which is in that directory unless `--config` names
 another file. This document covers both. Building, the password, the tokens, the
-image, what stands in front, notifications, backups and upgrading are in
-[running.md](running.md).
+image, what stands in front, notifications, events to Portal, backups and
+upgrading are in [running.md](running.md).
 
 ## The data directory
 
@@ -19,7 +19,8 @@ these that is set:
 The directory is made with mode 700 when it is absent. A verb refuses to work
 when the group or others have any permission on it, and prints the `chmod 700`
 that fixes it: the password's hash, the token hashes and push's signing key
-live in the database there.
+live in the database there, and the key that seals the feed's route keys
+beside it.
 
 The directory holds:
 
@@ -29,6 +30,7 @@ The directory holds:
 | `recallsynapsis.db` | the database, with its `-wal` and `-shm` files beside it while it is open |
 | `files/` | the contents of the attached files, each kept once and named by its SHA-256, and removed when the last attachment that names it goes |
 | `tmp/` | an upload while it arrives, renamed into `files/` once it is whole, so it must be on the file system `files/` is on; a file left here by a crash can be removed while the server is stopped |
+| `feed-events.key` | the key that seals each key Portal binds a route of the feed with in the database, made with mode 600 when the feed first needs it; no backup copies it ([running.md](running.md#events-to-portal)) |
 
 The settings are read before the directory is made, so on a first start either
 make the directory with mode 700 and write `recallsynapsis.toml` in it, or name
@@ -128,6 +130,40 @@ nothing checks that, and a push service may refuse what an `http` one signs.
 | --- | --- | --- |
 | `enabled` | `false` | whether push is on |
 
+`[modules.feed]` is the feed module: the owner's private stories of what
+publications report, each with what it proposes for one of their projects or
+a new one, kept apart from the facts, the owner's feedback on each, their
+preferences among publishers and their opt-in to discussions, and each
+story's discussion between the owner and their assistant. Its tables are in
+every database, on or off. Switched on, it serves its routes under
+`/api/feed` and its MCP tools, delivers its events, and has no page yet;
+started switched off, it ends the routes Portal bound, with what waited on
+them, and keeps all else;
+[running.md](running.md#the-feed) sets it up step by step.
+The owner's session publishes a story, and so does the one API token
+`writer_token` names, as the token's owner; no other token does. That token
+is also the one that replies in a story's discussion, as the owner's
+assistant, while the owner's turns come from their session alone. A token's
+id is never given again, so a token revoked and made again under its name is
+not the writer until `writer_token` names its new id. `GET /api/tokens`,
+opened in a browser signed in to the web app, gives each token's id. With
+`portal_url` set, the writer's token also binds the routes over which the feed
+tells Portal of each new turn of the owner's that awaits a reply
+([running.md](running.md#events-to-portal)). Its caps are fixed and are no
+keys: a publication key, a headline, a publisher, a proposed feature and a
+comment's retry key are each one line of at most 200 characters, a summary, a
+rationale, an experiment and a comment at most 4,000, an address and an alt
+text at most 500, and a story has at most 20 supplemental sources and 20 tags.
+A list gives at most 50 stories a page, a page of a discussion at most 50
+comments, For you ranks the 500 newest, and one change of the preferences sets
+those of at most 50 publishers.
+
+| Key | Default | Meaning |
+| --- | --- | --- |
+| `enabled` | `false` | whether the feed is on |
+| `writer_token` | `0` | the id of the API token that publishes as the owner's writer and replies in a story's discussion as their assistant; `0` for none |
+| `portal_url` | none | the private origin of the Portal the feed delivers its events to: `https`, or `http` on a loopback address such as `http://127.0.0.1:8090`, with no path, query or user; with none it delivers no events; checked whether the feed is on or not |
+
 A whole file, with `listen`, `backup.at`, `backup.keep`, both
 `capture_max_chars`, `file_max_mib` and `week_start` at their defaults:
 
@@ -159,5 +195,8 @@ enabled = true
 enabled = true
 
 [modules.push]
+enabled = true
+
+[modules.feed]
 enabled = true
 ```

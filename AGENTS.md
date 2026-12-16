@@ -91,7 +91,12 @@ After a change to `web/`, look at the screen before you finish.
 - `web/harness.html` shows the app on the fixed data of
   `web/src/dev/fixtures.ts`, whose tasks are on a fixed day, Monday 23
   November 2026, and whose areas each have a brief, `recallsynapsis` one of
-  four paragraphs at its third revision. Its `palette` is `copper`, `catppuccin`,
+  four paragraphs at its third revision. Beside them it holds two stories of
+  the feed, one that proposes an experiment for `recallsynapsis`, saved and
+  voted up, with a discussion of the owner's question, the assistant's reply
+  and the owner's follow-up, which Portal took and which waits, and one a new
+  project, whose one question the assistant answered, and the owner's
+  preferences, opted in and preferring LWN. Its `palette` is `copper`, `catppuccin`,
   `stratus`, `exlibris` or `relay`, its `theme` is `dark` or `light`, and its `path` picks the
   route, for example `path=/settings`. `click=TEXT` clicks the first button,
   link, summary or label whose text, or label, starts with TEXT, in the
@@ -104,8 +109,10 @@ After a change to `web/`, look at the screen before you finish.
   the calendar's hours to their end, and `top=1` the calendar's hours to
   00:00.
   `login=wrong` refuses a sign-in and `login=wait` makes it wait; `lapsed=1`
-  ends the access to the page; `empty=1` starts with the personal area
-  alone, no token, no note, no task and no event; `brief=none` starts every
+  ends the access to the page; `offline=1` takes the network away a moment
+  after the page loads, so the stream drops and every later request fails as
+  fetch fails offline; `empty=1` starts with the personal area
+  alone, no token, no note, no task, no event and no story; `brief=none` starts every
   area with no brief; `many=1` adds older notes and done tasks, so a list
   holds more than it shows; `today=none` leaves out the tasks Today would show;
   `save=moved` refuses the first save of each note's text, of each brief
@@ -141,10 +148,22 @@ After a change to `web/`, look at the screen before you finish.
   Safari tab, one that refuses notifications, or one with no Web Push, with
   two other browsers on but for `off`; with `tasks` or `calendar` and `push`
   among `modules=`, Settings shows that module's kinds of notification at
-  their first values, and `notify=refused` refuses every change of them.
-  What the page changes holds until it reloads, and a change of an area, a
-  note, a task, a decision, an event, a browser or a kind of notification
-  reaches the event stream, as the server's does.
+  their first values, and `notify=refused` refuses every change of them;
+  with `feed` among `modules=`, the harness answers the feed's routes from
+  its stories as the server does, to no page, since the web app has none
+  yet: Latest, Saved, For you in Latest's order without a muted publisher's
+  stories, a story in full, the feedback, the preferences and a
+  discussion, where a turn the owner adds waits with its handoff pending;
+  `feed=wait` holds every request of the feed and `feed=failed` refuses
+  each as a failing server does, and `handoff=pending` or `failed` makes
+  that the handoff of the follow-up on `recallsynapsis`'s story.
+  `capture=STORY`, or `STORY:COMMENT`, with `notes` among `modules=`, opens
+  the shell's Capture from that story, or that reply of its discussion, as a
+  Feed screen will: in its dialog over the page `path` names on desktop, and
+  as its page on a phone. What the page changes holds until it reloads, and a
+  change of an area, a note, a task, a decision, an event, a browser, a kind
+  of notification, a story's feedback or discussion or the feed's
+  preferences reaches the event stream, as the server's does.
 - Read the PNG and say what you see. Fix what looks wrong and shoot again.
 - The README's image, `docs/screenshot.png`, is the page of the project
   `recallsynapsis` on Decisions, in copper and dark at 1280 by 900. Take it
@@ -161,13 +180,15 @@ Every package states its one responsibility in its package comment, and
   `run(args, stdin, stdout, stderr)`, which the tests call in process; each
   verb registers itself from an `init` in its own file. `datadir.go` holds
   `modules`, the list of the binary's feature modules, which is notes, tasks,
-  calendar, knowledge and push, with the fake after it in the tests, and every
-  verb that opens the database builds them all, so every module's migrations
-  run whether it is on or not, and gives them the configuration's
+  calendar, knowledge, push and feed, with the fake after it in the tests, and
+  every verb that opens the database builds them all, so every module's
+  migrations run whether it is on or not, and a module switched off ends
+  what it ends as it starts, and gives them the configuration's
   `public_url`.
   `serve` gives the modules the hub of the event streams, whose streams end
-  as a signal begins the shutdown, runs the jobs of the modules switched on
-  and the nightly backup, and stops them before the store closes.
+  as a signal begins the shutdown, runs the jobs of the modules switched on,
+  each on its tick and as its wake is sent on, and the nightly backup, and
+  stops them before the store closes.
 - `internal/api`: the REST API under `/api/`, served from one route table,
   with the routes of the modules switched on beside the core's. Every refusal
   of a route and every path no route matches is answered as
@@ -345,14 +366,204 @@ Every package states its one responsibility in its package comment, and
   its slug or its name. It builds the feature modules the binary lists: it
   decodes each one's table and checks its settings, on or off, refuses a table
   no module has, a module route that is open and a module tool that asks for
-  neither read nor write, and applies every module's migrations, on or off,
-  after auth's and its own.
+  neither read nor write, applies every module's migrations, on or off,
+  after auth's and its own, and then runs what each module switched off ends
+  as it starts.
   Over the modules switched on it searches, grouping the hits by module,
   giving each its area's slug and failing on a hit outside the caller's
   areas, resolves a reference, unavailable rather than an error when no
   module switched on has the item, finds what links to one, and hands a
   message for a user to each module that delivers. It owns the tables `areas`
   and `area_revisions`.
+- `internal/feed`: the feed module. It keeps each user's private stories. A
+  story keeps its facts: a publication key, stable and unique among the
+  owner's stories; what published it, `web` or the writer's name; a headline
+  and a publisher; a summary, Markdown; the canonical source, an http or https
+  address with no user; the day it was published, `YYYY-MM-DD`; when it was
+  ingested; up to 20 supplemental sources, each a publisher and an address, in
+  their order, no address given twice; up to 20 tags, lower-cased without any
+  `#` they start with, each of at most 40 characters with no space; and a link
+  or an image, with its address and its alt text, or neither. Each address is
+  kept canonical: its host in lower case, without the query arguments that
+  only tell where a reader came from, each that begins with `utm_` and a fixed
+  list such as `fbclid` and `gclid`, the others in their order, and a YouTube
+  video as `https://www.youtube.com/watch?v=ID` with its start time alone. A
+  link is an http or https address, read with `video` true when it is a
+  YouTube video, which a page opens at YouTube and never plays; an image is a
+  clean path of this server under `/api/`, so a page shows it from its own
+  origin behind the owner's access. Nothing of the feed fetches an address. A
+  key, a headline, a publisher, a feature and a retry key are each one line
+  of at most 200 characters, a summary, a rationale, an experiment and a
+  comment's text at most 4,000, and an address and an alt text at most 500.
+  Apart from the facts it keeps the proposal: a feature, a rationale and an
+  experiment, which may be empty, for a project of the owner's that is not
+  archived, named by its slug or its name, or for a new project when it names
+  none; an
+  archived project keeps the stories that name it. A story may name its
+  predecessor by its `story_id`, a story of the owner's that it substantially
+  updates and that no other story updates. A story is made and never changed:
+  publishing a key the owner has, or, with no predecessor, an address the
+  owner has, gives that story as it is, with `created` false, even once its
+  project is archived, and a write takes the write lock as it begins, so
+  retries sent at once give the one story. Only the session cookie and the one
+  API token `writer_token` names publish, the token as its owner: an id is
+  never given again, so a token made later under a revoked one's name is no
+  writer, and no input names a creator. A story is read with `story_id`, its
+  id as a positive decimal string, beside its ref `feed:ID`, and in full with
+  the project it proposes for, its slug, its name and whether it is archived,
+  or null, its discussion as a thread gives it and its state, and the items
+  that link to it, each as the core resolves it. Latest gives the owner's
+  stories the newest published first, and of one day the newest made first,
+  20 a page unless asked for at most 50, after the story `before` names, with
+  `next` the `story_id` to read on from, so a story published since moves no
+  page; of one project, or with the personal area of those that propose a new
+  project; published from and to a day, both counted; and holding the words
+  of a query. It searches its stories for every word of a query, in the
+  headline, the summary, the publisher, the tags and the proposal, in any
+  case, as notes does, through an FTS5 index with the trigram tokenizer, which
+  every write keeps level and which keeps no copy of the text; a hit's title
+  is the headline, its snippet is from the summary, its area is the project
+  or the personal area, and its state, as a link shows it, is `updated` once
+  a story updates it. A story made is told to the owner's open streams once
+  it is stored, with `story_id` beside `id` and the area 0 for a new project.
+  Its routes are `GET` and `POST /api/feed`, `GET /api/feed/{id}`,
+  `GET /api/feed/feedback`, `PATCH /api/feed/{id}/feedback`, `GET` and
+  `PATCH /api/feed/preferences`, `GET` and `POST /api/feed/{id}/comments` and
+  the event routes below, and its MCP tools `create_feed_post` and
+  `reply_feed_comment`, which ask for `write`, `list_feed_posts`,
+  `get_feed_post` and `list_feed_feedback`, each calling what a route calls
+  but `reply_feed_comment`, which no route offers; every route and tool that
+  reads asks for `read`, but the preferences' `GET` and the event routes',
+  which ask for `write`. The owner's feedback on a story is kept apart from
+  it: a bookmark, a vote of 1, 0 or -1, and whether its discussion is closed, each
+  changed alone, each with the moment it was set, null while it is not, and
+  kept while it is set again.
+  Only the session cookie sets the bookmark and the vote, at
+  `PATCH /api/feed/{id}/feedback`, each to the value it gives, so a request
+  sent again changes nothing and a vote switched or cleared leaves the
+  bookmark's moment; it answers the feedback and the counts of the stories
+  saved, voted up and voted down, which every page of a list gives too. Only
+  the session cookie reads and changes `/api/feed/preferences`: whether the
+  owner opts in to discussing their stories with an agent, off until they
+  turn it on, and their preference of each publisher, `prefer`, `mute` or
+  none, named in any case of its ASCII letters; a change gives the opt-in,
+  the preferences of up to 50 publishers or both, saved all or none. Each
+  change of the feedback or the preferences, and none that changes nothing,
+  is told to the owner's open streams, as `feedback` with the story's
+  `story_id` and its area, or as `preferences`, and never as a comment. No
+  tool changes either. `list_feed_feedback` gives the stories the owner last
+  voted on or saved, the latest first, 20 unless asked for at most 50, each
+  with its publisher, tags, project and feedback, the tastes For you weighs
+  now and the counts. A list is in one of three orders, Latest unless it asks
+  for `for_you` or `saved`, each kept to the same project, days and words,
+  with `next` to give as `before` to read on. Saved gives the bookmarked
+  stories, the latest bookmark first and of one moment the newest made
+  first, and its `next` holds the last one's bookmark, so a story saved or
+  unsaved since moves no page. For you ranks the 500 newest published of the
+  stories made by its first page, leaving out a muted publisher's. A story scores minus its age in
+  days, from the day it was published to the ranking's day in the configured
+  `timezone`, plus a day when it proposes for one of the owner's projects,
+  the mean weight of its tags and its publisher's weight. A tag's or a
+  publisher's weight is the net of the owner's votes on its stories, a
+  quarter of a day a vote and at most a day either way, so one vote nudges
+  and none excludes, and a bookmark is no vote; a preferred publisher weighs
+  two days. It weighs the 20 strongest tags and the 20 strongest publishers
+  only voted on, beside every publisher the owner prefers or mutes. Each
+  story of a publisher then loses half a day for each of that publisher's
+  ranked above it, at most three, ties go to the newest published, then the
+  newest made, and every fifth place goes to the best story none of whose
+  tags and publisher carries a weight, while one is left. A first page keeps
+  the tastes it ranked by in a row of its own, or in the owner's newest when
+  that holds the same, and an owner keeps their 10 newest; its `next` holds
+  the ranking's moment and names that row, so it stays a few dozen bytes
+  however many publishers the owner prefers or mutes, a later page goes on
+  in that ranking whatever changed since, one whose row is gone is refused,
+  and a first page ranks again. A muted publisher's stories stay in Latest,
+  Saved and search. A comment is of one story: its author's kind, `owner`
+  for the owner's session and `agent` for the writer's token, and no other
+  token comments; its author, `web` or the writer's name, taken from the
+  token and never from a body; its label, `Owner` or `Assistant` by its kind
+  alone; a text, Markdown; the comment of the same story it is under, or
+  none; and the client's retry key, unique among the owner's comments, so a
+  request sent again gives the comment it made, as `replayed`, and another
+  with that key is a conflict. Only the session posts the owner's turn, at
+  `POST /api/feed/{id}/comments` with the CSRF header, under any comment of
+  the story or none. Only the writer replies, with `reply_feed_comment`,
+  naming by its `comment_id` the last owner turn of the story it answers: the
+  reply is under that turn and answers it and each earlier turn of the story
+  still unanswered, so a later turn stays unanswered, and the database
+  answers each turn once, so a reply to a turn answered already, sent at once
+  or late, writes nothing and gives the reply that answered it, as
+  `covered`. A closed discussion takes no comment. A thread gives each
+  comment after the one it is under, and those under one in the order they
+  were made. `GET /api/feed/{id}/comments` gives the comments made after the
+  one `after` names, the oldest first, 20 a page unless asked for at most 50,
+  with `next` the `comment_id` to read on from, so a page that opens its
+  stream again reads from the last comment it holds. A comment's answer, a
+  page and a story in full give the discussion's state: how many comments it
+  holds, the owner's turns unanswered, the oldest first, whether it is
+  closed, and, while the owner opts in to discussions and the discussion is
+  open, `handoff`, how the newest turn unanswered was handed to Portal:
+  `accepted` once Portal took its event, which the event keeps as its route
+  goes, `pending` while a delivery of it waits, `failed` once none waits, and
+  `""` when it has no event, as for a turn made with no route bound, which a
+  route bound later never replays; `waiting` is true only while the feed has
+  a writer and that handoff is pending or accepted, so a failed one shows
+  apart from it. With
+  `portal_url`, an https origin or an http one on a loopback address, a new
+  owner turn, while the owner opts in and the feed has a writer, is queued in its own transaction, so
+  it commits with the turn or not at all: its event, `evt_` and a random id,
+  with the body every attempt sends, its `story_id`, its `comment_id` and the
+  moment the turn was made, and a pending delivery to each of the owner's
+  routes that is live; no reply, retry or other change queues one, so no
+  reply calls for another. Portal binds a route with the writer's token
+  alone, by its id, at `GET /api/feed/event-routes`, which gives the one
+  event, `feed.comment.created`, with its schemas while the owner opts in to
+  discussions and none else, and at `PUT` and
+  `DELETE /api/feed/event-routes/{route}`, each answering 204: a route of 32
+  lowercase hexadecimal digits, bound to a key of 32 bytes given as `whsec_`
+  and padded base64 until an expiry in UTC, is refreshed with its key, its
+  expiry only moving later, and another key on it or its key on another route
+  is a conflict. A body is decoded strictly, so it names no destination, and
+  no refusal or answer quotes a key. A key is kept sealed with AES-256-GCM
+  under the data directory's `feed-events.key`, mode 0600 and in no backup,
+  beside its SHA-256. A route goes with its deliveries at its expiry, as the
+  owner opts out, as its token is revoked or is no longer the writer, as
+  `portal_url` is removed, as Portal answers 410, and as the feed starts
+  switched off, which keeps the stories, their discussions and the feedback
+  but sends nothing bound before once it is switched on again, so Portal binds
+  again, while a start with the feed on keeps what waits. The module's job runs as
+  a queued turn commits, as the server starts and every 15 seconds, and
+  checks each delivery as it claims it: one whose route ended goes with it,
+  one whose turn was answered or whose discussion closed is cancelled, and
+  any other is held for a minute and posted to `portal_url` at
+  `/internal/events/v1/{route}`, signed as Standard Webhooks sign, through no
+  proxy, following no redirect and waiting at most 10 seconds. A 204 delivers
+  it, a failure to reach Portal, 408, 429 and 5xx try it again with the same
+  bytes after a backoff from 15 seconds doubling to an hour less a random
+  part of up to half, and any other answer fails it; an attempt a stop cuts
+  short keeps nothing, so it is tried again once its hold ends. A delivery is
+  no answer. A new comment is
+  told to the owner's open streams once it is stored, as `comment` for the
+  owner's turn and `reply` for the writer's, with the story's `story_id` and
+  the comment's `comment_id`, and so is each pending delivery that is
+  delivered, fails or goes with its route, however the route ends, as
+  `handoff` with the turn's `comment_id`: triggers record it in the
+  transaction that makes it, and the job tells it after it retires routes and
+  after each delivery it claims, so at once for an attempt and a route Portal
+  stops, which wakes it, and at its next run for any other end, as a revoked
+  writer's; a change holds ids alone. A discussion's texts are data: the feed keeps
+  and gives them, trimmed, and runs or sends none of them. Every row that names
+  another of the owner's carries the owner's id in a composite foreign key,
+  so the database refuses a predecessor, feedback, a comment, an answer, an
+  event or a delivery across owners and a parent or an answer across stories,
+  a route goes with its token, and each row goes with its user, but for a
+  handoff to tell, which names its event by no foreign key, so it never holds
+  a deletion back, and is dropped untold once its event is gone. It owns the
+  tables `stories`, `story_sources`, `story_tags`, `story_feedback`,
+  `feed_preferences`, `feed_settings`, `feed_rankings`, `story_comments`,
+  `story_answers`, `stories_fts`, `feed_event_routes`, `feed_events`,
+  `feed_deliveries` and `feed_handoffs`.
 - `internal/knowledge`: the knowledge module. It keeps the decisions that
   shape each user's projects, each in one project, named by the area's slug:
   what was decided, one line of at most 200 characters; why, at most 2,000;
@@ -398,27 +609,30 @@ Every package states its one responsibility in its package comment, and
   the tables `decisions`, `decision_revisions` and `decisions_fts`.
 - `internal/module`: what the core and its feature modules share. The
   contract: the `Module` a feature module's constructor returns, with its
-  settings and their check, migrations, routes, MCP tools, jobs, and
-  optionally its search, an item as a link shows it, what links to a
+  settings and their check, migrations, routes, MCP tools, jobs, each run on
+  its tick and at once as its optional wake is sent on, what it ends as it
+  starts switched off, once the migrations are applied, and optionally its
+  search, an item as a link shows it, what links to a
   reference, and the delivery of a message to a user; the `Deps` it is built
   with, among them `Notify`, which sends a message to a user through the
   modules switched on that deliver and returns nothing, and `PublicURL`; and
   the shapes they exchange, among them the `Area`, with its brief, the brief's
-  revision, when it changed and what changed it, and the `Message`: a title,
-  a text, the path a tap opens and a tag, by which a newer message replaces
-  an older one.
+  revision, when it changed and what changed it, the `Change` an open page
+  hears of, with a feed story's `story_id` and a feed comment's `comment_id`,
+  and the `Message`: a title, a text, the path a tap opens and a tag, by
+  which a newer message replaces an older one.
   `NewTool` makes a tool from a typed function, so no module touches the MCP
   SDK, and `Asked` marks one with `_meta`
   `"anthropic/requiresUserInteraction": true` in `tools/list`, so Claude Code
   asks its user before every call of it. Beside them: `Capped`, which refuses
   a text a tool is given over a module's cap, counted in characters; the
   `Caller` an authorised request carries in its context, with the user, the
-  source of the request and whether it may write; the access levels a route or
-  a tool declares; the links an item keeps, at most 100 references, each well
-  formed and kept once, which `Deps.Items` reads as the core resolves them;
-  and the refusal, the JSON reply and the strict decoding of a JSON body that
-  every route taking one uses, with the 1 MiB cap on a body that `/mcp` keeps
-  too.
+  source of the request, the id of its API token, 0 for the session cookie,
+  and whether it may write; the access levels a route or a tool declares; the
+  links an item keeps, at most 100 references, each well formed and kept once,
+  which `Deps.Items` reads as the core resolves them; and the refusal, the JSON
+  reply and the strict decoding of a JSON body that every route taking one
+  uses, with the 1 MiB cap on a body that `/mcp` keeps too.
   Depguard rules in `.golangci.yaml` let a module package's code import
   `module` and `store` and no other package of this binary, let nothing but
   `api` and `cmd` import a module, and let only tests import the fake; tests
@@ -582,7 +796,31 @@ Every package states its one responsibility in its package comment, and
   first day or none, whether it is a deadline, whether it is done, and its
   area's slug, which the calendar asks of every module switched on but
   itself. The second line of a row of More is fixed, or made of the modules
-  switched on. The push module gives no page, only the part Notifications,
+  switched on. The shell's action, Capture while notes is on, opens with an
+  optional seed, through `useAction`: the kind chosen first, the area chosen
+  and the text each kind starts with, which follows the kind until it is
+  edited, while the kind, the area and the text stay the person's to change.
+  On a phone the seed travels in the page's state, never in its address.
+  While the area the seed or the page asks for is not known, as the areas
+  load or when the seed's project is not among them, Goes to asks where the
+  capture goes and Capture sends nothing, so nothing lands in the Inbox or
+  the personal area unasked, and a destination chosen meanwhile is the one
+  sent. Seeded, Capture sends nothing before Capture is pressed and nothing on
+  Cancel, keeps the draft when the server refuses it, sends once however
+  often it is pressed, and once saved shows what it made with the way to it,
+  which closes the dialog on desktop and replaces the page on a phone, where
+  unseeded it closes. A kind a module adds to Capture gives what it made.
+  `web/src/api/feed.ts` holds the feed's routes typed for the Feed screens,
+  which are not built yet, beside a discussion's state for a screen, the
+  check of a burst of changes that makes a page read a story again, and
+  `seedOf`, which seeds Capture from a story, or from one reply of its
+  discussion: a task with the experiment, or the feature when there is
+  none, and no date, an idea with the feature and its rationale, a note with
+  the story's headline and summary, the reply after them, and each with the
+  headline, the publisher, the day, the canonical address, the other
+  sources, and the story's address in the app, `/feed/{story_id}`, with
+  `?comment={comment_id}` for a reply, and the project the story proposes
+  for. The push module gives no page, only the part Notifications,
   and turns this browser's notifications off as a person signs out. The
   tasks module gives its four kinds of notification, each a switch applied
   as it is flipped, three with an hour that waits for Save, and as its dated
@@ -709,4 +947,5 @@ Every package states its one responsibility in its package comment, and
 - `README.md` and `docs/`: the documents for whoever runs it.
   `configuration.md` holds the data directory and every key; `running.md`
   building, the verbs, the password, the API tokens, the image, what stands
-  in front, notifications, backups and restoring, and upgrading.
+  in front, notifications, events to Portal, backups and restoring, and
+  upgrading.

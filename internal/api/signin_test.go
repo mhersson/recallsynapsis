@@ -316,6 +316,11 @@ func TestTheAccessOfEachRoute(t *testing.T) {
 	cookie := f.signIn(t)
 	readToken, writeToken := f.token(t, "phone", "read"), f.token(t, "laptop", "write")
 
+	tokens, err := f.auth.Tokens(t.Context(), f.user)
+	require.NoError(t, err)
+
+	laptop, phone := tokens[0].ID, tokens[1].ID // by name
+
 	tests := []struct {
 		name    string
 		level   module.Access
@@ -326,10 +331,10 @@ func TestTheAccessOfEachRoute(t *testing.T) {
 	}{
 		{"nothing on an open route", module.Open, http.MethodPost, nil, 0, module.Caller{}},
 		{"nothing", module.Read, http.MethodGet, nil, http.StatusUnauthorized, module.Caller{}},
-		{"a read token reading", module.Read, http.MethodGet, []string{readToken}, 0, module.Caller{UserID: f.user, Source: "phone"}},
-		{"a scheme in any case", module.Read, http.MethodGet, []string{strings.Replace(readToken, "Bearer", "bEARER", 1)}, 0, module.Caller{UserID: f.user, Source: "phone"}},
+		{"a read token reading", module.Read, http.MethodGet, []string{readToken}, 0, module.Caller{UserID: f.user, Source: "phone", TokenID: phone}},
+		{"a scheme in any case", module.Read, http.MethodGet, []string{strings.Replace(readToken, "Bearer", "bEARER", 1)}, 0, module.Caller{UserID: f.user, Source: "phone", TokenID: phone}},
 		{"a read token writing", module.Write, http.MethodPost, []string{readToken}, http.StatusForbidden, module.Caller{}},
-		{"a write token writing", module.Write, http.MethodPost, []string{writeToken}, 0, module.Caller{UserID: f.user, Source: "laptop", Write: true}},
+		{"a write token writing", module.Write, http.MethodPost, []string{writeToken}, 0, module.Caller{UserID: f.user, Source: "laptop", TokenID: laptop, Write: true}},
 		{"a write token on an owner route", module.Owner, http.MethodGet, []string{writeToken}, http.StatusForbidden, module.Caller{}},
 		{"a read token on an owner route", module.Owner, http.MethodGet, []string{readToken}, http.StatusForbidden, module.Caller{}},
 		{"a token before the cookie", module.Owner, http.MethodGet, []string{readToken, cookie}, http.StatusForbidden, module.Caller{}},

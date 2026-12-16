@@ -2,8 +2,8 @@
 
 This document covers building Recall Synapsis, the verbs, the password, the API
 tokens, running it from the image, what stands in front of it, notifications,
-backups and upgrading. The data directory and every key of
-`recallsynapsis.toml` are in [configuration.md](configuration.md).
+the feed and its events to Portal, backups and upgrading. The data directory
+and every key of `recallsynapsis.toml` are in [configuration.md](configuration.md).
 
 ## Building
 
@@ -97,20 +97,36 @@ was last used. Revoking one refuses it from its next request. No token can list,
 make or revoke tokens, change an area's brief over REST, restore one, rename or
 archive a project, make or change an event over REST, delete one or cancel a
 day of one, add or mend a decision over REST, delete one, delete a note or a
-task for good, or attach, read or remove a note's file: only a signed-in
-session can. A `write` token can make a project, replace a brief through the
-MCP tool `update_area` alone, make an event through `create_event` alone and
-change one, or one day of one, through `update_event` alone, and add and mend
-decisions through `update_knowledge` alone.
+task for good, attach, read or remove a note's file, save or vote on a story
+of the feed, comment on one as its owner, or read or change the feed's
+preferences: only a signed-in session can. A `write` token can make a
+project, replace a brief through the MCP tool `update_area` alone, make an
+event through `create_event` alone and change one, or one day of one, through
+`update_event` alone, and add and mend decisions through `update_knowledge`
+alone.
+
+A story of the feed is published by the signed-in session and by one token
+alone, the feed's writer, whose id `writer_token` gives
+([configuration.md](configuration.md#recallsynapsistoml)). `GET /api/tokens`,
+opened in a browser signed in to the web app, gives each token's id. The
+writer publishes as its owner and under its own name, and any other token,
+`write` or not, is refused. An id is never given again, so a token revoked and
+made again under the same name is no writer until `writer_token` names it.
+The writer is also the one token that replies in a story's discussion, with
+`reply_feed_comment`, as the owner's assistant under its own name; the owner's
+turns come from the signed-in session alone, at `POST /api/feed/{id}/comments`.
+With `portal_url` set, the writer is also the one token that binds the routes
+over which the feed tells Portal of a turn that awaits a reply
+([Events to Portal](#events-to-portal)), and revoking it stops them.
 
 ### The MCP tools
 
 At `/mcp` a client with a token calls the core's three tools and those of each
 module switched on. These are the core's, the tools of notes, those of tasks,
-those of the calendar and those of knowledge, with the mark suggested for each
-in an MCP gateway such as Portal, which keeps the marks in its own
-configuration: a free tool runs at once, and one that needs a tap waits for the
-owner to allow it.
+those of the calendar, those of knowledge and those of the feed, with the mark
+suggested for each in an MCP gateway such as Portal, which keeps the marks in
+its own configuration: a free tool runs at once, and one that needs a tap waits
+for the owner to allow it.
 
 | Tool | Access | What it does | Mark |
 | --- | --- | --- | --- |
@@ -135,6 +151,11 @@ owner to allow it.
 | `update_event` | `write` | changes only what it gives of an event, every day of one that repeats, or with `occurrence` that one day alone | needs a tap |
 | `get_knowledge` | `read` | gives a project's brief whole, with its revision, and each decision that stands as its line, its day and its ref, and how many are replaced, with `full` each in full and with `replaced` the replaced too; or one decision in full, with what it replaced or what replaced it and what links to it | free |
 | `update_knowledge` | `write` | adds and mends 1 to 20 decisions of one project in one package, all or none, with the owner's words kept on every revision it writes | needs a tap |
+| `create_feed_post` | `write` | publishes a story to the feed, for the feed's writer alone: its facts, and apart from them what it proposes for a project or a new one; a key or, with no predecessor, an address the feed has gives that story again, with `created` false | free |
+| `list_feed_posts` | `read` | lists the feed 20 a page unless `limit` says up to 50, by project, days published and words, with `next` to read on from and the counts of stories saved, voted up and voted down: in Latest, the newest published first, in Saved, the latest saved first, or in For you, ranked by the owner's votes and preferences, each page in the ranking its first page made | free |
+| `get_feed_post` | `read` | reads one story in full by its `story_id`, with its sources, the project it proposes for, what links to it and its discussion in order, with the `comment_id` of each owner turn still unanswered | free |
+| `reply_feed_comment` | `write` | replies in a story's discussion, for the feed's writer alone, under the owner's turn `comment_id` names, answering it and each earlier turn still unanswered; a `retry_key` sent again gives the reply it made, and a turn answered already writes nothing and gives the reply that answered it | free |
+| `list_feed_feedback` | `read` | reads the stories the owner last voted on or saved, 20 unless `limit` says up to 50, each with its publisher, tags, project and feedback, what For you weighs by tag and by publisher, and the counts; it changes nothing | free |
 
 `tools/list` gives each input a single type so that clients which cannot read
 a list of types can load all the tools. Omit optional arguments when you
@@ -174,7 +195,7 @@ A call of `create_event` or `update_event` that sets `starts`, `ends` or
 the date, its weekday, the time zone and the ISO week, and nothing is saved. A
 write through a tool records the token's name as what made the change: as the
 `source` of a note's or a task's change, as `by` on the revision of a brief or
-a decision, and as what changed an event last.
+a decision, as what changed an event last, and as what published a story.
 
 As a client connects, the server's instructions tell it in one line, the same
 with any module on or off, to read what is kept of a project first when a
@@ -400,6 +421,178 @@ The server makes its signing key the first time push needs it and keeps it in
 the database, so a snapshot holds it, and a restore keeps every browser that
 had notifications on when the snapshot was taken.
 
+## The feed
+
+The feed is off until `[modules.feed]` switches it on
+([configuration.md](configuration.md#recallsynapsistoml)). The web app has no
+Feed page yet, so the feed is reached over REST and MCP.
+
+### Setting it up
+
+1. Signed in to the web app, make one token for the agent that writes the
+   feed, with `write` access, in Settings, Tokens, New token. Its name is the
+   name its stories and replies show, such as `claude`. Give it to that agent
+   alone.
+2. Open `/api/tokens` in the same browser and note that token's `id`.
+3. Name it in `recallsynapsis.toml`, with Portal's private origin when the feed
+   is to tell Portal of the owner's turns ([Events to Portal](#events-to-portal)):
+
+   ```toml
+   [modules.feed]
+   enabled      = true
+   writer_token = 12
+   portal_url   = "https://portal.home.arpa"
+   ```
+
+4. Restart the server. The writer then publishes with `create_feed_post`, and
+   every token of the owner's reads with `list_feed_posts` and `get_feed_post`.
+5. Discussions stay off until the owner opts in, which takes the session
+   cookie. Until the web app has its Feed page, that is one request from the
+   console of a browser signed in:
+
+   ```js
+   fetch('/api/feed/preferences', { method: 'PATCH', headers: { 'Content-Type': 'application/json', 'X-Recallsynapsis-CSRF': '1' }, body: '{"discussion":true}' })
+   ```
+
+6. With `portal_url` set, give Portal the writer's token, with which it binds
+   its routes and calls the feed's tools.
+
+### Least privilege
+
+- The writer is the one token that publishes, replies and binds Portal's
+  routes, and it acts as its owner, so keep it for the one agent that writes
+  the feed and give every other client a token of its own, `read` when it only
+  reads. A `write` token that is not the writer publishes, replies and binds
+  nothing.
+- What the owner does with a story, saving it, voting on it, their
+  preferences and their turns in its discussion, takes the session cookie, so
+  no token speaks as the owner.
+- `portal_url` is a private origin: `https`, or `http` on a loopback address.
+  An event goes there alone and holds a story's and a turn's ids and nothing
+  of their text, which Portal reads with the writer's token.
+- Revoking the writer in Settings refuses it from its next request and ends its
+  routes at once: nothing that waited on them is sent, and a turn that waited
+  shows its handoff failed, which open pages hear of within 15 seconds. Make a
+  new token and name its id in
+  `writer_token` to go on.
+
+### Switching it off and going back
+
+With `enabled = false` the feed serves no route or tool and sends nothing to
+Portal, and as the server starts it ends every route Portal bound, with what
+waited on them, which is never sent. It keeps its stories, their discussions,
+the feedback and the preferences, and serves them again once switched on, when
+a turn the owner adds is handed off only after Portal binds a route again; a
+turn made before then is never sent. A restart with the feed on ends no route,
+so what waited is sent as it starts.
+
+A version without the feed refuses a configuration that has a
+`[modules.feed]` table, so take the table out before going back to one. The
+feed's tables stay in the database, unread, and are used again after the next
+upgrade. To have the database as it was before an upgrade, restore the
+snapshot taken before it ([Upgrading](#upgrading)).
+
+## Events to Portal
+
+With the feed on and `portal_url` set
+([configuration.md](configuration.md#recallsynapsistoml)), the feed tells a
+Portal gateway of each new turn the owner adds to a story's open discussion
+while they opt in to discussions and the feed has a writer, over the routes
+bound when the turn is made. A reply, a turn sent again with its retry key,
+feedback and preferences tell nothing, and a route bound later sends no turn
+made before it.
+
+Portal binds its routes over this server's own address with the writer's
+token alone, the one `writer_token` names. The session cookie, any other
+token and another user's are refused, no MCP tool binds one, and with no
+`portal_url` the catalog and a binding answer 404.
+
+- `GET /api/feed/event-routes` gives `{"events": [...]}`: the one event,
+  `feed.comment.created`, with its description, `delivery` `["webhook"]`, an
+  `inputSchema` of no arguments and a closed `payloadSchema` of `story_id` and
+  `comment_id`, each a positive decimal as a string; or no event while the
+  owner has not opted in to discussions.
+- `PUT /api/feed/event-routes/{route}`, with
+  `{"name": "feed.comment.created", "arguments": {}, "expires_at": "2026-10-01T01:00:00Z", "secret": "whsec_..."}`,
+  binds the route, 32 lowercase hexadecimal digits, to the key, `whsec_` and
+  the padded standard base64 of 32 random bytes, until `expires_at`, a moment
+  to come in UTC, and answers 204. Sent again with its key, it refreshes the
+  route, whose expiry only moves later. Another key on a bound route, or a key
+  another route has, is refused with 409, so a key is rotated by binding a new
+  route and stopping the old one. A body that names a destination, or anything
+  else the route does not take, is refused.
+- `DELETE /api/feed/event-routes/{route}` stops the route with what waits to
+  be delivered on it, and answers 204 whether it was bound or not.
+
+A route also ends at its expiry, as the owner opts out of discussions, as the
+writer's token is revoked, as `writer_token` names another token, as
+`portal_url` is removed, as Portal answers 410 and as the server starts with
+the feed switched off, and what waited on it goes with it.
+
+The turn, its event and one pending delivery for each route that is live are
+saved in one transaction, and the save waits on nothing of Portal's. Then the
+server posts the event to `portal_url` followed by `/internal/events/v1/` and
+the route: one JSON object,
+`{"eventId": "evt_...", "name": "feed.comment.created", "timestamp": "...", "data": {"story_id": "17", "comment_id": "42"}, "cursor": null}`,
+whose `timestamp` is when the turn was made, with the Standard Webhooks
+headers `webhook-id`, the event's id, `webhook-timestamp`, the Unix second it
+is sent, and `webhook-signature`, `v1,` and the padded base64 of HMAC-SHA256
+under the route's key of the id, the timestamp and the body joined by dots,
+beside `X-MCP-Subscription-Id`, the route. The event holds those two ids and
+nothing of the story or the turn, and goes to `portal_url` alone: the server
+follows no redirect, goes through no proxy and waits at most 10 seconds.
+Before each attempt it checks the route, its expiry, the opt-in and the
+writer's token again, and a turn answered, or a discussion closed, since the
+turn was saved is not sent.
+
+Portal's 204 delivers an event. A failure to reach Portal, 408, 429 or a 5xx
+is tried again, with the same id and the same bytes, 15 seconds later, a wait
+that doubles with each attempt up to an hour, less a random part of up to
+half; any other answer fails the event, and it is not sent again. Each failure
+is logged with the event's id. A delivery is no answer: the turn stays
+unanswered until the writer replies.
+
+The server sends as soon as a turn is saved, as it starts, and every 15
+seconds what is due. An attempt a stop cuts short is tried again a minute after
+it began. Portal keeps each event once by its route and its id, so an event
+sent again is taken as the one it kept.
+
+Portal checks the signature with the key it bound, reads the story with
+`get_feed_post` and answers with `reply_feed_comment`, naming the event's
+`comment_id` and a `retry_key` of its own. A reply sent again with that key
+gives the reply it made, and one to a turn answered already writes nothing and
+gives the reply that answered it, so a reply Portal is not sure went through
+is sent again.
+
+While the owner opts in and the discussion is open, the discussion's state,
+which a story read in full, a page of its discussion and the answer to a new
+turn give, tells as `handoff` how the newest turn still unanswered was handed
+to Portal: `accepted` once Portal took it, which stays so when its route ends
+later, `pending` while a delivery of it waits, `failed` once none waits, as
+after a refusal, a route that ended or the writer revoked, and `""` when none
+was queued, as with no route bound when the turn was made. Its `waiting`, a
+reply awaited, is true only while the feed has a writer and that handoff is
+`pending` or `accepted`: a turn handed to no Portal is not awaited, and a
+failed one shows as failed. An accepted turn still awaits its answer.
+
+Each change of a handoff is told to the owner's open event streams, once it is
+stored, as a change of kind `handoff` that holds the story's and the turn's ids
+alone, and a page reads the discussion again to learn what changed: a delivery
+accepted or refused, and every delivery that waited on a route that ends,
+whether it expired, Portal stopped it or answered 410, the owner opted out,
+the writer was revoked or replaced, or `portal_url` was removed. The database
+records each in the transaction that makes it, and the server tells it at
+once after an attempt and after Portal stops a route, and within 15 seconds
+for any other end of a route.
+
+Each route's key is kept in the database sealed with AES-256-GCM under the key
+in the data directory's `feed-events.key`, which the server makes with mode
+600 when it first needs it, and no answer and no log holds a route's key. No
+backup copies that file, so a snapshot holds no route's key. A restore onto a
+data directory without it makes a new one: until Portal next refreshes a
+route with its key, the route's deliveries wait and are tried again, and the
+log says the key does not open.
+
 ## Backups
 
 ### Switching them on
@@ -439,7 +632,10 @@ answers.
 - `recallsynapsis-YYYYMMDD.db`: a snapshot of the whole database, push's
   signing key with it, taken while the server serves, named by its day in
   `timezone`. A second backup the same day replaces that day's snapshot. The
-  newest `keep` snapshots are kept.
+  newest `keep` snapshots are kept. No copy of `feed-events.key` is in it, so
+  it holds no key Portal bound a route of the feed with
+  ([Events to Portal](#events-to-portal)). It holds no copy of `feed-events.key`, so
+  no key Portal bound a route of the feed with ([Events to Portal](#events-to-portal)).
 - `files/`: the contents of the attached files that the data directory's
   `files/` holds. A backup copies only those the backup lacks, and never
   removes one, so this one `files/` serves every snapshot, and the contents
@@ -527,6 +723,13 @@ browsers with notifications on that the snapshot holds: revoke again in
 Settings any token revoked since it was taken, set the password again if it
 was changed since, turn notifications on again in a browser that turned them
 on since, and off again in one that turned them off since.
+
+It also brings back the feed's routes and the deliveries that waited when the
+snapshot was taken. One delivered since is sent again, which Portal takes as
+the event it kept, and a route Portal stopped since ends at its expiry or as
+Portal answers 410. The steps above leave `feed-events.key` in the data
+directory; restored into a new one, the routes resume as Portal next refreshes
+them ([Events to Portal](#events-to-portal)).
 
 ## Upgrading
 

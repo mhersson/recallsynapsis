@@ -235,6 +235,41 @@ func TestLoadModulesRunsTheCheckOfItsSettings(t *testing.T) {
 	assert.Equal(t, []string{"checked"}, names(f.load(t, checked, map[string]table{"checked": {"enabled": true, "size": int64(2)}})))
 }
 
+func TestAModuleSwitchedOffEndsWhatItMustOnceItsTablesAreThere(t *testing.T) {
+	t.Parallel()
+
+	f := newFixture(t)
+
+	var ended []string
+
+	paused := func(fail error) []func(module.Deps) module.Module {
+		return []func(module.Deps) module.Module{func(d module.Deps) module.Module {
+			return module.Module{
+				Name:       "paused",
+				Migrations: []store.Migration{{Version: 1, SQL: "CREATE TABLE paused_items (id INTEGER PRIMARY KEY)"}},
+				Off: func(ctx context.Context) error {
+					var n int
+					require.NoError(t, d.Store.QueryRowContext(ctx, `SELECT count(*) FROM paused_items`).Scan(&n))
+
+					ended = append(ended, "paused")
+
+					return fail
+				},
+			}
+		}}
+	}
+
+	f.load(t, paused(nil), map[string]table{"paused": {"enabled": true}})
+	assert.Empty(t, ended, "switched on, it ends nothing")
+
+	f.load(t, paused(nil), nil)
+	assert.Equal(t, []string{"paused"}, ended, "switched off, after its migrations")
+
+	full := errors.New("the disk is full")
+	_, err := f.svc.LoadModules(t.Context(), paused(full), &config.Config{}, module.Deps{})
+	require.ErrorIs(t, err, full, "its failure stops the start")
+}
+
 func TestLoadModulesRefusesAnOpenModuleRoute(t *testing.T) {
 	t.Parallel()
 

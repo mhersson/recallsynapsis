@@ -29,6 +29,10 @@ type Module struct {
 	Routes     []Route
 	Tools      []Tool
 	Jobs       []Job
+	// Off, when set, runs once the migrations are applied while the module is
+	// switched off, to end what must not wait for it to be switched on again;
+	// its error stops the start.
+	Off func(context.Context) error
 
 	// Optional. Nil when the module has nothing to offer. Each but Deliver acts for the caller its context carries.
 	Search  func(context.Context, Query) ([]Hit, error)        // its hits, ranked
@@ -51,7 +55,10 @@ type Route struct {
 type Job struct {
 	Name  string
 	Every time.Duration
-	Run   func(context.Context) error
+	// Wake, when set, runs the job at once each time it is sent on, between
+	// ticks; a value it holds as the server starts makes the first run.
+	Wake <-chan struct{}
+	Run  func(context.Context) error
 }
 
 // Query is what a search asks: its text, and the id of the area it is
@@ -103,10 +110,12 @@ type Item struct {
 
 // Change is what a module changed, as an open page hears of it.
 type Change struct {
-	Module string `json:"module"`
-	Kind   string `json:"kind"`
-	ID     int64  `json:"id"`
-	Area   int64  `json:"area"`
+	Module    string `json:"module"`
+	Kind      string `json:"kind"`
+	ID        int64  `json:"id"`
+	Area      int64  `json:"area"`
+	StoryID   string `json:"story_id,omitempty"`   // a feed story's ID in decimal, which no other module sets
+	CommentID string `json:"comment_id,omitempty"` // a feed comment's ID in decimal, which no other module sets
 }
 
 // Message is one notification.
@@ -155,9 +164,10 @@ type Deps struct {
 
 // Caller is who an authorised request acts for.
 type Caller struct {
-	UserID int64
-	Source string // "web" for the session cookie, else the token's name
-	Write  bool   // whether the request may change something
+	UserID  int64
+	Source  string // "web" for the session cookie, else the token's name
+	TokenID int64  // the API token's id, never given again; 0 for the session cookie
+	Write   bool   // whether the request may change something
 }
 
 type callerKey struct{}

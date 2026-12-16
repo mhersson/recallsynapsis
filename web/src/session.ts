@@ -1,13 +1,13 @@
 import { createContext, useContext, useEffect } from 'react'
 import type { Group, Session } from './api/types.ts'
-import type { Item, Module } from './modules/registry.ts'
+import type { Item, Module, Seed } from './modules/registry.ts'
 
 // The shell provides it once read, so every page below the shell has one.
 export const SessionContext = createContext<Session | null>(null)
 
-// The action of the modules switched on, which the shell opens for an area: in a dialog over the page on desktop, as its
-// page on a phone. Null when no module switched on has one.
-export const ActionContext = createContext<{ label: string; open: (area: number) => void } | null>(null)
+// The action of the modules switched on, which the shell opens for an area, or none, and with a seed when given one: in a
+// dialog over the page on desktop, as its page on a phone. Null when no module switched on has one.
+export const ActionContext = createContext<{ label: string; open: (area?: number, seed?: Seed) => void } | null>(null)
 
 export const useAction = () => useContext(ActionContext)
 

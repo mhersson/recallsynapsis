@@ -26,7 +26,7 @@ session renames a project or archives one.
 - The owner signs in with a name and a password. AI clients and scripts use API
   tokens made in Settings, each with read or write access.
 - What it keeps comes from feature modules, each switched on in the
-  configuration. This build has five. Notes keeps notes and ideas in the areas,
+  configuration. This build has six. Notes keeps notes and ideas in the areas,
   with their tags, links, attached files and history, an inbox of captures that
   wait to be filed, an archive and a trash. In the web app, Capture saves a
   thought and the Inbox files it, archives it or trashes it. Notes lists
@@ -170,17 +170,61 @@ session renames a project or archives one.
   a morning hour. Each kind is switched, and its hour or wait set, in Settings
   under Notifications too, with the session cookie alone: a switch applies the
   moment it is flipped, and an hour or a wait waits for Save.
+- Feed keeps the owner's private stories: what a publication reported, with
+  its sources, tags and a link or an image, and apart from those facts what it
+  proposes for one of their projects or a new one, an update naming the story
+  it updates; the owner's bookmark and vote on each and whether its discussion
+  is closed; their preferences among publishers and their opt-in to
+  discussions; and each story's discussion between the owner and their
+  assistant. The owner's session and the one API token the configuration
+  names as the feed's writer publish a story, at `POST /api/feed` or with the
+  MCP tool `create_feed_post`, once per publication key and address: sent
+  again, it gives the story it made. Every
+  token of the owner reads the feed at `GET /api/feed` and with
+  `list_feed_posts`, in Latest, the newest published first, in Saved, the
+  latest saved first, or in For you, and one story in full, with its
+  discussion, at `GET /api/feed/{id}` and with `get_feed_post`. Only the
+  owner's session saves a story and votes it up or down, each set to the
+  value it sends, and sets their preferences; an agent reads the feedback
+  and what For you weighs with `list_feed_feedback`. Only the owner's
+  session comments on a story, at `POST /api/feed/{id}/comments`, and only
+  the writer replies, with `reply_feed_comment`, naming the last of the
+  owner's turns it answers, which answers each earlier turn still
+  unanswered too; a turn is answered once, and a retry gives what it made.
+  The discussion is read in pages at `GET /api/feed/{id}/comments`, with
+  the turns still unanswered. With `portal_url` set, while the owner opts in
+  to discussions, it tells a Portal gateway of each new turn of the owner's,
+  over the routes the writer's token binds at `/api/feed/event-routes`,
+  signed as Standard Webhooks sign and tried again until Portal takes it,
+  and the discussion tells whether that handoff is pending, accepted or
+  failed, which the owner's open pages hear of as it changes: at once after
+  an attempt, and within 15 seconds when a route ends otherwise. A reply
+  shows as awaited only while the handoff is pending or accepted. Started
+  switched off, the feed ends Portal's routes, and sends nothing bound
+  before once it is on again.
+  It has no page yet.
+  For you scores a story minus its age in days, plus a day when it is for
+  one of the owner's projects, plus the mean weight of its tags and the
+  weight of its publisher: the owner's net votes on the stories of each, a
+  quarter of a day a vote and at most a day either way, or two days for a
+  publisher they prefer. A bookmark is no vote, and a muted publisher's
+  stories are left out of For you alone. Each story of a publisher loses half
+  a day for each of that publisher's ranked above it, at most three, and
+  every fifth place goes to the best story of tags and a publisher the owner
+  has not voted on. Its pages go on in the ranking its first page made, and
+  reading it again ranks anew.
 - Its search, in the web app, at `GET /api/search` and as the MCP tool
   `search`, asks every module switched on. Notes finds the notes, archived or
   not, that hold every word given, in their title, body or tags, Tasks the
   tasks, done or open, that hold them in their title or notes, Calendar the
-  events that hold them in their title, description or where, and Knowledge
-  the decisions, standing or replaced, that hold them in their line, why or
-  source; part of a word is enough. The MCP tool `list_areas` lists the areas, each with the
-  first paragraph of its brief, and gives one area it is given, an archived
-  project too, with its brief whole, and `update_area` replaces an area's
-  brief. As a client connects, the server tells it to read what is kept of a
-  project when a discussion of the project begins.
+  events that hold them in their title, description or where, Knowledge the
+  decisions, standing or replaced, that hold them in their line, why or
+  source, and Feed the stories that hold them in their facts, tags or
+  proposal; part of a word is enough. The MCP tool `list_areas` lists the
+  areas, each with the first paragraph of its brief, and gives one area it is
+  given, an archived project too, with its brief whole, and `update_area`
+  replaces an area's brief. As a client connects, the server tells it to read
+  what is kept of a project when a discussion of the project begins.
 - It backs itself up every night, into a directory you name.
 
 ## What it needs
@@ -249,8 +293,8 @@ To run it from the image instead, see
 - [docs/configuration.md](docs/configuration.md): the data directory and every
   key of `recallsynapsis.toml`.
 - [docs/running.md](docs/running.md): building, the verbs, the password, the
-  API tokens, the image, what stands in front, notifications, backups and
-  restoring, and upgrading.
+  API tokens, the image, what stands in front, notifications, setting up the
+  feed and its events to Portal, backups and restoring, and upgrading.
 
 ## Contributing
 
