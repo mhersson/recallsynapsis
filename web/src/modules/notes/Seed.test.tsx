@@ -156,3 +156,62 @@ test("on a phone, Capture from a reply is a page with the reply's text, and once
   await app.back()
   await waitFor(() => expect(app.where()).toBe('/opener'))
 })
+
+// A server that holds every read of the areas until release is called, as a slow one does.
+function slowAreas() {
+  const waiting: (() => void)[] = []
+  const calls = server((c) => (c.path.startsWith('/api/areas') ? new Promise<Response>((r) => waiting.push(() => r(json({ areas })))) : undefined))
+  const release = () => act(async () => waiting.splice(0).forEach((r) => r()))
+  return { calls, release }
+}
+
+const capture = () => within(text().closest('form')!).getByRole('button', { name: 'Capture' })
+
+test.each([false, true])(
+  'with a phone %s, Capture from a story sends nothing while the areas load, and once they come files it in its project',
+  async (phone) => {
+    narrow(phone)
+    const { calls, release } = slowAreas()
+    seed = seedOf(story, 'idea')
+    await open('/opener')
+    await userEvent.click(screen.getByRole('button', { name: 'Open' }))
+    await waitFor(() => expect(text()).toHaveValue(seed.text.idea))
+
+    expect(capture()).toBeDisabled()
+    fireEvent.submit(text().closest('form')!)
+    await act(async () => {})
+    expect(saves(calls)).toEqual([])
+
+    await release()
+    await waitFor(() => expect(screen.getByRole('combobox')).toHaveValue('garden'))
+    await userEvent.click(capture())
+    expect(saves(calls)).toEqual([['/api/notes', { body: seed.text.idea, kind: 'idea', area: 'garden' }]])
+  },
+)
+
+test.each([false, true])('with a phone %s, a destination chosen while the areas load is the one sent', async (phone) => {
+  narrow(phone)
+  const { calls } = slowAreas()
+  seed = seedOf(story)
+  await open('/opener')
+  await userEvent.click(screen.getByRole('button', { name: 'Open' }))
+  await waitFor(() => expect(text()).toHaveValue(seed.text.note))
+
+  await userEvent.selectOptions(screen.getByRole('combobox'), 'Inbox')
+  await userEvent.click(capture())
+  expect(saves(calls)).toEqual([['/api/notes', { body: seed.text.note, kind: 'note', inbox: true }]])
+})
+
+test('a seed whose project is not among the areas leaves the choice to the person, and files nothing in its place', async () => {
+  narrow(false)
+  const calls = server()
+  seed = { ...seedOf(story, 'task'), area: 'retired' }
+  await open('/opener')
+  await userEvent.click(screen.getByRole('button', { name: 'Open' }))
+  await waitFor(() => expect(screen.getAllByRole('option').map((o) => o.getAttribute('value'))).toEqual([' ', 'personal', 'garden']))
+
+  expect(capture()).toBeDisabled()
+  await userEvent.selectOptions(dialog().getByRole('combobox'), 'garden')
+  await userEvent.click(capture())
+  expect(saves(calls).map(([path, body]) => [path, (body as { tasks: { area: string }[] }).tasks[0].area])).toEqual([['/api/tasks', 'garden']])
+})

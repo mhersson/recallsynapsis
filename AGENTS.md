@@ -801,7 +801,11 @@ Every package states its one responsibility in its package comment, and
   and the text each kind starts with, which follows the kind until it is
   edited, while the kind, the area and the text stay the person's to change.
   On a phone the seed travels in the page's state, never in its address.
-  Seeded, Capture sends nothing before Capture is pressed and nothing on
+  While the area the seed or the page asks for is not known, as the areas
+  load or when the seed's project is not among them, Goes to asks where the
+  capture goes and Capture sends nothing, so nothing lands in the Inbox or
+  the personal area unasked, and a destination chosen meanwhile is the one
+  sent. Seeded, Capture sends nothing before Capture is pressed and nothing on
   Cancel, keeps the draft when the server refuses it, sends once however
   often it is pressed, and once saved shows what it made with the way to it,
   which closes the dialog on desktop and replaces the page on a phone, where

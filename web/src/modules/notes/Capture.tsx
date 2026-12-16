@@ -10,6 +10,9 @@ import './Capture.css'
 
 type Props = { area?: number; seed?: Seed; dialog?: boolean; onClose: () => void }
 
+// The value of Goes to while where a capture goes is not known; no slug is empty or holds a space.
+const unknown = ' '
+
 // A note made, as a link names it: by its title, or the first line of its text when it has none, as a capture has.
 const named = (n: Note): Named => ({ ref: n.ref, kind: n.kind, state: stateOf(n), title: n.title || n.excerpt.split('\n', 1)[0] })
 
@@ -26,11 +29,18 @@ export default function Capture({ area, seed, dialog, onClose }: Props) {
   const body = typed ?? (seed ? (seed.text[kind] ?? seed.text.note ?? '') : '')
   const other = added.find((k) => k.name === kind)
   const [more, setMore] = useState<Record<string, string>>({})
-  // The slug of the area chosen, '' for the inbox; until a choice is made, the seed's area or the project of the page,
-  // once the areas are read.
+  // The slug of the area chosen, '' for the inbox. Until a choice is made, it is the area the seed or the page asks for,
+  // the page's project or the inbox, and null while that is not known: as the areas load, or when the seed's project is
+  // not among them, which leaves the choice to the person. Nothing is sent while it is null, so nothing is filed where
+  // it was not asked to go.
   const [chosen, setChosen] = useState<string>()
-  const picked = chosen ?? areas.find((a) => a.slug === seed?.area)?.slug ?? areas.find((a) => a.id === area && a.kind === 'project')?.slug ?? ''
-  const to = other && !picked ? (areas.find((a) => a.kind === 'personal')?.slug ?? '') : picked
+  const wanted = seed?.area
+    ? (areas.find((a) => a.slug === seed.area)?.slug ?? null)
+    : area && !areas.length
+      ? null
+      : (areas.find((a) => a.id === area && a.kind === 'project')?.slug ?? '')
+  const picked = chosen ?? wanted
+  const to = picked === null ? null : other && !picked ? (areas.find((a) => a.kind === 'personal')?.slug ?? '') : picked
   const [sending, setSending] = useState(false)
   const [refused, setRefused] = useState('')
   const [made, setMade] = useState<Named>()
@@ -39,7 +49,7 @@ export default function Capture({ area, seed, dialog, onClose }: Props) {
 
   async function submit(e: FormEvent) {
     e.preventDefault()
-    if (busy.current) return
+    if (busy.current || to === null) return
     busy.current = true
     setRefused('')
     setSending(true)
@@ -73,7 +83,12 @@ export default function Capture({ area, seed, dialog, onClose }: Props) {
     )
 
   const goes = (
-    <select aria-label="Goes to" value={to} onChange={(e) => setChosen(e.target.value)}>
+    <select aria-label="Goes to" value={to ?? unknown} onChange={(e) => setChosen(e.target.value)}>
+      {to === null && (
+        <option value={unknown} disabled>
+          Choose where it goes
+        </option>
+      )}
       {!other && <option value="">Inbox</option>}
       {areas.map((a) => (
         <option key={a.id} value={a.slug}>
@@ -85,7 +100,7 @@ export default function Capture({ area, seed, dialog, onClose }: Props) {
   const pick = <Seg label="Kind" options={[...kinds, ...added.map((k): [string, string] => [k.name, k.label])]} value={kind} onChange={setKind} />
   const asked = other && <other.more value={more} onChange={setMore} />
   const save = (
-    <button className="btn primary" disabled={sending || !body.trim()}>
+    <button className="btn primary" disabled={sending || !body.trim() || to === null}>
       Capture
     </button>
   )
