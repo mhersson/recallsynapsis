@@ -972,3 +972,19 @@ func TestAFeedStartedOffEndsItsRoutesAndSendsNothingBoundBefore(t *testing.T) {
 	require.NoError(t, json.Unmarshal(p.requests()[0].body, &sent))
 	assert.Equal(t, bound.CommentID, sent.Data.CommentID, "the turn made once bound again alone")
 }
+
+func TestClusterHTTP(t *testing.T) {
+	t.Parallel()
+
+	const origin = "http://portal.portal.svc.cluster.local:7120"
+	require.Error(t, (&settings{PortalURL: origin}).Check())
+	require.NoError(t, (&settings{PortalURL: origin, AllowClusterHTTP: true}).Check())
+
+	for _, s := range []string{
+		"http://portal.portal.svc.cluster.local.example.org", "http://portal.svc.cluster.local",
+		"http://10.0.0.1:7120", "http://user@portal.portal.svc.cluster.local",
+		origin + "/path", origin + "?query", origin + "#fragment",
+	} {
+		require.Error(t, (&settings{PortalURL: s, AllowClusterHTTP: true}).Check(), s)
+	}
+}

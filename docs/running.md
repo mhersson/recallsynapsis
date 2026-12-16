@@ -476,7 +476,10 @@ The story and reply links in the text open the original discussion.
 - What the owner does with a story, saving it, voting on it, their
   preferences and their turns in its discussion, takes the session cookie, so
   no token speaks as the owner.
-- `portal_url` is a private origin: `https`, or `http` on a loopback address.
+- By default `portal_url` requires HTTPS beyond loopback. On a trusted
+  Kubernetes network, set `allow_cluster_http = true` in `[modules.feed]`
+  to use an origin such as `http://portal.portal.svc.cluster.local:7120`.
+  Limit access to the private listener. HTTP leaves signed data readable.
   An event goes there alone and holds a story's and a turn's ids and nothing
   of their text, which Portal reads with the writer's token.
 - Revoking the writer in Settings refuses it from its next request and ends its

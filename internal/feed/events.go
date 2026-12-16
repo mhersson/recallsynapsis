@@ -60,18 +60,24 @@ const definition = `{"name":"` + eventName + `",
 // routeID is the form of a route: 16 random bytes as lowercase hex.
 var routeID = regexp.MustCompile(`^[0-9a-f]{32}$`)
 
-// checkPortal refuses a Portal origin that is neither https nor http on a
-// loopback address, or that carries a path, a query or a user.
-func checkPortal(s string) error {
+// Only fully qualified Kubernetes Service names in the default cluster domain.
+const dnsLabel = `[a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?`
+
+var clusterService = regexp.MustCompile(`^` + dnsLabel + `\.` + dnsLabel + `\.svc\.cluster\.local$`)
+
+// checkPortal requires a bare origin. HTTP beyond loopback is opt-in.
+func checkPortal(s string, allowClusterHTTP bool) error {
 	u, err := url.Parse(s)
 	if err == nil && u.Host != "" && s == u.Scheme+"://"+u.Host {
-		if ip := net.ParseIP(u.Hostname()); u.Scheme == "https" || u.Scheme == "http" && ip != nil && ip.IsLoopback() {
+		host := u.Hostname()
+		allowHTTP := net.ParseIP(host).IsLoopback() || allowClusterHTTP && clusterService.MatchString(host)
+
+		if u.Scheme == "https" || u.Scheme == "http" && allowHTTP {
 			return nil
 		}
 	}
 
-	return fmt.Errorf("portal_url: %q is not an https origin, or an http one on a loopback address such as http://127.0.0.1:8090, "+
-		"with no path, query or user", s)
+	return errors.New("portal_url: use an https origin without a path, query or user, or http on loopback or a cluster Service with allow_cluster_http")
 }
 
 // courier is what delivers the feed's events: its wake, its client and the

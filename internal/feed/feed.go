@@ -272,6 +272,8 @@ type settings struct {
 	// PortalURL is the private origin of the Portal the feed delivers its
 	// events to, or "" for none.
 	PortalURL string `toml:"portal_url"`
+	// AllowClusterHTTP permits cleartext delivery to a Kubernetes Service.
+	AllowClusterHTTP bool `toml:"allow_cluster_http"`
 }
 
 // Check refuses an id no token has and a Portal checkPortal refuses.
@@ -281,7 +283,7 @@ func (s *settings) Check() error {
 	}
 
 	if s.PortalURL != "" {
-		return checkPortal(s.PortalURL)
+		return checkPortal(s.PortalURL, s.AllowClusterHTTP)
 	}
 
 	return nil

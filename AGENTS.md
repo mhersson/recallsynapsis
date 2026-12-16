@@ -509,7 +509,8 @@ Every package states its one responsibility in its package comment, and
   route bound later never replays; `waiting` is true only while the feed has
   a writer and that handoff is pending or accepted, so a failed one shows
   apart from it. With
-  `portal_url`, an https origin or an http one on a loopback address, a new
+  `portal_url` (HTTPS, loopback HTTP, or HTTP to a Kubernetes Service with
+  `allow_cluster_http`), a new
   owner turn, while the owner opts in and the feed has a writer, is queued in its own transaction, so
   it commits with the turn or not at all: its event, `evt_` and a random id,
   with the body every attempt sends, its `story_id`, its `comment_id` and the
