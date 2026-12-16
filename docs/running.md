@@ -478,9 +478,13 @@ Feed page yet, so the feed is reached over REST and MCP.
 
 ### Switching it off and going back
 
-With `enabled = false` the feed serves no route or tool, sends nothing to
-Portal and keeps everything it holds. Switched on again, it serves it all
-again, and what waited for Portal is sent while its route lives.
+With `enabled = false` the feed serves no route or tool and sends nothing to
+Portal, and as the server starts it ends every route Portal bound, with what
+waited on them, which is never sent. It keeps its stories, their discussions,
+the feedback and the preferences, and serves them again once switched on, when
+a turn the owner adds is handed off only after Portal binds a route again; a
+turn made before then is never sent. A restart with the feed on ends no route,
+so what waited is sent as it starts.
 
 A version without the feed refuses a configuration that has a
 `[modules.feed]` table, so take the table out before going back to one. The
@@ -522,8 +526,8 @@ token and another user's are refused, no MCP tool binds one, and with no
 
 A route also ends at its expiry, as the owner opts out of discussions, as the
 writer's token is revoked, as `writer_token` names another token, as
-`portal_url` is removed and as Portal answers 410, and what waited on it goes
-with it.
+`portal_url` is removed, as Portal answers 410 and as the server starts with
+the feed switched off, and what waited on it goes with it.
 
 The turn, its event and one pending delivery for each route that is live are
 saved in one transaction, and the save waits on nothing of Portal's. Then the

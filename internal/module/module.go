@@ -29,6 +29,10 @@ type Module struct {
 	Routes     []Route
 	Tools      []Tool
 	Jobs       []Job
+	// Off, when set, runs once the migrations are applied while the module is
+	// switched off, to end what must not wait for it to be switched on again;
+	// its error stops the start.
+	Off func(context.Context) error
 
 	// Optional. Nil when the module has nothing to offer. Each but Deliver acts for the caller its context carries.
 	Search  func(context.Context, Query) ([]Hit, error)        // its hits, ranked

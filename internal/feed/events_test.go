@@ -926,3 +926,49 @@ func TestAReplyShowsAsAwaitedOnlyWhileATurnsHandoffIsUnderWayOrAccepted(t *testi
 
 	assert.Len(t, p.requests(), 2, "the turn Portal took and the one it refused")
 }
+
+func TestAFeedStartedOffEndsItsRoutesAndSendsNothingBoundBefore(t *testing.T) {
+	t.Parallel()
+
+	fx := newFixture(t)
+	p := fx.portal(t)
+	fx.bind(t, p)
+	s := fx.make(t, "ada", news("wal"))
+	fx.say(t, "web", s.ID, post{Text: "Worth it?", Key: "old"})
+
+	_, err := fx.feed.react(fx.as("ada", "web"), s.ID, react{Bookmarked: new(true)})
+	require.NoError(t, err)
+
+	kept := map[string]int{}
+	for _, table := range []string{"stories", "story_comments", "story_feedback", "feed_settings", "feed_events"} {
+		kept[table] = fx.count(t, table)
+	}
+
+	fx.load(t, false)
+	assert.Zero(t, fx.count(t, "feed_event_routes"), "a feed started off ends its routes")
+	assert.Zero(t, fx.count(t, "feed_deliveries"), "with what waited on them")
+
+	for table, n := range kept {
+		assert.Equal(t, n, fx.count(t, table), "%s stays", table)
+	}
+
+	fx.load(t, true)
+	fx.feed.settings.PortalURL = p.srv.URL
+	fx.run(t, p)
+	assert.Empty(t, p.requests(), "switched on again, it sends nothing bound before")
+
+	fx.say(t, "web", s.ID, post{Text: "And now?", Key: "fresh"})
+	assert.Zero(t, fx.count(t, "feed_deliveries"), "a new turn waits for Portal to bind again")
+
+	fx.bind(t, p)
+	fx.run(t, p)
+	assert.Empty(t, p.requests(), "and a new binding replays neither turn")
+
+	bound := fx.say(t, "web", s.ID, post{Text: "Bound again?", Key: "bound"})
+	fx.run(t, p)
+	require.Len(t, p.requests(), 1)
+
+	var sent event
+	require.NoError(t, json.Unmarshal(p.requests()[0].body, &sent))
+	assert.Equal(t, bound.CommentID, sent.Data.CommentID, "the turn made once bound again alone")
+}

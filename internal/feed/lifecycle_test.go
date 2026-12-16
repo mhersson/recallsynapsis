@@ -730,7 +730,13 @@ func TestTheFeedsWholeLifeThroughASyntheticGateway(t *testing.T) {
 	require.Equal(t, http.StatusOK, code, found)
 	assert.Len(t, found["groups"], 1, "the restored index finds the story")
 
-	// Switched off, the feed serves and sends nothing and keeps all it holds; switched on, it gives it back.
+	// Switched off, the feed serves and sends nothing, keeps its stories, discussions and feedback, and ends its routes
+	// with what waited on them; switched on, it gives back all it kept, sends nothing bound before, and hands off no
+	// turn until Portal binds again, which replays nothing.
+	paused, d := turn(wal, "Does it change the backups?", "web-paused", c4, http.StatusCreated)
+	assert.Equal(t, "pending", d["handoff"])
+	told("comment", wal, paused)
+
 	l.halt(t)
 	s.ends(t)
 	l.start(t, false, gw.srv.URL)
@@ -764,22 +770,40 @@ func TestTheFeedsWholeLifeThroughASyntheticGateway(t *testing.T) {
 	l.halt(t)
 	l.start(t, true, gw.srv.URL)
 	s = l.listen(t, phone)
+
+	before := len(gw.bodies())
+
+	l.run(t)
+	told("handoff", wal, paused)
+	assert.Len(t, gw.bodies(), before, "the turn that waited as the feed was switched off is never sent")
+
 	code, full := l.do(t, http.MethodGet, "/api/feed/"+wal, "", phone)
 	require.Equal(t, http.StatusOK, code, full)
-	assert.Len(t, full["thread"], 7)
+	assert.Len(t, full["thread"], 8)
 	assert.NotNil(t, full["feedback"].(object)["bookmarked_at"])
+	assert.Equal(t, object{"comments": 8.0, "unanswered": []any{lapsed, c4, paused}, "closed": false, "waiting": false, "handoff": "failed"},
+		full["discussion"])
+
+	fresh, d := turn(wal, "Still there?", "web-fresh", paused, http.StatusCreated)
+	assert.Equal(t, []any{false, ""}, []any{d["waiting"], d["handoff"]}, "no route, so the turn is handed to none")
+	told("comment", wal, fresh)
+
+	gw.bind(t, l)
+	l.run(t)
+	assert.Len(t, gw.bodies(), before, "a new binding replays nothing")
+	assert.Empty(t, discussion(wal)["handoff"])
 
 	// Revoking the writer ends its route with what waits on it, so a turn's handoff fails, which the page hears at the
 	// job's next run, nothing is sent, and the token reaches nothing more.
-	c5, d := turn(wal, "And the search index?", "web-7", c4, http.StatusCreated)
-	assert.Equal(t, "pending", d["handoff"])
+	c5, d := turn(wal, "And the search index?", "web-7", fresh, http.StatusCreated)
+	assert.Equal(t, []any{true, "pending"}, []any{d["waiting"], d["handoff"]}, "bound again, a new turn is handed off")
 	told("comment", wal, c5)
 
 	code, text := l.raw(t, http.MethodDelete, fmt.Sprintf("/api/tokens/%d", l.ids["claude"]), "", ada)
 	require.Equal(t, http.StatusNoContent, code, text)
-	assert.Equal(t, "failed", discussion(wal)["handoff"])
+	assert.Equal(t, []any{false, "failed"}, []any{discussion(wal)["waiting"], discussion(wal)["handoff"]})
 
-	before := len(gw.bodies())
+	before = len(gw.bodies())
 
 	l.run(t)
 	told("handoff", wal, c5)

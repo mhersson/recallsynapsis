@@ -182,7 +182,8 @@ Every package states its one responsibility in its package comment, and
   `modules`, the list of the binary's feature modules, which is notes, tasks,
   calendar, knowledge, push and feed, with the fake after it in the tests, and
   every verb that opens the database builds them all, so every module's
-  migrations run whether it is on or not, and gives them the configuration's
+  migrations run whether it is on or not, and a module switched off ends
+  what it ends as it starts, and gives them the configuration's
   `public_url`.
   `serve` gives the modules the hub of the event streams, whose streams end
   as a signal begins the shutdown, runs the jobs of the modules switched on,
@@ -365,8 +366,9 @@ Every package states its one responsibility in its package comment, and
   its slug or its name. It builds the feature modules the binary lists: it
   decodes each one's table and checks its settings, on or off, refuses a table
   no module has, a module route that is open and a module tool that asks for
-  neither read nor write, and applies every module's migrations, on or off,
-  after auth's and its own.
+  neither read nor write, applies every module's migrations, on or off,
+  after auth's and its own, and then runs what each module switched off ends
+  as it starts.
   Over the modules switched on it searches, grouping the hits by module,
   giving each its area's slug and failing on a hit outside the caller's
   areas, resolves a reference, unavailable rather than an error when no
@@ -527,7 +529,10 @@ Every package states its one responsibility in its package comment, and
   under the data directory's `feed-events.key`, mode 0600 and in no backup,
   beside its SHA-256. A route goes with its deliveries at its expiry, as the
   owner opts out, as its token is revoked or is no longer the writer, as
-  `portal_url` is removed, and as Portal answers 410. The module's job runs as
+  `portal_url` is removed, as Portal answers 410, and as the feed starts
+  switched off, which keeps the stories, their discussions and the feedback
+  but sends nothing bound before once it is switched on again, so Portal binds
+  again, while a start with the feed on keeps what waits. The module's job runs as
   a queued turn commits, as the server starts and every 15 seconds, and
   checks each delivery as it claims it: one whose route ended goes with it,
   one whose turn was answered or whose discussion closed is cancelled, and
@@ -605,7 +610,8 @@ Every package states its one responsibility in its package comment, and
 - `internal/module`: what the core and its feature modules share. The
   contract: the `Module` a feature module's constructor returns, with its
   settings and their check, migrations, routes, MCP tools, jobs, each run on
-  its tick and at once as its optional wake is sent on, and optionally its
+  its tick and at once as its optional wake is sent on, what it ends as it
+  starts switched off, once the migrations are applied, and optionally its
   search, an item as a link shows it, what links to a
   reference, and the delivery of a message to a user; the `Deps` it is built
   with, among them `Notify`, which sends a message to a user through the

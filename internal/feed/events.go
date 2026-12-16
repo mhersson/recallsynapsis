@@ -407,6 +407,17 @@ func (f feed) unbind(ctx context.Context, route string) error {
 	return nil
 }
 
+// retire ends every route as the feed starts switched off, with what waited
+// on it, so switching the feed on again sends nothing bound before and Portal
+// binds again; the stories, their discussions and the feedback stay.
+func (f feed) retire(ctx context.Context) error {
+	if _, err := f.Store.ExecContext(ctx, `DELETE FROM feed_event_routes`); err != nil {
+		return fmt.Errorf("feed: retire routes: %w", err)
+	}
+
+	return nil
+}
+
 // deliver retires every route that is no longer live, then attempts the
 // deliveries due, the longest due first, and wakes itself again after
 // perRun. It tells of the handoffs that changed after the retirement and

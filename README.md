@@ -199,7 +199,9 @@ session renames a project or archives one.
   and the discussion tells whether that handoff is pending, accepted or
   failed, which the owner's open pages hear of as it changes: at once after
   an attempt, and within 15 seconds when a route ends otherwise. A reply
-  shows as awaited only while the handoff is pending or accepted.
+  shows as awaited only while the handoff is pending or accepted. Started
+  switched off, the feed ends Portal's routes, and sends nothing bound
+  before once it is on again.
   It has no page yet.
   For you scores a story minus its age in days, plus a day when it is for
   one of the owner's projects, plus the mean weight of its tags and the

@@ -333,6 +333,7 @@ func (f feed) build() module.Module {
 			{Pattern: "DELETE /api/feed/event-routes/{route}", Access: module.Write, Serve: f.serveUnbind},
 		},
 		Jobs: []module.Job{{Name: "events", Every: firstRetry, Wake: f.events.wake, Run: f.deliver}},
+		Off:  f.retire,
 	}
 }
 
