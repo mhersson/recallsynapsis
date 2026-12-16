@@ -946,6 +946,9 @@ func TestTheOwnersSessionAloneCommentsAndTheWriterAloneReplies(t *testing.T) {
 	assert.Equal(t, []any{o2}, page["comments"], "nothing refused was written")
 	assert.Equal(t, []any{o2["comment_id"]}, page["discussion"].(object)["unanswered"])
 
+	_, listed := f.do(t, http.MethodGet, "/api/feed", "", ada)
+	assert.EqualValues(t, 3, stories(t, listed)[0]["comments"])
+
 	mine := f.publish(t, idea, f.signIn(t, "grace"))
 	assert.JSONEq(t, fmt.Sprintf(`{"module":"feed","kind":"story","id":%s,"area":0,"story_id":%q}`, mine["story_id"], mine["story_id"]), theirs(),
 		"grace's stream heard none of ada's discussion")

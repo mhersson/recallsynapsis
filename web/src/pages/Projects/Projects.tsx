@@ -9,7 +9,7 @@ import PageHead from '../../components/PageHead.tsx'
 import { ProjectsIcon } from '../../components/icons.tsx'
 import { back, useClose } from '../../components/useClose.ts'
 import { useNarrow } from '../../components/useNarrow.ts'
-import { projectsTabbed, useModules, useSession } from '../../session.ts'
+import { navigation, useModules, useSession } from '../../session.ts'
 import AreaForm from './AreaForm.tsx'
 import './Projects.css'
 
@@ -23,7 +23,7 @@ export default function Projects({ making = false }: { making?: boolean }) {
   const narrow = useNarrow()
   const { modules } = useSession()
   // Reached through More on a phone when the tabs have no room for it.
-  const tabbed = projectsTabbed(useModules())
+  const tabbed = navigation(useModules()).tabbed
   const [areas, setAreas] = useState<Area[] | null>(null)
   const [refused, setRefused] = useState('')
 

@@ -424,8 +424,20 @@ had notifications on when the snapshot was taken.
 ## The feed
 
 The feed is off until `[modules.feed]` switches it on
-([configuration.md](configuration.md#recallsynapsistoml)). The web app has no
-Feed page yet, so the feed is reached over REST and MCP.
+([configuration.md](configuration.md#recallsynapsistoml)). Open Feed in the sidebar or the first tab
+on a phone. Tasks still opens Agenda. On a phone with Feed and Notes,
+Inbox and its count move to More.
+
+For you ranks the stories when you open it. Latest goes by publication
+date and Saved by bookmark date. Enter words in Search feed and press
+Enter, or pick an area. A thumb asks for more or less like that story.
+Press it again to clear the vote. The bookmark is independent.
+
+Open a headline, Project idea or the comment count to read the discussion.
+With Notes on, Save idea, Note and the plus on a reply open Capture.
+With Tasks on too, Task starts with the experiment. Change the text,
+kind or area before saving. A story for a new project suggests Personal.
+The story and reply links in the text open the original discussion.
 
 ### Setting it up
 
@@ -446,14 +458,11 @@ Feed page yet, so the feed is reached over REST and MCP.
 
 4. Restart the server. The writer then publishes with `create_feed_post`, and
    every token of the owner's reads with `list_feed_posts` and `get_feed_post`.
-5. Discussions stay off until the owner opts in, which takes the session
-   cookie. Until the web app has its Feed page, that is one request from the
-   console of a browser signed in:
-
-   ```js
-   fetch('/api/feed/preferences', { method: 'PATCH', headers: { 'Content-Type': 'application/json', 'X-Recallsynapsis-CSRF': '1' }, body: '{"discussion":true}' })
-   ```
-
+5. In Settings, open Feed and turn on **Discuss stories with my assistant**
+   to request replies to new comments. Comments stay in the story even
+   when automatic replies are off. Connecting the assistant also requires
+   an active subscription. An accepted handoff means Portal took the
+   event. It gives no guarantee of when a reply will arrive.
 6. With `portal_url` set, give Portal the writer's token, with which it binds
    its routes and calls the feed's tools.
 

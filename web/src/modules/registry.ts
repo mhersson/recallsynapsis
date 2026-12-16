@@ -1,6 +1,7 @@
 import type { ComponentType, ReactNode } from 'react'
 import type { Area, Linked } from '../api/types.ts'
 import { calendar } from './calendar/index.tsx'
+import { feed } from './feed/index.tsx'
 import { knowledge } from './knowledge/index.tsx'
 import { notes } from './notes/index.tsx'
 import { push } from './push/index.tsx'
@@ -100,4 +101,4 @@ export type Module = {
 }
 
 // Every module, one line each, in the order the navigation shows them.
-export const modules: Module[] = [tasks, calendar, notes, knowledge, push]
+export const modules: Module[] = [tasks, calendar, feed, notes, knowledge, push]

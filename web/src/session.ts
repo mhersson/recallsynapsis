@@ -33,8 +33,26 @@ export const ModulesContext = createContext<Module[]>([])
 
 export const useModules = () => useContext(ModulesContext)
 
-// Whether Projects is a tab on a phone: while the modules' tabs, their action's and More leave it room among five.
-export const projectsTabbed = (on: Module[]) => on.flatMap((m) => m.tabs).length + (on.some((m) => m.action) ? 1 : 0) + 2 <= 5
+// Inbox keeps its place above Feed on desktop. On a phone Feed leads the tabs and Inbox moves to More.
+export function navigation(on: Module[]) {
+  const nav = on.flatMap((m) => m.nav)
+  const tabs = on.flatMap((m) => m.tabs)
+  const more = on.flatMap((m) => m.more)
+  const feed = tabs.find((e) => e.to === '/feed')
+  if (feed) {
+    tabs.splice(tabs.indexOf(feed), 1)
+    tabs.unshift(feed)
+    const inbox = tabs.find((e) => e.to === '/inbox')
+    if (inbox) {
+      tabs.splice(tabs.indexOf(inbox), 1)
+      more.unshift({ ...inbox, note: 'Captures waiting to be filed' })
+      nav.splice(nav.indexOf(inbox), 1)
+      nav.splice(nav.indexOf(feed), 0, inbox)
+    }
+  }
+  const tabbed = tabs.length + (on.some((m) => m.action) ? 1 : 0) + 2 <= 5
+  return { nav, tabs, more, tabbed }
+}
 
 // The groups of a search in the order of the registry, which the server does not keep; a module switched off comes last.
 export function useRanked(): (groups: Group[]) => Group[] {
