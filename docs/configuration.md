@@ -162,7 +162,8 @@ those of at most 50 publishers.
 | --- | --- | --- |
 | `enabled` | `false` | whether the feed is on |
 | `writer_token` | `0` | the id of the API token that publishes as the owner's writer and replies in a story's discussion as their assistant; `0` for none |
-| `portal_url` | none | the private origin of the Portal the feed delivers its events to: `https`, or `http` on a loopback address such as `http://127.0.0.1:8090`, with no path, query or user; with none it delivers no events; checked whether the feed is on or not |
+| `portal_url` | none | the private origin of the Portal the feed delivers its events to: `https`, or `http` on loopback or a Kubernetes Service with `allow_cluster_http`, with no path, query or user; with none it delivers no events; checked whether the feed is on or not |
+| `allow_cluster_http` | false | permit HTTP to `service.namespace.svc.cluster.local` for signed events on a trusted network |
 
 A whole file, with `listen`, `backup.at`, `backup.keep`, both
 `capture_max_chars`, `file_max_mib` and `week_start` at their defaults:
