@@ -81,12 +81,13 @@ test("the owner's turn waits for its handoff, is the turn it made when sent agai
   await expect(readStory('9')).rejects.toMatchObject({ status: 404 })
 })
 
-test('a change of a story, and the stream opened again, ask its page to read again', () => {
+test('a change of a story or of the preferences, and the stream opened again, ask its page to read again', () => {
   const comment: Change = { module: 'feed', kind: 'handoff', id: 1, area: 2, story_id: '1', comment_id: '3' }
   expect(touches(null, '1')).toBe(true)
   expect(touches([comment], '1')).toBe(true)
   expect(touches([comment], '2')).toBe(false)
   expect(touches([comment])).toBe(true)
+  expect(touches([{ module: 'feed', kind: 'preferences', id: 0, area: 0 }], '2')).toBe(true)
   expect(touches([{ module: 'notes', kind: 'note', id: 1, area: 1 }])).toBe(false)
 })
 

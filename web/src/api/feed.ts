@@ -47,8 +47,10 @@ export const readComments = (id: string, after = '', signal?: AbortSignal) =>
   api<CommentPage>('GET', after ? `/feed/${id}/comments?after=${after}` : `/feed/${id}/comments`, undefined, signal)
 
 // Whether a burst of changes, or null for everything after the stream opened again, asks a page of the feed, or of the
-// story with the id, to read again. A change holds ids alone, so what it changed is read from the server.
-export const touches = (changes: Change[] | null, story?: string) => !changes || changes.some((c) => c.module === 'feed' && (!story || c.story_id === story))
+// story with the id, to read again: a change of the story, or of the preferences, whose opt-in decides whether a reply
+// is awaited. A change holds ids alone, so what it changed is read from the server.
+export const touches = (changes: Change[] | null, story?: string) =>
+  !changes || changes.some((c) => c.module === 'feed' && (!story || c.story_id === story || c.kind === 'preferences'))
 
 // What a discussion shows: none while it holds nothing; closed; answered while no turn of the owner's waits; unanswered
 // while one waits and no reply is awaited, as when the owner does not opt in; failed once its handoff to Portal failed;
