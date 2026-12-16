@@ -136,7 +136,10 @@ export default function Capture({ area, seed, dialog, onClose }: Props) {
             {pick}
           </div>
           {asked}
-          <div className="acts stack">{save}</div>
+          <div className="acts stack">
+            {seed && <button type="button" className="btn" onClick={onClose}>Cancel</button>}
+            {save}
+          </div>
         </>
       )}
     </form>

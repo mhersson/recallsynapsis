@@ -150,16 +150,15 @@ After a change to `web/`, look at the screen before you finish.
   among `modules=`, Settings shows that module's kinds of notification at
   their first values, and `notify=refused` refuses every change of them;
   with `feed` among `modules=`, the harness answers the feed's routes from
-  its stories as the server does, to no page, since the web app has none
-  yet: Latest, Saved, For you in Latest's order without a muted publisher's
+  its stories at `path=/feed`. It shows Latest, Saved, For you in Latest's order without a muted publisher's
   stories, a story in full, the feedback, the preferences and a
   discussion, where a turn the owner adds waits with its handoff pending;
   `feed=wait` holds every request of the feed and `feed=failed` refuses
   each as a failing server does, and `handoff=pending` or `failed` makes
   that the handoff of the follow-up on `recallsynapsis`'s story.
   `capture=STORY`, or `STORY:COMMENT`, with `notes` among `modules=`, opens
-  the shell's Capture from that story, or that reply of its discussion, as a
-  Feed screen will: in its dialog over the page `path` names on desktop, and
+  the shell's Capture from that story, or that reply of its discussion, as
+  Feed does, in its dialog over the page `path` names on desktop, and
   as its page on a phone. What the page changes holds until it reloads, and a
   change of an area, a note, a task, a decision, an event, a browser, a kind
   of notification, a story's feedback or discussion or the feed's
@@ -810,8 +809,12 @@ Every package states its one responsibility in its package comment, and
   often it is pressed, and once saved shows what it made with the way to it,
   which closes the dialog on desktop and replaces the page on a phone, where
   unseeded it closes. A kind a module adds to Capture gives what it made.
-  `web/src/api/feed.ts` holds the feed's routes typed for the Feed screens,
-  which are not built yet, beside a discussion's state for a screen, the
+  Feed sits below Inbox on desktop. On a phone it leads the tabs and
+  Inbox moves to More with its count. The page at `/feed` holds the list
+  while a discussion at `/feed/{story_id}` opens beside or over it. Each
+  story carries its comment count. Drafts stay on the page by story
+  while the owner moves between discussions or opens seeded Capture.
+  `web/src/api/feed.ts` holds the feed's typed routes, a discussion's state, the
   check of a burst of changes that makes a page read a story again, and
   `seedOf`, which seeds Capture from a story, or from one reply of its
   discussion: a task with the experiment, or the feature when there is

@@ -39,6 +39,7 @@ function Frame() {
   const navigate = useNavigate()
   const [session, setSession] = useState<Session | null>(null)
   const { live } = useEvents()
+  const location = useLocation()
   const area = Number(useMatch('/areas/:id')?.params.id) || undefined
   // The open dialog of the action keeps the area and the seed it was opened with.
   const [acting, setActing] = useState<{ area?: number; seed?: Seed }>()
@@ -53,10 +54,12 @@ function Frame() {
   const on = modules.filter((m) => session.modules.includes(m.name))
   const home = on.find((m) => m.home)?.home ?? '/projects'
   const action = on.find((m) => m.action)?.action
+  // Keep the source page mounted under a seeded phone capture, including its scroll position and drafts.
+  const source = action && location.pathname === action.to ? (location.state as { source?: typeof location } | null)?.source : undefined
   const opener = action && {
     label: action.label,
     open: (at?: number, seed?: Seed) =>
-      narrow ? void navigate(at ? `${action.to}?area=${at}` : action.to, { state: { ...back, seed } }) : setActing({ area: at, seed }),
+      narrow ? void navigate(at ? `${action.to}?area=${at}` : action.to, { state: { ...back, seed, source: seed && location } }) : setActing({ area: at, seed }),
   }
 
   return (
@@ -66,8 +69,8 @@ function Frame() {
           <AreaShownContext value={setShown}>
             <div className={narrow ? 'frame narrow' : 'frame'}>
               {!narrow && <SideBar modules={on} action={action} onAction={() => setActing({ area })} live={live} area={shown} />}
-              <main className="main">
-                <Routes>
+              <main className="main" hidden={!!source}>
+                <Routes location={source ?? location}>
                   <Route path="/projects" element={<Projects />} />
                   <Route path="/areas/new" element={<Projects making />} />
                   <Route path="/areas/:id" element={<AreaPage />} />
@@ -81,6 +84,7 @@ function Frame() {
                   <Route path="*" element={<Navigate to={home} replace />} />
                 </Routes>
               </main>
+              {source && action && <main className="main"><ActionPage action={action} home={home} /></main>}
               {narrow && <PhoneTabs modules={on} action={action} area={area} />}
               {acting && action && (
                 <Dialog title={action.label} onClose={() => setActing(undefined)}>

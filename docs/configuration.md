@@ -136,7 +136,7 @@ a new one, kept apart from the facts, the owner's feedback on each, their
 preferences among publishers and their opt-in to discussions, and each
 story's discussion between the owner and their assistant. Its tables are in
 every database, on or off. Switched on, it serves its routes under
-`/api/feed` and its MCP tools, delivers its events, and has no page yet;
+`/api/feed` and its MCP tools, delivers its events and adds the Feed page;
 started switched off, it ends the routes Portal bound, with what waited on
 them, and keeps all else;
 [running.md](running.md#the-feed) sets it up step by step.

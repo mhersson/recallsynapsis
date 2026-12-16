@@ -1,6 +1,7 @@
 import { Link, NavLink, useLocation } from 'react-router'
 import { useAreas } from '../api/areas.ts'
 import type { Action, Module } from '../modules/registry.ts'
+import { navigation } from '../session.ts'
 import { AddIcon, ProjectsIcon, SearchIcon, SettingsIcon } from './icons.tsx'
 import { back } from './useClose.ts'
 import './SideBar.css'
@@ -29,7 +30,7 @@ export default function SideBar({ modules, action, onAction, live, area }: Props
         </button>
       )}
       <span className="side-label">Workspace</span>
-      {modules.flatMap((m) => m.nav).map((e) => (
+      {navigation(modules).nav.map((e) => (
         <NavLink key={e.to} to={e.to} className={item}>
           {e.icon}
           {e.label}

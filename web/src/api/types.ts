@@ -56,6 +56,7 @@ export type Story = {
   created_by: string
   ingested_at: string
   feedback: Feedback
+  comments: number
 }
 
 // The owner's feedback on a story: when it was saved, their vote, and when its discussion was closed, each moment null while

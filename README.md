@@ -202,7 +202,11 @@ session renames a project or archives one.
   shows as awaited only while the handoff is pending or accepted. Started
   switched off, the feed ends Portal's routes, and sends nothing bound
   before once it is on again.
-  It has no page yet.
+  The Feed page shows the stories beside the selected proposal and
+  discussion on desktop, and opens the discussion separately on a phone.
+  Its thumbs set or clear a vote. With Notes on, Capture starts from a
+  story or a reply, with its sources and a link to the discussion.
+  Settings, Feed controls whether new comments request replies.
   For you scores a story minus its age in days, plus a day when it is for
   one of the owner's projects, plus the mean weight of its tags and the
   weight of its publisher: the owner's net votes on the stories of each, a

@@ -398,6 +398,7 @@ type story struct {
 	CreatedBy   string    `json:"created_by"` // "web" or the writer token's name
 	IngestedAt  time.Time `json:"ingested_at"`
 	Feedback    feedback  `json:"feedback"`
+	Comments    int       `json:"comments"`
 	AreaID      int64     `json:"-"` // as areaOf gives it
 }
 
@@ -647,7 +648,8 @@ const (
 		s.media_kind, s.media_url, s.media_alt, coalesce(a.slug, ''), s.feature, s.rationale, s.experiment,
 		p.id, p.headline, n.id, n.headline, f.bookmarked_at, coalesce(f.vote, 0), f.voted_at, f.closed_at, ` + areaOf + `,
 		(SELECT json_group_array(json_object('publisher', publisher, 'url', url) ORDER BY position) FROM story_sources WHERE story_id = s.id),
-		(SELECT json_group_array(tag ORDER BY tag) FROM story_tags WHERE story_id = s.id)`
+		(SELECT json_group_array(tag ORDER BY tag) FROM story_tags WHERE story_id = s.id),
+		(SELECT count(*) FROM story_comments WHERE story_id = s.id)`
 	joined = `stories s LEFT JOIN areas a ON a.id = s.area_id LEFT JOIN stories p ON p.id = s.predecessor
 		LEFT JOIN stories n ON n.predecessor = s.id LEFT JOIN story_feedback f ON f.user_id = s.user_id AND f.story_id = s.id`
 )
@@ -666,7 +668,7 @@ func scan(sc interface{ Scan(dest ...any) error }) (story, error) {
 
 	err := sc.Scan(&s.ID, &s.Key, &s.Headline, &s.Summary, &s.Publisher, &s.URL, &s.Published, &ingested, &s.CreatedBy,
 		&kind, &mediaURL, &alt, &s.Proposal.Area, &s.Proposal.Feature, &s.Proposal.Rationale, &s.Proposal.Experiment,
-		&prev, &prevLine, &next, &nextLine, &bookmarked, &s.Feedback.Vote, &voted, &closed, &s.AreaID, &sources, &tags)
+		&prev, &prevLine, &next, &nextLine, &bookmarked, &s.Feedback.Vote, &voted, &closed, &s.AreaID, &sources, &tags, &s.Comments)
 	if err != nil {
 		return story{}, err
 	}

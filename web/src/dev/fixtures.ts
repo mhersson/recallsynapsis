@@ -1063,6 +1063,7 @@ export const STORIES: Story[] = [
   {
     story_id: '2',
     ref: 'feed:2',
+    comments: 2,
     key: 'hn-soil-sensors',
     headline: 'Cheap soil sensors go open hardware',
     summary: 'A maker publishes the boards and the firmware of a soil sensor that costs under 5 EUR, with a radio that lasts a winter.',
@@ -1081,6 +1082,7 @@ export const STORIES: Story[] = [
   {
     story_id: '1',
     ref: 'feed:1',
+    comments: 3,
     key: 'lwn-sqlite-wal2',
     headline: 'SQLite adds a second write-ahead log',
     summary: 'The **wal2** mode switches between two logs, so a checkpoint never waits for a reader to finish.',
@@ -1176,7 +1178,13 @@ export function answerFeed(
       order === 'saved'
         ? stories.filter((s) => s.feedback.bookmarked_at).sort((a, b) => b.feedback.bookmarked_at!.localeCompare(a.feedback.bookmarked_at!))
         : stories.filter((s) => order !== 'for_you' || !muted(s))
-    return [200, { stories: listed, next: '', counts: counts() }]
+    const area = url.searchParams.get('area')
+    const words = (url.searchParams.get('q') ?? '').toLowerCase().split(/\s+/)
+    const found = listed.filter((s) => {
+      const text = [s.headline, s.publisher, s.summary, ...s.tags, s.proposal.feature, s.proposal.rationale, s.proposal.experiment].join(' ').toLowerCase()
+      return (!area || (s.proposal.area ?? 'personal') === area) && words.every((w) => text.includes(w))
+    })
+    return [200, { stories: found, next: '', counts: counts() }]
   }
   const [, storyId, part] = /^\/api\/feed\/(\d+)(?:\/(feedback|comments))?$/.exec(url.pathname) ?? []
   const s = stories.find((x) => x.story_id === storyId)
@@ -1209,6 +1217,7 @@ export function answerFeed(
   const next = String(Math.max(0, ...all.map((c) => Number(c.comment_id))) + 1)
   const c: StoryComment = { comment_id: next, story_id: s.story_id, kind: 'owner', author: 'web', label: 'Owner', text, parent: String(body.parent ?? ''), answers: '', retry_key: String(body.retry_key), at: new Date().toISOString() }
   t.thread.push(c)
+  s.comments++
   t.discussion = { ...t.discussion, comments: t.discussion.comments + 1, unanswered: [...t.discussion.unanswered, next], waiting: prefs.discussion, handoff: prefs.discussion ? 'pending' : '' }
   tell('comment', s, next)
   return [201, { status: 'created', comment: c, discussion: t.discussion }]
