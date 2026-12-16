@@ -11,8 +11,8 @@
 // the turn, for each route the writer bound, and posted signed to the
 // configured Portal. It owns the tables stories, story_sources, story_tags,
 // story_feedback, feed_preferences, feed_settings, feed_rankings,
-// story_comments, story_answers, stories_fts, feed_event_routes, feed_events
-// and feed_deliveries.
+// story_comments, story_answers, stories_fts, feed_event_routes, feed_events,
+// feed_deliveries and feed_handoffs.
 package feed
 
 import (
@@ -45,7 +45,11 @@ import (
 // route goes with its token and its user, and a delivery with its route. A
 // day is text, YYYY-MM-DD; a moment is Unix milliseconds. The search index
 // keeps no copy of the text, which a hit reads from the story, and a story
-// leaves it as it goes with its user.
+// leaves it as it goes with its user. An event keeps whether Portal accepted
+// it, since its deliveries go with their route. Triggers record each pending
+// delivery that settles or goes, in the transaction that does it, as a
+// handoff to tell; feed_handoffs names no row by a foreign key, so it never
+// holds a deletion back, and one whose event is gone is dropped untold.
 var migrations = []store.Migration{{Version: 1, SQL: `
 CREATE TABLE stories (
 	id              INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -215,6 +219,27 @@ CREATE TABLE feed_deliveries (
 CREATE INDEX feed_deliveries_event ON feed_deliveries (user_id, event);
 
 CREATE INDEX feed_deliveries_due ON feed_deliveries (next_at) WHERE state = 'pending';
+`}, {Version: 6, SQL: `
+ALTER TABLE feed_events ADD COLUMN accepted INTEGER NOT NULL DEFAULT 0;
+
+UPDATE feed_events SET accepted = 1
+	WHERE EXISTS (SELECT 1 FROM feed_deliveries WHERE user_id = feed_events.user_id AND event = feed_events.id AND state = 'delivered');
+
+CREATE TABLE feed_handoffs (
+	user_id INTEGER NOT NULL,
+	event   TEXT NOT NULL,
+	PRIMARY KEY (user_id, event)
+) WITHOUT ROWID;
+
+CREATE TRIGGER feed_deliveries_settled AFTER UPDATE OF state ON feed_deliveries
+	WHEN old.state = 'pending' AND new.state IN ('delivered', 'failed') BEGIN
+	UPDATE feed_events SET accepted = 1 WHERE new.state = 'delivered' AND user_id = new.user_id AND id = new.event;
+	INSERT OR IGNORE INTO feed_handoffs (user_id, event) VALUES (new.user_id, new.event);
+END;
+
+CREATE TRIGGER feed_deliveries_ended AFTER DELETE ON feed_deliveries WHEN old.state = 'pending' BEGIN
+	INSERT OR IGNORE INTO feed_handoffs (user_id, event) VALUES (old.user_id, old.event);
+END;
 `}}
 
 const (

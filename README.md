@@ -198,7 +198,8 @@ session renames a project or archives one.
   over the routes the writer's token binds at `/api/feed/event-routes`,
   signed as Standard Webhooks sign and tried again until Portal takes it,
   and the discussion tells whether that handoff is pending, accepted or
-  failed, which the owner's open pages hear of as it changes.
+  failed, which the owner's open pages hear of as it changes: at once after
+  an attempt, and within 15 seconds when a route ends otherwise.
   It has no page yet.
   For you scores a story minus its age in days, plus a day when it is for
   one of the owner's projects, plus the mean weight of its tags and the

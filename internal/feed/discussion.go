@@ -50,8 +50,8 @@ type talk struct {
 	// discussions, the feed has a writer, and the open discussion has a turn unanswered.
 	Waiting bool `json:"waiting"`
 	// Handoff is how the newest turn unanswered was handed to Portal while a
-	// reply is awaited: "" when it was not, "pending" while a delivery of it
-	// waits, "accepted" once Portal took one, and "failed" once none waits.
+	// reply is awaited: "" when it was not, "accepted" once Portal took it,
+	// "pending" while a delivery of it waits, and else "failed".
 	Handoff string `json:"handoff"`
 }
 
@@ -283,15 +283,15 @@ func (f feed) talk(ctx context.Context, q querier, id int64) (talk, error) {
 		opted      bool
 	)
 
-	// The handoff is that of the newest open turn's event, grouped so a turn with no event gives none.
+	// The handoff is that of the newest open turn's event, which keeps whether Portal accepted it.
 	err := q.QueryRowContext(ctx, `WITH open (id) AS (SELECT id FROM story_comments c WHERE story_id = ?2 AND author_kind = 'owner'
 			AND NOT EXISTS (SELECT 1 FROM story_answers WHERE story_id = c.story_id AND turn = c.id))
 		SELECT (SELECT count(*) FROM story_comments WHERE story_id = s.id),
 			(SELECT json_group_array(cast(id AS TEXT) ORDER BY id) FROM open),
 			f.closed_at IS NOT NULL, coalesce((SELECT discussion FROM feed_settings WHERE user_id = s.user_id), 0),
-			coalesce((SELECT iif(max(d.state = 'delivered'), 'accepted', iif(max(d.state = 'pending'), 'pending', 'failed'))
-				FROM feed_events e LEFT JOIN feed_deliveries d ON d.user_id = e.user_id AND d.event = e.id
-				WHERE e.comment_id = (SELECT max(id) FROM open) GROUP BY e.id), '')
+			coalesce((SELECT iif(e.accepted, 'accepted', iif(EXISTS (SELECT 1 FROM feed_deliveries
+					WHERE user_id = e.user_id AND event = e.id AND state = 'pending'), 'pending', 'failed'))
+				FROM feed_events e WHERE e.comment_id = (SELECT max(id) FROM open)), '')
 		FROM stories s LEFT JOIN story_feedback f ON f.user_id = s.user_id AND f.story_id = s.id WHERE s.user_id = ?1 AND s.id = ?2`,
 		c.UserID, id).Scan(&t.Comments, &unanswered, &t.Closed, &opted, &t.Handoff)
 	if errors.Is(err, sql.ErrNoRows) {

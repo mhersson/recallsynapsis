@@ -668,6 +668,20 @@ func TestTheFeedsWholeLifeThroughASyntheticGateway(t *testing.T) {
 	l.run(t)
 	assert.Len(t, gw.bodies(), 4, "a refusal is not tried again")
 
+	// Portal is down until its route lapses: the turn waits on its retries, then fails with the route, which the open
+	// page hears, and Portal binds the route again once it is back.
+	lapsed, _ := turn(wal, "Is wal2 in a release yet?", "web-lapse", r3, http.StatusCreated)
+	told("comment", wal, lapsed)
+	gw.answer(http.StatusServiceUnavailable)
+	l.run(t)
+	assert.Equal(t, "pending", discussion(wal)["handoff"])
+
+	l.pass(25 * time.Hour)
+	l.run(t)
+	told("handoff", wal, lapsed)
+	assert.Equal(t, "failed", discussion(wal)["handoff"])
+	gw.bind(t, l)
+
 	// A turn queued as the server stops is handed off as it starts; restored from a snapshot taken while it waited, it is
 	// sent again with its id and bytes, which the gateway takes as the event it kept.
 	c4, _ := turn(wal, "How long does a conversion take?", "web-6", r3, http.StatusCreated)
@@ -752,11 +766,11 @@ func TestTheFeedsWholeLifeThroughASyntheticGateway(t *testing.T) {
 	s = l.listen(t, phone)
 	code, full := l.do(t, http.MethodGet, "/api/feed/"+wal, "", phone)
 	require.Equal(t, http.StatusOK, code, full)
-	assert.Len(t, full["thread"], 6)
+	assert.Len(t, full["thread"], 7)
 	assert.NotNil(t, full["feedback"].(object)["bookmarked_at"])
 
-	// Revoking the writer ends its route with what waits on it, so a turn's handoff fails, nothing is sent, and the
-	// token reaches nothing more.
+	// Revoking the writer ends its route with what waits on it, so a turn's handoff fails, which the page hears at the
+	// job's next run, nothing is sent, and the token reaches nothing more.
 	c5, d := turn(wal, "And the search index?", "web-7", c4, http.StatusCreated)
 	assert.Equal(t, "pending", d["handoff"])
 	told("comment", wal, c5)
@@ -768,6 +782,7 @@ func TestTheFeedsWholeLifeThroughASyntheticGateway(t *testing.T) {
 	before := len(gw.bodies())
 
 	l.run(t)
+	told("handoff", wal, c5)
 	assert.Len(t, gw.bodies(), before)
 
 	code, _ = l.do(t, http.MethodGet, "/api/feed", "", claude)

@@ -27,6 +27,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/mhersson/recallsynapsis/internal/auth"
+	"github.com/mhersson/recallsynapsis/internal/module"
 	"github.com/mhersson/recallsynapsis/internal/store"
 )
 
@@ -524,25 +525,38 @@ func TestARefusalIsNotTriedAgainAndAGoneRouteIsRetired(t *testing.T) {
 	fx := newFixture(t)
 	p := fx.portal(t)
 	fx.bind(t, p)
-	s := fx.make(t, "ada", news("wal"))
-	first := fx.say(t, "web", s.ID, post{Text: "Worth it?", Key: "turn"})
+
+	handoff := func(s story, c comment) module.Change {
+		return module.Change{Module: name, Kind: "handoff", ID: s.ID, StoryID: s.StoryID, CommentID: c.CommentID}
+	}
+
+	kept := fx.make(t, "ada", news("kept"))
+	took := fx.say(t, "web", kept.ID, post{Text: "Kept?", Key: "kept"})
+	fx.run(t, p)
+
+	s, other := fx.make(t, "ada", news("wal")), fx.make(t, "ada", news("soil"))
+	first, waits := fx.say(t, "web", s.ID, post{Text: "Worth it?", Key: "turn"}), fx.say(t, "web", other.ID, post{Text: "And this?", Key: "other"})
 
 	p.answer(http.StatusGone)
 	fx.run(t, p)
 
 	assert.Zero(t, fx.count(t, "feed_event_routes"), "Portal retired the route")
 	assert.Empty(t, fx.deliveries(t))
+	assert.Equal(t, []module.Change{handoff(kept, took), handoff(s, first), handoff(other, waits)}, fx.told("handoff"),
+		"each turn that waited on the route is told, and the one Portal took is not told again")
 
 	ada := fx.as("ada", "web")
-	talked, err := fx.feed.talk(ada, fx.st, s.ID)
-	require.NoError(t, err)
-	assert.Equal(t, "failed", talked.Handoff, "the turn's handoff ended with its route")
-	assert.Len(t, fx.told("handoff"), 1, "and the owner's pages heard of it")
+
+	for id, want := range map[int64]string{kept.ID: "accepted", s.ID: "failed", other.ID: "failed"} {
+		talked, err := fx.feed.talk(ada, fx.st, id)
+		require.NoError(t, err)
+		assert.Equal(t, want, talked.Handoff, "Portal took one, which its route's end leaves as it was")
+	}
 
 	again := fx.say(t, "web", s.ID, post{Text: "Anyone?", Key: "again"})
 	assert.Empty(t, fx.deliveries(t), "and it takes no event")
 
-	talked, err = fx.feed.talk(ada, fx.st, s.ID)
+	talked, err := fx.feed.talk(ada, fx.st, s.ID)
 	require.NoError(t, err)
 	assert.Equal(t, []string{first.CommentID, again.CommentID}, talked.Unanswered)
 	assert.Empty(t, talked.Handoff, "a turn that was handed to no route")
@@ -551,34 +565,47 @@ func TestARefusalIsNotTriedAgainAndAGoneRouteIsRetired(t *testing.T) {
 func TestNothingIsSentOnceTheTurnIsAnsweredOrTheBindingEnds(t *testing.T) {
 	t.Parallel()
 
-	for name, end := range map[string]func(t *testing.T, fx *fixture, story int64, turn comment){
-		"a reply answers the turn": func(t *testing.T, fx *fixture, story int64, turn comment) {
+	// Each way a turn stops waiting on a delivery, with the handoff the owner then sees, and whether it ends the route,
+	// which is told to the owner's pages.
+	for why, c := range map[string]struct {
+		end     func(t *testing.T, fx *fixture, story int64, turn comment)
+		handoff string
+		ends    bool
+	}{
+		"a reply answers the turn": {end: func(t *testing.T, fx *fixture, story int64, turn comment) {
 			fx.say(t, "claude", story, post{Under: turn.ID, Text: "Yes.", Key: "yes"})
-		},
-		"the discussion is closed": func(t *testing.T, fx *fixture, story int64, _ comment) {
+		}},
+		"the discussion is closed": {end: func(t *testing.T, fx *fixture, story int64, _ comment) {
 			_, err := fx.feed.react(fx.as("ada", "web"), story, react{Closed: new(true)})
 			require.NoError(t, err)
-		},
-		"the owner opts out": func(t *testing.T, fx *fixture, _ int64, _ comment) {
+		}},
+		"the owner opts out": {ends: true, end: func(t *testing.T, fx *fixture, _ int64, _ comment) {
 			_, err := fx.feed.setControls(fx.as("ada", "web"), adjust{Discussion: new(false)})
 			require.NoError(t, err)
 			assert.Zero(t, fx.count(t, "feed_event_routes"), "at once")
-		},
-		"the writer's token is revoked": func(t *testing.T, fx *fixture, _ int64, _ comment) {
+		}},
+		"the writer's token is revoked": {handoff: "failed", ends: true, end: func(t *testing.T, fx *fixture, _ int64, _ comment) {
 			require.NoError(t, auth.New(fx.st, time.Now).DeleteToken(t.Context(), fx.users["ada"], writer))
 			assert.Zero(t, fx.count(t, "feed_event_routes"), "at once")
-		},
-		"another token becomes the writer": func(_ *testing.T, fx *fixture, _ int64, _ comment) {
+		}},
+		"another token becomes the writer": {handoff: "failed", ends: true, end: func(_ *testing.T, fx *fixture, _ int64, _ comment) {
 			fx.feed.settings.WriterToken = writer + 1
-		},
-		"the route expires": func(_ *testing.T, fx *fixture, _ int64, _ comment) {
+		}},
+		"the route expires": {handoff: "failed", ends: true, end: func(_ *testing.T, fx *fixture, _ int64, _ comment) {
 			fx.now = fx.now.Add(time.Hour)
-		},
-		"no Portal is configured": func(_ *testing.T, fx *fixture, _ int64, _ comment) {
+		}},
+		"no Portal is configured": {handoff: "failed", ends: true, end: func(_ *testing.T, fx *fixture, _ int64, _ comment) {
 			fx.feed.settings.PortalURL = ""
-		},
+		}},
+		"Portal stops the route": {handoff: "failed", ends: true, end: func(t *testing.T, fx *fixture, _ int64, _ comment) {
+			var route string
+			require.NoError(t, fx.st.QueryRowContext(t.Context(), `SELECT route FROM feed_event_routes`).Scan(&route))
+			woken(fx)
+			require.NoError(t, fx.feed.unbind(fx.as("ada", "claude"), route))
+			assert.True(t, woken(fx), "the job is woken to tell of it")
+		}},
 	} {
-		t.Run(name, func(t *testing.T) {
+		t.Run(why, func(t *testing.T) {
 			t.Parallel()
 
 			fx := newFixture(t)
@@ -587,7 +614,7 @@ func TestNothingIsSentOnceTheTurnIsAnsweredOrTheBindingEnds(t *testing.T) {
 			s := fx.make(t, "ada", news("wal"))
 			turn := fx.say(t, "web", s.ID, post{Text: "Worth it?", Key: "turn"})
 
-			end(t, fx, s.ID, turn)
+			c.end(t, fx, s.ID, turn)
 			fx.run(t, p)
 
 			assert.Empty(t, p.requests())
@@ -599,6 +626,17 @@ func TestNothingIsSentOnceTheTurnIsAnsweredOrTheBindingEnds(t *testing.T) {
 			thread, err := fx.feed.thread(fx.as("ada", "web"), s.ID)
 			require.NoError(t, err)
 			assert.Equal(t, turn, thread[0], "the turn stays as it was")
+
+			talked, err := fx.feed.talk(fx.as("ada", "web"), fx.st, s.ID)
+			require.NoError(t, err)
+			assert.Equal(t, c.handoff, talked.Handoff)
+
+			var told []module.Change
+			if c.ends {
+				told = []module.Change{{Module: name, Kind: "handoff", ID: s.ID, StoryID: s.StoryID, CommentID: turn.CommentID}}
+			}
+
+			assert.Equal(t, told, fx.told("handoff"), "a route that ends is told once, and a turn answered or closed is told otherwise")
 		})
 	}
 }

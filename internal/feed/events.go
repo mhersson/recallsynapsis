@@ -402,11 +402,16 @@ func (f feed) unbind(ctx context.Context, route string) error {
 		return fmt.Errorf("feed: unbind: %w", err)
 	}
 
+	f.events.poke() // to tell of the handoffs that went with it
+
 	return nil
 }
 
 // deliver retires every route that is no longer live, then attempts the
-// deliveries due, the longest due first, and wakes itself again after perRun.
+// deliveries due, the longest due first, and wakes itself again after
+// perRun. It tells of the handoffs that changed after the retirement and
+// after each delivery it claims, so a route that ended otherwise, as with
+// its token revoked, is told at its next run.
 func (f feed) deliver(ctx context.Context) error {
 	if _, err := f.Store.ExecContext(ctx, `DELETE FROM feed_event_routes WHERE expires_at <= ?1 OR token_id <> ?2 OR ?3 = ''
 		OR NOT EXISTS (SELECT 1 FROM feed_settings s WHERE s.user_id = feed_event_routes.user_id AND s.discussion = 1)`,
@@ -414,8 +419,8 @@ func (f feed) deliver(ctx context.Context) error {
 		return fmt.Errorf("feed: retire routes: %w", err)
 	}
 
-	if f.settings.PortalURL == "" {
-		return nil
+	if err := f.handedOff(ctx); err != nil || f.settings.PortalURL == "" {
+		return err
 	}
 
 	for range perRun {
@@ -431,6 +436,10 @@ func (f feed) deliver(ctx context.Context) error {
 		if ctx.Err() != nil {
 			return nil
 		}
+
+		if err := f.handedOff(ctx); err != nil {
+			return err
+		}
 	}
 
 	f.events.poke()
@@ -438,13 +447,60 @@ func (f feed) deliver(ctx context.Context) error {
 	return nil
 }
 
+// handedOff tells the owner's open pages of each turn whose handoff changed,
+// as the triggers recorded it, once and after it is stored; a page reads the
+// discussion again to learn how. A handoff whose event is gone is dropped.
+func (f feed) handedOff(ctx context.Context) error {
+	type told struct {
+		user   int64
+		change module.Change
+	}
+
+	var out []told
+
+	err := f.Store.Tx(ctx, func(tx *sql.Tx) error {
+		rs, err := tx.QueryContext(ctx, `SELECT DISTINCT h.user_id, e.story_id, e.comment_id, coalesce(s.area_id, 0)
+			FROM feed_handoffs h JOIN feed_events e ON e.user_id = h.user_id AND e.id = h.event JOIN stories s ON s.id = e.story_id
+			ORDER BY e.story_id, e.comment_id`)
+		if err != nil {
+			return err
+		}
+		defer rs.Close()
+
+		for rs.Next() {
+			var user, story, turn, area int64
+			if err := rs.Scan(&user, &story, &turn, &area); err != nil {
+				return err
+			}
+
+			out = append(out, told{user, module.Change{Module: name, Kind: "handoff", ID: story, Area: area, StoryID: decimal(story), CommentID: decimal(turn)}})
+		}
+
+		if err := rs.Err(); err != nil {
+			return err
+		}
+
+		_, err = tx.ExecContext(ctx, `DELETE FROM feed_handoffs`)
+
+		return err
+	})
+	if err != nil {
+		return fmt.Errorf("feed: tell handoffs: %w", err)
+	}
+
+	for _, t := range out {
+		f.Changed(module.WithCaller(ctx, module.Caller{UserID: t.user}), t.change)
+	}
+
+	return nil
+}
+
 // due is a delivery claimed for an attempt, or settled without one.
 type due struct {
-	route, event            string
-	attempts                int
-	body, sealed            []byte
-	user, story, turn, area int64 // area is the story's project, or 0 for a new one
-	send                    bool
+	route, event string
+	attempts     int
+	body, sealed []byte
+	send         bool
 }
 
 // claim takes the delivery due the longest and checks it as it stands now:
@@ -465,13 +521,12 @@ func (f feed) claim(ctx context.Context) (*due, error) {
 		)
 
 		err := tx.QueryRowContext(ctx, `SELECT d.route, d.event, d.attempts, e.body, r.secret,
-				d.user_id, e.story_id, e.comment_id, coalesce((SELECT area_id FROM stories WHERE id = e.story_id), 0),
 				r.expires_at > ?1 AND r.token_id = ?2 AND EXISTS (SELECT 1 FROM feed_settings WHERE user_id = d.user_id AND discussion = 1),
 				EXISTS (SELECT 1 FROM story_answers WHERE story_id = e.story_id AND turn = e.comment_id)
 					OR EXISTS (SELECT 1 FROM story_feedback WHERE user_id = e.user_id AND story_id = e.story_id AND closed_at IS NOT NULL)
 			FROM feed_deliveries d JOIN feed_event_routes r USING (user_id, route) JOIN feed_events e ON e.user_id = d.user_id AND e.id = d.event
 			WHERE d.state = 'pending' AND d.next_at <= ?1 ORDER BY d.next_at LIMIT 1`, now, f.settings.WriterToken).
-			Scan(&x.route, &x.event, &x.attempts, &x.body, &x.sealed, &x.user, &x.story, &x.turn, &x.area, &live, &answered)
+			Scan(&x.route, &x.event, &x.attempts, &x.body, &x.sealed, &live, &answered)
 
 		switch {
 		case errors.Is(err, sql.ErrNoRows):
@@ -505,13 +560,9 @@ func (f feed) claim(ctx context.Context) (*due, error) {
 // attempt posts d to Portal and keeps how it went: delivered on 204; the
 // route retired on 410; tried again after a backoff when Portal was not
 // reached or answered 408, 429 or 5xx; and failed on any other answer. An
-// attempt the stop cuts short keeps nothing, so its lease runs out. Once
-// kept, an attempt that settled its delivery is told to the owner's pages.
+// attempt the stop cuts short keeps nothing, so its lease runs out.
 func (f feed) attempt(ctx context.Context, d due) {
-	var (
-		status int
-		retry  bool
-	)
+	var status int
 
 	key, err := f.events.open(f.Dir, d.route, d.sealed)
 	if err != nil {
@@ -540,7 +591,7 @@ func (f feed) attempt(ctx context.Context, d due) {
 			line = err.Error()
 		}
 
-		query, retry = `UPDATE feed_deliveries SET next_at = ?4, error = ?5 WHERE route = ?1 AND event = ?2 AND attempts = ?3`, true
+		query = `UPDATE feed_deliveries SET next_at = ?4, error = ?5 WHERE route = ?1 AND event = ?2 AND attempts = ?3`
 
 		args = append(args, f.Now().Add(backoff(d.attempts)).UnixMilli(), line)
 	default:
@@ -553,16 +604,7 @@ func (f feed) attempt(ctx context.Context, d due) {
 
 	if _, err := f.Store.ExecContext(ctx, query, args...); err != nil {
 		slog.ErrorContext(ctx, "feed: keep how a delivery went", "event", d.event, "err", err)
-	} else if !retry {
-		f.handedOff(ctx, d)
 	}
-}
-
-// handedOff tells the owner's open pages that the handoff of d's turn may
-// have changed, which a page learns by reading the discussion again.
-func (f feed) handedOff(ctx context.Context, d due) {
-	f.Changed(module.WithCaller(ctx, module.Caller{UserID: d.user}),
-		module.Change{Module: name, Kind: "handoff", ID: d.story, Area: d.area, StoryID: decimal(d.story), CommentID: decimal(d.turn)})
 }
 
 // send posts d's body to Portal's route, signed with key at the moment now,

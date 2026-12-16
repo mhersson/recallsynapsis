@@ -503,8 +503,9 @@ Every package states its one responsibility in its package comment, and
   closed, `waiting`, true only while the owner opts in to discussions, the
   feed has a writer and the open discussion has a turn unanswered, and, while
   waiting, `handoff`, how the newest turn unanswered was handed to Portal:
-  `pending` while a delivery of its event waits, `accepted` once Portal took
-  one, `failed` once none waits, and `""` when it has no event. With
+  `accepted` once Portal took its event, which the event keeps as its route
+  goes, `pending` while a delivery of it waits, `failed` once none waits, and
+  `""` when it has no event. With
   `portal_url`, an https origin or an http one on a loopback address, a new
   owner turn that makes a reply awaited is queued in its own transaction, so
   it commits with the turn or not at all: its event, `evt_` and a random id,
@@ -538,18 +539,24 @@ Every package states its one responsibility in its package comment, and
   no answer. A new comment is
   told to the owner's open streams once it is stored, as `comment` for the
   owner's turn and `reply` for the writer's, with the story's `story_id` and
-  the comment's `comment_id`, and so is an attempt once kept that delivers
-  its event, fails it or retires its route, as `handoff` with the turn's
-  `comment_id`; a change holds ids alone. A discussion's texts are data: the feed keeps
+  the comment's `comment_id`, and so is each pending delivery that is
+  delivered, fails or goes with its route, however the route ends, as
+  `handoff` with the turn's `comment_id`: triggers record it in the
+  transaction that makes it, and the job tells it after it retires routes and
+  after each delivery it claims, so at once for an attempt and a route Portal
+  stops, which wakes it, and at its next run for any other end, as a revoked
+  writer's; a change holds ids alone. A discussion's texts are data: the feed keeps
   and gives them, trimmed, and runs or sends none of them. Every row that names
   another of the owner's carries the owner's id in a composite foreign key,
   so the database refuses a predecessor, feedback, a comment, an answer, an
   event or a delivery across owners and a parent or an answer across stories,
-  a route goes with its token, and each row goes with its user. It owns the
+  a route goes with its token, and each row goes with its user, but for a
+  handoff to tell, which names its event by no foreign key, so it never holds
+  a deletion back, and is dropped untold once its event is gone. It owns the
   tables `stories`, `story_sources`, `story_tags`, `story_feedback`,
   `feed_preferences`, `feed_settings`, `feed_rankings`, `story_comments`,
-  `story_answers`, `stories_fts`, `feed_event_routes`, `feed_events` and
-  `feed_deliveries`.
+  `story_answers`, `stories_fts`, `feed_event_routes`, `feed_events`,
+  `feed_deliveries` and `feed_handoffs`.
 - `internal/knowledge`: the knowledge module. It keeps the decisions that
   shape each user's projects, each in one project, named by the area's slug:
   what was decided, one line of at most 200 characters; why, at most 2,000;

@@ -102,8 +102,8 @@ export type StoryComment = {
 
 // The state of a story's discussion: how many comments it holds, the owner's turns no reply answers yet, oldest first,
 // waiting, true only while the owner opts in to discussions, the feed has a writer and the open discussion has a turn
-// unanswered, and, while waiting, how the newest turn unanswered was handed to Portal: '' when it was not, pending while
-// its delivery waits, accepted once Portal took it, and failed once none waits.
+// unanswered, and, while waiting, how the newest turn unanswered was handed to Portal: '' when it was not, accepted once
+// Portal took it, which the end of its route leaves as it was, pending while a delivery of it waits, and else failed.
 export type Discussion = { comments: number; unanswered: string[]; closed: boolean; waiting: boolean; handoff: Handoff }
 export type Handoff = '' | 'pending' | 'accepted' | 'failed'
 

@@ -472,7 +472,8 @@ Feed page yet, so the feed is reached over REST and MCP.
   of their text, which Portal reads with the writer's token.
 - Revoking the writer in Settings refuses it from its next request and ends its
   routes at once: nothing that waited on them is sent, and a turn that waited
-  shows its handoff failed. Make a new token and name its id in
+  shows its handoff failed, which open pages hear of within 15 seconds. Make a
+  new token and name its id in
   `writer_token` to go on.
 
 ### Switching it off and going back
@@ -560,14 +561,21 @@ is sent again.
 
 While a reply is awaited, the discussion's state, which a story read in full,
 a page of its discussion and the answer to a new turn give, tells as `handoff`
-how the newest turn still unanswered was handed to Portal: `pending` while a
-delivery of it waits, `accepted` once Portal took it, `failed` once none
-waits, as after a refusal, a route that ended or the writer revoked, and `""`
-when none was queued, as with no route bound when the turn was made. An
-accepted turn still awaits its answer. Each attempt that delivers the event,
-fails it for good or ends its route is told to the owner's open event streams,
-once it is stored, as a change of kind `handoff` that holds the story's and the
-turn's ids alone, and a page reads the discussion again to learn what changed.
+how the newest turn still unanswered was handed to Portal: `accepted` once
+Portal took it, which stays so when its route ends later, `pending` while a
+delivery of it waits, `failed` once none waits, as after a refusal, a route
+that ended or the writer revoked, and `""` when none was queued, as with no
+route bound when the turn was made. An accepted turn still awaits its answer.
+
+Each change of a handoff is told to the owner's open event streams, once it is
+stored, as a change of kind `handoff` that holds the story's and the turn's ids
+alone, and a page reads the discussion again to learn what changed: a delivery
+accepted or refused, and every delivery that waited on a route that ends,
+whether it expired, Portal stopped it or answered 410, the owner opted out,
+the writer was revoked or replaced, or `portal_url` was removed. The database
+records each in the transaction that makes it, and the server tells it at
+once after an attempt and after Portal stops a route, and within 15 seconds
+for any other end of a route.
 
 Each route's key is kept in the database sealed with AES-256-GCM under the key
 in the data directory's `feed-events.key`, which the server makes with mode
