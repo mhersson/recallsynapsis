@@ -18,17 +18,17 @@ import { bookmark, spark } from './glyphs.tsx'
 import './Feed.css'
 
 const useCompact = atMost(960)
-const orders = [['for_you', 'For you', spark], ['latest', 'Latest', clockFace], ['saved', 'Saved', bookmark]] as const
+const orders = [['added', 'Latest', clockFace], ['for_you', 'For you', spark], ['saved', 'Saved', bookmark]] as const
 
 function address(order: FeedOrder, area: string, q: string, id?: string) {
   const params = new URLSearchParams()
-  if (order !== 'for_you') params.set('order', order)
+  if (order !== 'added') params.set('order', order)
   if (area) params.set('area', area)
   if (q) params.set('q', q)
   return '/feed' + (id ? '/' + id : '') + (params.size ? '?' + params : '')
 }
 
-// Re-read the loaded pages on reconnect. Keep the order under the reader's hand when votes change the ranking.
+// Re-read the loaded pages on reconnect. Keep the ranked view steady when votes change.
 function useStories(order: FeedOrder, area: string, q: string) {
   const [page, show] = useState<FeedPage>()
   const [failed, fail] = useState('')
@@ -53,7 +53,7 @@ function useStories(order: FeedOrder, area: string, q: string) {
       if (controller.signal.aborted) return
       if (before) pages.current++
       show((old) => {
-        if (!old) return result
+        if (!old || (!before && (order === 'added' || order === 'latest'))) return result
         const fresh = new Map(result.stories.map((s) => [s.story_id, s]))
         const kept = old.stories.flatMap((s) => {
           const found = fresh.get(s.story_id)
@@ -92,7 +92,8 @@ export default function Feed() {
   const { prefs } = usePreferences()
   const { id } = useParams()
   const [params] = useSearchParams()
-  const order = orders.find(([o]) => o === params.get('order'))?.[0] ?? 'for_you'
+  const choice = params.get('order')
+  const order = choice === 'latest' || choice === 'saved' || choice === 'for_you' ? choice : 'added'
   const area = params.get('area') ?? ''
   const q = params.get('q') ?? ''
   const [drafts, setDrafts] = useState<Record<string, Draft>>({})
@@ -195,12 +196,20 @@ function Browser({ order, area, q, drafts, edit, tools, toggle }: Props) {
         {page && <span>{stories.length}{page.next && '+'} {stories.length === 1 ? 'story' : 'stories'}</span>}
       </>} />
       <div className="feed-bar">
-        {orders.map(([o, label, icon]) => <Link key={o} to={address(o, area, q)} aria-current={o === order ? 'page' : undefined}>{icon}{label}</Link>)}
+        {orders.map(([o, label, icon]) => {
+          const current = o === order || (o === 'added' && order === 'latest')
+          return <Link key={o} to={address(current ? order : o, area, q)} aria-current={current ? 'page' : undefined}>{icon}{label}</Link>
+        })}
         <button aria-label="Search stories" aria-expanded={tools === 'search'} data-active={!!q} onClick={() => {
           toggle(tools === 'search' ? '' : 'search')
           requestAnimationFrame(() => search.current?.focus())
         }}><SearchIcon /></button>
         <button aria-label="Filter areas" aria-expanded={tools === 'area'} data-active={!!area} onClick={() => toggle(tools === 'area' ? '' : 'area')}><SettingsIcon /></button>
+        {(order === 'added' || order === 'latest') && <select className="feed-sort" aria-label="Sort Latest by"
+          value={order} onChange={(e) => void navigate(address(e.target.value === 'latest' ? 'latest' : 'added', area, q, id))}>
+          <option value="added">Date added</option>
+          <option value="latest">Date published</option>
+        </select>}
         <form role="search" data-open={tools === 'search'} className="daily-search" onSubmit={(e) => {
           e.preventDefault()
           void navigate(address(order, area, term.trim()))

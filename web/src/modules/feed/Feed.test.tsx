@@ -118,16 +118,36 @@ test('the search and project are both used and the proposal seeds the selected t
   expect(screen.queryByRole('article')).toBeNull()
 })
 
-test('new stories do not redirect a draft', async () => {
+test('a phone opens in Latest by date added and can switch to publication date', async () => {
+  narrow(true)
   const { stories } = server()
-  const app = await open('/feed')
-  expect(app.where()).toBe('/feed/2')
+  stories[1].ingested_at = '2026-11-23T12:00:00Z'
+  await open('/')
+  const ids = () => screen.getAllByRole('article').map((a) => a.getAttribute('aria-label'))
+  expect(screen.getByRole('link', { name: 'Latest' })).toHaveAttribute('aria-current', 'page')
+  expect(screen.getByRole('combobox', { name: 'Sort Latest by' })).toHaveValue('added')
+  expect(ids()).toEqual([STORIES[1].headline, STORIES[0].headline])
+  await userEvent.selectOptions(screen.getByRole('combobox', { name: 'Sort Latest by' }), 'latest')
+  expect(screen.getByRole('link', { name: 'Latest' })).toHaveAttribute('aria-current', 'page')
+  expect(ids()).toEqual([STORIES[0].headline, STORIES[1].headline])
+  await userEvent.click(screen.getByRole('link', { name: 'For you' }))
+  expect(screen.queryByRole('combobox', { name: 'Sort Latest by' })).toBeNull()
+})
+
+test.each([
+  ['', ['Another story', STORIES[0].headline, STORIES[1].headline]],
+  ['?order=latest', [STORIES[0].headline, STORIES[1].headline, 'Another story']],
+] as const)('refresh at /feed%s keeps the selected story and draft while ordering new stories', async (query, names) => {
+  const { stories } = server()
+  const app = await open('/feed' + query)
+  expect(app.where()).toBe('/feed/2' + query)
   fireEvent.change(draft(), { target: { value: 'waiting' } })
-  stories.unshift({ ...STORIES[0], story_id: '4', ref: 'feed:4', headline: 'Another story' })
+  stories.unshift({ ...STORIES[0], story_id: '4', ref: 'feed:4', headline: 'Another story',
+    published: '2026-11-19', ingested_at: '2026-11-23T12:00:00Z' })
   const source = FakeEventSource.all.at(-1)!
   await act(async () => { source.open(); source.fail(); source.open() })
-  expect(screen.getAllByRole('article')).toHaveLength(3)
-  expect(app.where()).toBe('/feed/2')
+  expect(screen.getAllByRole('article').map((a) => a.getAttribute('aria-label'))).toEqual(names)
+  expect(app.where()).toBe('/feed/2' + query)
   expect(draft()).toHaveValue('waiting')
 })
 

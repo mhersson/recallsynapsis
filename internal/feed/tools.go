@@ -24,7 +24,7 @@ func (f feed) tools() []module.Tool {
 			"A substantial update is a new story with its own key that gives the old one's story_id as predecessor; the old one stays as it is.",
 			module.Write, f.create),
 		module.NewTool("list_feed_posts", "List the owner's feed, 20 stories a page unless limit says up to 50. "+
-			"order is latest, the newest published first, when left out; for_you, the owner's ranking: recency first, "+
+			"order is latest, the newest published first, when left out; added, the newest added to the feed first; for_you, the owner's ranking: recency first, "+
 			"a story for one of their projects a day ahead, then at most a day either way from their repeated votes on its topics and its source, "+
 			"two days for a source they prefer, none of a source they mute, room for stories of something new and no run of one source; "+
 			"or saved, the stories they bookmarked, the most recently first. "+
