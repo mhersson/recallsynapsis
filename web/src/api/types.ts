@@ -66,9 +66,9 @@ export type Feedback = { bookmarked_at: string | null; vote: -1 | 0 | 1; voted_a
 // How many of the owner's stories are saved, voted up and voted down.
 export type FeedCounts = { saved: number; up: number; down: number }
 
-// GET /api/feed?order=: a page of For you, Latest, the default, or Saved, with next to give as before, with the same order, to
+// GET /api/feed?order=: a page ranked for the owner, by publication (the default), by arrival, or by bookmark, with next to give as before, with the same order, to
 // read on, '' at the last. A page of for_you goes on in the ranking its first page made; a first page ranks again.
-export type FeedOrder = 'for_you' | 'latest' | 'saved'
+export type FeedOrder = 'for_you' | 'latest' | 'added' | 'saved'
 export type FeedPage = { stories: Story[]; next: string; counts: FeedCounts }
 
 // PATCH /api/feed/{id}/feedback, with the session alone, sets bookmarked, vote or both to the values it gives, and answers this.

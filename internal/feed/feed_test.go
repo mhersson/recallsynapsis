@@ -554,6 +554,50 @@ func TestAStoryIsItsOwnersAlone(t *testing.T) {
 	assert.Equal(t, 0, fx.count(t, "story_feedback")+fx.count(t, "story_comments"), "grace wrote nothing")
 }
 
+func TestAddedPagesUseArrivalRatherThanPublication(t *testing.T) {
+	t.Parallel()
+
+	fx := newFixture(t)
+	ada := fx.as("ada", "web")
+
+	newer := news("published-later")
+	newer.Published = "2026-12-14"
+	first := fx.make(t, "ada", newer)
+	fx.now = fx.now.Add(time.Second)
+
+	older := news("arrived-later")
+	older.Published = "2026-12-12"
+	second := fx.make(t, "ada", older)
+	older = news("same-arrival")
+	older.Published = "2026-12-11"
+	third := fx.make(t, "ada", older)
+	theirs := fx.make(t, "grace", news("theirs"))
+
+	page, err := fx.feed.list(ada, filter{Order: added, Limit: 1})
+	require.NoError(t, err)
+	require.Equal(t, []story{third}, page.Stories)
+	require.Equal(t, third.StoryID, page.Next)
+
+	fx.now = fx.now.Add(time.Second)
+	fourth := fx.make(t, "ada", news("arrived-meanwhile"))
+
+	next, err := fx.feed.list(ada, filter{Order: added, Limit: 2, Before: page.Next})
+	require.NoError(t, err)
+	assert.Equal(t, []story{second, first}, next.Stories)
+	assert.Empty(t, next.Next)
+
+	page, err = fx.feed.list(ada, filter{Order: added})
+	require.NoError(t, err)
+	assert.Equal(t, []story{fourth, third, second, first}, page.Stories)
+
+	page, err = fx.feed.list(ada, filter{Order: added, To: "2026-12-12"})
+	require.NoError(t, err)
+	assert.Equal(t, []story{third, second}, page.Stories)
+
+	_, err = fx.feed.list(ada, filter{Order: added, Before: theirs.StoryID})
+	require.ErrorIs(t, err, store.ErrNotFound)
+}
+
 func TestLatestGivesEachStoryOnceAPageAtATime(t *testing.T) {
 	t.Parallel()
 

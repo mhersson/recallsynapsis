@@ -243,6 +243,8 @@ END;
 `}, {Version: 7, SQL: `
 ALTER TABLE feed_settings ADD COLUMN assistant_name TEXT NOT NULL DEFAULT '';
 ALTER TABLE feed_settings ADD COLUMN assistant_avatar TEXT NOT NULL DEFAULT '';
+`}, {Version: 8, SQL: `
+CREATE INDEX stories_added ON stories (user_id, ingested_at DESC, id DESC);
 `}}
 
 const (
@@ -926,13 +928,14 @@ func (f feed) read(ctx context.Context, id int64) (detail, error) {
 // The orders of a list.
 const (
 	latest = "latest"
+	added  = "added"
 	forYou = "for_you"
 	saved  = "saved"
 )
 
 // filter is what a list asks for; each field may be left out.
 type filter struct {
-	Order  string `json:"order,omitempty" jsonschema:"latest, the newest published first; for_you, ranked for the owner; or saved, the most recently saved first; latest when left out"`
+	Order  string `json:"order,omitempty" jsonschema:"latest, the newest published first; added, the newest added first; for_you, ranked for the owner; or saved, the most recently saved first; latest when left out"`
 	Area   string `json:"area,omitempty" jsonschema:"the slug or the name of a project, or personal for the stories that propose a new project"`
 	From   string `json:"from,omitempty" jsonschema:"the first day published, YYYY-MM-DD"`
 	To     string `json:"to,omitempty" jsonschema:"the last day published, YYYY-MM-DD"`
@@ -953,7 +956,8 @@ type page struct {
 // its before says the page before ended. Latest gives the newest published
 // first, and of one day the newest made first, and its next is the last
 // story's story_id; a story was published on its day once and for all, so a
-// page read later goes on from where the one before ended. Saved gives the
+// page read later goes on from where the one before ended. Added uses the
+// time the story entered the feed and the same kind of cursor. Saved gives the
 // stories bookmarked, the most recently first, and its next holds the last
 // one's bookmark, so a story saved or unsaved since moves no page. For you
 // gives the ranking of rank, and its next holds the moment of its first page
@@ -963,8 +967,8 @@ func (f feed) list(ctx context.Context, in filter) (page, error) {
 	c, _ := module.CallerFrom(ctx)
 
 	switch {
-	case !slices.Contains([]string{"", latest, forYou, saved}, in.Order):
-		return page{}, fmt.Errorf("order %q is latest, for_you or saved: %w", in.Order, store.ErrInvalid)
+	case !slices.Contains([]string{"", latest, added, forYou, saved}, in.Order):
+		return page{}, fmt.Errorf("order %q is latest, added, for_you or saved: %w", in.Order, store.ErrInvalid)
 	case in.Limit < 0 || in.Limit > maxPage:
 		return page{}, fmt.Errorf("limit is at most %d: %w", maxPage, store.ErrInvalid)
 	case in.From != "" && !isDay(in.From) || in.To != "" && !isDay(in.To):
@@ -1010,8 +1014,14 @@ func (f feed) list(ctx context.Context, in filter) (page, error) {
 			}
 		}
 	default:
-		where, order = ` AND (?5 = 0 OR (s.published, s.id) < (?6, ?5))`, ` ORDER BY s.published DESC, s.id DESC`
-		after, mark, err = f.latestAfter(ctx, in.Before)
+		column := "published"
+		if in.Order == added {
+			column = "ingested_at"
+		}
+
+		where = ` AND (?5 = 0 OR (s.` + column + `, s.id) < (?6, ?5))`
+		order = ` ORDER BY s.` + column + ` DESC, s.id DESC`
+		after, mark, err = f.storyAfter(ctx, in.Before, column)
 	}
 
 	if err != nil {
@@ -1085,9 +1095,8 @@ func (f feed) list(ctx context.Context, in filter) (page, error) {
 	return out, err
 }
 
-// latestAfter gives where the story_id before says a page of Latest ended:
-// the story and the day it was published, or 0 and "" when before is "".
-func (f feed) latestAfter(ctx context.Context, before string) (int64, string, error) {
+// storyAfter resolves the last story's sort value from this caller's feed.
+func (f feed) storyAfter(ctx context.Context, before, column string) (int64, any, error) {
 	if before == "" {
 		return 0, "", nil
 	}
@@ -1099,9 +1108,9 @@ func (f feed) latestAfter(ctx context.Context, before string) (int64, string, er
 		return 0, "", err
 	}
 
-	var day string
+	var mark any
 
-	err = f.Store.QueryRowContext(ctx, `SELECT published FROM stories WHERE user_id = ? AND id = ?`, c.UserID, id).Scan(&day)
+	err = f.Store.QueryRowContext(ctx, `SELECT `+column+` FROM stories WHERE user_id = ? AND id = ?`, c.UserID, id).Scan(&mark)
 	if errors.Is(err, sql.ErrNoRows) {
 		return 0, "", fmt.Errorf("story %d: %w", id, store.ErrNotFound)
 	}
@@ -1110,5 +1119,5 @@ func (f feed) latestAfter(ctx context.Context, before string) (int64, string, er
 		return 0, "", fmt.Errorf("feed: list: %w", err)
 	}
 
-	return id, day, nil
+	return id, mark, nil
 }

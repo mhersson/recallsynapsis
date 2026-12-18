@@ -152,7 +152,7 @@ for the owner to allow it.
 | `get_knowledge` | `read` | gives a project's brief whole, with its revision, and each decision that stands as its line, its day and its ref, and how many are replaced, with `full` each in full and with `replaced` the replaced too; or one decision in full, with what it replaced or what replaced it and what links to it | free |
 | `update_knowledge` | `write` | adds and mends 1 to 20 decisions of one project in one package, all or none, with the owner's words kept on every revision it writes | needs a tap |
 | `create_feed_post` | `write` | publishes a story to the feed, for the feed's writer alone: its facts, and apart from them what it proposes for a project or a new one; a key or, with no predecessor, an address the feed has gives that story again, with `created` false | free |
-| `list_feed_posts` | `read` | lists the feed 20 a page unless `limit` says up to 50, by project, days published and words, with `next` to read on from and the counts of stories saved, voted up and voted down: in Latest, the newest published first, in Saved, the latest saved first, or in For you, ranked by the owner's votes and preferences, each page in the ranking its first page made | free |
+| `list_feed_posts` | `read` | lists the feed 20 a page unless `limit` says up to 50, by project, days published and words, with `next` to read on from and the counts of stories saved, voted up and voted down: by publication date (the default), by date added (`order=added`), in Saved, the latest saved first, or in For you, ranked by the owner's votes and preferences, each page in the ranking its first page made | free |
 | `get_feed_post` | `read` | reads one story in full by its `story_id`, with its sources, the project it proposes for, what links to it and its discussion in order, with the `comment_id` of each owner turn still unanswered | free |
 | `reply_feed_comment` | `write` | replies in a story's discussion, for the feed's writer alone, under the owner's turn `comment_id` names, answering it and each earlier turn still unanswered; a `retry_key` sent again gives the reply it made, and a turn answered already writes nothing and gives the reply that answered it | free |
 | `list_feed_feedback` | `read` | reads the stories the owner last voted on or saved, 20 unless `limit` says up to 50, each with its publisher, tags, project and feedback, what For you weighs by tag and by publisher, and the counts; it changes nothing | free |
@@ -429,8 +429,9 @@ on a phone. With Feed enabled, opening the app at `/` on a phone starts on
 Feed. Links still open the page they name and Tasks opens Agenda. With Feed and Notes on a phone,
 Inbox and its count move to More.
 
-For you ranks the stories when you open it. Latest goes by publication
-date and Saved by bookmark date. Enter words in Search feed and press
+Feed opens in Latest, sorted by Date added. Choose Date published in Latest
+to sort by source date instead. For you ranks stories when you open it, and
+Saved sorts by bookmark date. Enter words in Search feed and press
 Enter, or pick an area. A thumb asks for more or less like that story.
 Press it again to clear the vote. The bookmark is independent.
 

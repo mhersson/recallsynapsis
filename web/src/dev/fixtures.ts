@@ -1138,7 +1138,7 @@ function turn(id: string, story: string, kind: 'owner' | 'agent', text: string, 
 export const FEED_PREFERENCES: FeedPreferences = { discussion: true, sources: [{ publisher: 'LWN', preference: 'prefer', changed_at: oslo('2026-11-22', '21:20') }] }
 
 // The feed's routes as the server answers them, from the stories, their discussions and the preferences given, which it
-// changes: a page of Latest, of Saved, the latest saved first, or of For you, which keeps Latest's order without a muted
+// changes: a page ordered by arrival, publication, bookmark, or by For you, which keeps Latest's order without a muted
 // publisher's stories, with no next; a story in full; the feedback; the preferences; and a discussion, where the owner's
 // new turn awaits a reply, pending its handoff, while they opt in. told hears each change, as the stream does.
 export function answerFeed(
@@ -1179,6 +1179,11 @@ export function answerFeed(
       order === 'saved'
         ? stories.filter((s) => s.feedback.bookmarked_at).sort((a, b) => b.feedback.bookmarked_at!.localeCompare(a.feedback.bookmarked_at!))
         : stories.filter((s) => order !== 'for_you' || !muted(s))
+    if (order !== 'saved' && order !== 'for_you') {
+      const value = order === 'added' ? 'ingested_at' : 'published'
+      listed.sort((a, b) => (value === 'ingested_at' ? Date.parse(b[value]) - Date.parse(a[value]) : b[value].localeCompare(a[value]))
+        || Number(b.story_id) - Number(a.story_id))
+    }
     const area = url.searchParams.get('area')
     const words = (url.searchParams.get('q') ?? '').toLowerCase().split(/\s+/)
     const found = listed.filter((s) => {
