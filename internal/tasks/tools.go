@@ -25,7 +25,7 @@ func (t tasks) tools() []module.Tool {
 			"planned_time is when it starts and deadline the day it must be done by, each given only when the owner named one. "+
 			`Turn what the owner said, such as "next weekend", into dates counted from today, and keep the period they gave: `+
 			"invent no day, time or deadline, and ask when you are unsure which day they mean. "+
-			`list is "soon" or "someday" when the owner said so; when they said nothing of when, give no list and no date, `+
+			`list is the manual marker "soon" (Soon) or "someday" (Later) when the owner said so. When they said nothing of when, give no list and no date, `+
 			"and the task waits for them to sort. links are refs of items the task concerns, such as notes:42. "+
 			"said is the owner's own words, word for word, not a summary, and may be left out. "+
 			"today is the date you counted from, and is given whenever a date is: if the call is refused because it is another day, "+
@@ -36,7 +36,9 @@ func (t tasks) tools() []module.Tool {
 		module.NewTool("list_tasks", "List the owner's tasks: to see what a day, a week or a weekend holds, what is on a list, "+
 			"what waits to be sorted or what is done, or to find a task to read or change. To find tasks by what they say, use search. "+
 			"With no filter it gives the open tasks of every area. area is one project or area, by its slug or name as list_areas gives them. "+
-			`list is "soon", "someday", or "none" for the tasks on neither. `+
+			`list filters by manual marker: "soon" (Soon), "someday" (Later), or "none" for no marker. `+
+			"The web views use the earlier of planned start and deadline. Today includes unfinished past tasks, Week the rest of this week, "+
+			"Soon next week through three calendar months from today, and Later everything beyond that and all undated tasks, including those marked Soon. "+
 			"from and to are a span of dates, YYYY-MM-DD, and give the tasks planned or due within it; "+
 			"to alone gives everything planned or due up to that day, what is left from earlier too. "+
 			"Count the span from today: every answer gives now, and when its date is not the day you counted from, count again and list again. "+
@@ -48,8 +50,8 @@ func (t tasks) tools() []module.Tool {
 			"its notes, its links and what links to it, its log of changes, and now, which day it is.",
 			module.Read, t.getTask),
 		module.NewTool("update_task", "Change one of the owner's tasks, by its ref (tasks:ID), when the owner asks you to: "+
-			"plan it again, put it on a list, mark it done or open it again. Give only what changes. "+
-			`title, notes, area (the project or area it moves to, by its slug or name), list ("soon", "someday" or "" for none) `+
+			"plan it again, change its marker, mark it done or open it again. Give only what changes. "+
+			`title, notes, area (the project or area it moves to, by its slug or name), list ("soon" for Soon, "someday" for Later or "" to clear the marker) `+
 			"and links each replace what the task has, and done true marks it done and false opens it again. "+
 			"A date is YYYY-MM-DD and a time HH:MM on a 24-hour clock. "+
 			"planned_from alone plans that one day, and planned_to alone moves the plan's last day. "+

@@ -5,7 +5,7 @@ import { fieldsOf, type Decision, type Full, type Wording as Worded } from '../m
 import { stateOf, type Kind, type List, type Note, type Row, type Version } from '../modules/notes/api.ts'
 import type { Entry, Kinds, Now, List as TaskList, Row as TaskRow, Task } from '../modules/tasks/api.ts'
 import { add, at } from '../components/dates.ts'
-import { order, sortInto } from '../modules/tasks/views.ts'
+import { groupTasks } from '../modules/tasks/views.ts'
 
 // What the API serves, in its shapes; the harness answers from it. Times are counted back from when the page loads.
 const before = (minutes: number) => new Date(Date.now() - minutes * 60_000).toISOString()
@@ -445,6 +445,9 @@ export function task(id: number, minutes: number, t: Partial<Task>): Task {
 // A task as a list gives it.
 export const taskRow = ({ notes: _, said: __, links: ___, linked_from: ____, log: _____, now: ______, ...r }: Task): TaskRow => r
 
+const taskKey = (t: Task) => `${t.planned_from || t.deadline || '~'} ${t.planned_time || '~'}`
+const order = (a: Task, b: Task) => (taskKey(a) < taskKey(b) ? -1 : taskKey(a) > taskKey(b) ? 1 : a.id - b.id)
+
 // GET /api/tasks from tasks, as the server answers it: the open tasks outside the trash, or the done with done=true, or
 // with trashed=true the whole trash, done and open alike, of the area and the list asked, or those to sort, of the span
 // asked, whose plan overlaps it or whose deadline lies in it, a side left out being open, in the server's order, as many
@@ -561,6 +564,8 @@ export const TASKS: Task[] = (
     [{ title: 'Bygge vedskjul', area: 'hytta', list: 'someday' }],
     [{ title: 'Male gjerdet', list: 'someday' }],
     [{ title: 'Legge inn fiber på hytta', area: 'hytta', list: 'someday', notes: 'Spør kommunen om graving langs veien.' }],
+    [{ title: 'Bestille årlig service', area: 'hytta', planned_from: '2027-10-12' }],
+    [{ title: 'Fornye forsikringen', area: 'hytta', deadline: '2027-11-01' }],
   ] as [Partial<Task>, number?][]
 ).map(([t, minutes], i) => task(i + 1, minutes ?? (40 - i) * 24 * 60, t))
 
@@ -598,7 +603,7 @@ export const OLDER_DONE: Task[] = Array.from({ length: 60 }, (_, i) => {
   return task(201 + i, (20 + i) * 24 * 60, { title: CHORES[i % CHORES.length], area: i % 3 ? 'personal' : 'hytta', done_at: at, changed_at: at })
 })
 
-// The trashed tasks of the harness, the most recently trashed first: one planned, one on Someday and one to sort.
+// The trashed tasks of the harness, the most recently trashed first.
 export const TRASHED: Task[] = (
   [
     [{ title: 'Ringe banken om lånet', planned_from: '2026-11-24', notes: 'Spør om fastrente på resten av lånet.' }, 2 * 60],
@@ -608,7 +613,10 @@ export const TRASHED: Task[] = (
 ).map(([t, minutes], i) => task(301 + i, minutes + 3 * 24 * 60, { ...t, trashed_at: before(minutes) }))
 
 // What Today would show of tasks, which today=none leaves out.
-export const onToday = (tasks: Task[], now: Now) => sortInto('today', tasks.map(taskRow), now).flatMap(([, ts]) => ts.map((t) => t.id))
+export function onToday(tasks: Task[], now: Now) {
+  const { left, late, today } = groupTasks(tasks, now)
+  return [...left, ...late, ...today].map((t) => t.id)
+}
 
 // The tasks routes from tasks, as the server answers them, as a status and a body, none with 204, a task in full with its
 // links resolved among notes and tasks, and the decisions and events when given; tell hears of each task made, changed or deleted,

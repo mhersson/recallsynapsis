@@ -9,7 +9,7 @@ import { AreaField, PlanFields, type Plan } from './fields.tsx'
 
 type Props = ComponentProps<Maker['form']>
 
-// The form of Make a task: the title, Area, Planned, Deadline, List and Notes, and the link back to the item it is made
+// The form of Make a task: the title, Area, Planned, Deadline, Marker and Notes, and the link back to the item it is made
 // from, which Save sends as the task's links. It starts with the item's title, or the first line of its text.
 export default function MakeTask({ of, text, area, areas, onEntered, onClose }: Props) {
   const narrow = useNarrow()
@@ -64,7 +64,7 @@ export default function MakeTask({ of, text, area, areas, onEntered, onClose }: 
           </div>
         </div>
       </div>
-      {!draft.planned_from && !draft.deadline && !draft.list && <p className="note">With no plan, deadline or list, it waits on Tasks to be sorted.</p>}
+      {!draft.planned_from && !draft.deadline && !draft.list && <p className="note">Undated tasks without a marker wait in Later to be sorted.</p>}
       {refused && (
         <p role="alert" className="err">
           {refused}

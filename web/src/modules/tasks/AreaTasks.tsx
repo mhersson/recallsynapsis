@@ -9,12 +9,12 @@ import AddLine from './AddLine.tsx'
 import { useOpen, type Row, type Task } from './api.ts'
 import { line } from './line.tsx'
 import TaskRow from './TaskRow.tsx'
-import { groupNames, order, sortInto } from './views.ts'
+import { groupNames, groupTasks, order, views } from './views.ts'
 import './Tasks.css'
 
-// An area's open tasks on its page, each once, in the groups of the views, under the line that adds a task to sort in the
-// area, with Done in the area at the foot. On a phone it folds, open when it is the page's first section. A row marked
-// done stays where it stood, struck through, until the page is left.
+const areaGroups = views.flatMap(([, , keys]) => keys)
+
+// A task marked done stays in its group, struck through, until the page is left.
 export default function AreaTasks({ area, first }: { area: Area; first: boolean }) {
   const narrow = useNarrow()
   const { list, failed, took } = useOpen()
@@ -33,7 +33,7 @@ export default function AreaTasks({ area, first }: { area: Area; first: boolean 
   const open = list.tasks.filter((t) => t.area === area.slug)
   const shown = [...open, ...kept.filter((k) => !open.some((x) => x.id === k.id))].sort(order)
   const isDone = (t: Row) => !open.some((x) => x.id === t.id)
-  const groups = sortInto('all', shown, list.now).filter(([, ts]) => ts.length > 0)
+  const groups = groupTasks(shown, list.now)
   async function tap(t: Row) {
     setRefused('')
     try {
@@ -66,13 +66,13 @@ export default function AreaTasks({ area, first }: { area: Area; first: boolean 
           {refused || failed}
         </p>
       )}
-      {groups.map(([g, ts]) => (
+      {areaGroups.filter((g) => groups[g].length).map((g) => (
         <section key={g} data-group={g}>
           <h3 className="tgrp">
-            {groupNames[g]} <Count>{ts.length}</Count>
+            {groupNames[g]} <Count>{groups[g].length}</Count>
           </h3>
           <div className="list">
-            {ts.map((t) => (
+            {groups[g].map((t) => (
               <TaskRow
                 key={t.id}
                 t={t}

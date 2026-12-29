@@ -122,12 +122,12 @@ test('Empty the trash asks first and says how many tasks go, and then the trash 
 test('Trash on a task’s page moves it to the trash at once, asking nothing, and the view goes on without it', async () => {
   narrow(false)
   const calls = tasksServer([task(4, 60, { title: 'first', list: 'soon' }), task(5, 50, { title: 'second', list: 'soon' })])
-  const { where } = await open('/tasks/4?view=soon')
+  const { where } = await open('/tasks/4?view=later')
   await userEvent.click(await waitFor(trashButton))
   expect(screen.queryByRole('dialog')).toBeNull()
   expect(writes(calls)).toEqual([['POST', '/api/tasks/4/trash']])
   // On desktop the view opens its first task again.
-  await waitFor(() => expect(where()).toBe('/tasks/5?view=soon'))
+  await waitFor(() => expect(where()).toBe('/tasks/5?view=later'))
   expect(titles()).toEqual(['second'])
   await waitFor(editButton)
 })
@@ -135,13 +135,13 @@ test('Trash on a task’s page moves it to the trash at once, asking nothing, an
 test('on a phone Trash sits under Edit at the foot of a task, and the page goes back to the list', async () => {
   narrow(true)
   tasksServer([task(4, 60, { title: 'first', list: 'soon' }), task(5, 50, { title: 'second', list: 'soon' })])
-  const { where } = await open('/tasks?view=soon')
+  const { where } = await open('/tasks?view=later')
   await userEvent.click(within(rowOf('first')).getByRole('link'))
-  await waitFor(() => expect(where()).toBe('/tasks/4?view=soon'))
+  await waitFor(() => expect(where()).toBe('/tasks/4?view=later'))
   const foot = await waitFor(() => taskView().querySelector<HTMLElement>('.task-foot')!)
   expect(within(foot).getAllByRole('button')).toEqual([editButton(), trashButton()])
   await userEvent.click(trashButton())
-  await waitFor(() => expect(where()).toBe('/tasks?view=soon'))
+  await waitFor(() => expect(where()).toBe('/tasks?view=later'))
   await waitFor(() => expect(titles()).toEqual(['second']))
 })
 

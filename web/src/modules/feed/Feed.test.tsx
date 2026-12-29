@@ -1,6 +1,6 @@
 import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { AREAS, FEED_PREFERENCES, SESSION, STORIES, THREADS, answerFeed } from '../../dev/fixtures.ts'
+import { AREAS, FEED_PREFERENCES, NOW, SESSION, STORIES, THREADS, answerFeed } from '../../dev/fixtures.ts'
 import { open } from '../../test-app.tsx'
 import { FakeEventSource, fakeServer, json, narrow, type Call } from '../../test-server.ts'
 
@@ -16,7 +16,7 @@ function server(modules = ['feed', 'tasks', 'notes', 'calendar'], first?: (c: Ca
     if (c.path === '/api/session') return json({ ...SESSION, modules })
     if (c.path.startsWith('/api/areas')) return json({ areas: AREAS })
     if (c.path.startsWith('/api/notes')) return json({ notes: [], total: 5 })
-    if (c.path.startsWith('/api/tasks')) return json({ tasks: [], total: 0 })
+    if (c.path.startsWith('/api/tasks')) return json({ tasks: [], total: 0, now: NOW })
     if (c.path.startsWith('/api/feed')) {
       const [status, body] = answerFeed(stories, threads, prefs, c.method, new URL(c.path, 'http://here'), (c.body ?? {}) as Record<string, unknown>, () => {})
       return json(body, status)
@@ -25,7 +25,7 @@ function server(modules = ['feed', 'tasks', 'notes', 'calendar'], first?: (c: Ca
   return { calls, stories, threads }
 }
 
-const nav = () => within(screen.getByRole('navigation')).getAllByRole('link').map((a) => a.getAttribute('href'))
+const nav = () => within(screen.getByRole('navigation', { name: '' })).getAllByRole('link').map((a) => a.getAttribute('href'))
 const card = (i: number) => within(screen.getByRole('article', { name: STORIES[i].headline }))
 const draft = () => screen.getByRole('textbox', { name: 'Add a comment' })
 

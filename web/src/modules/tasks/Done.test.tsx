@@ -129,7 +129,7 @@ test('a row ticked in a view of the open is not carried into Done, though its an
     const t = kept.find((x) => c.path === `/api/tasks/${x.id}`)!
     return new Promise((answer) => held.push(() => answer(json({ ...Object.assign(t, changeTask(t, c.body as Record<string, unknown>)), now: monday }))))
   })
-  await open('/tasks?view=soon')
+  await open('/tasks?view=later')
   await userEvent.click(ringOf('open'))
   await userEvent.click(within(page().querySelector<HTMLElement>('.views')!).getAllByRole('link')[5])
   await waitFor(() => expect(days()).toHaveLength(3))

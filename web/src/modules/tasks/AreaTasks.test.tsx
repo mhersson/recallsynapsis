@@ -32,10 +32,10 @@ test('a project’s page shows its tasks alone, each once, grouped as the views 
   await open('/areas/2')
   await waitFor(() =>
     expect(shown()).toEqual([
-      ['sort', ['sort']],
       ['today', ['today']],
       ['week', ['weekend']],
-      ['soon', ['soon']],
+      ['markedSoon', ['soon']],
+      ['unscheduled', ['sort']],
     ]),
   )
   expect(screen.getByRole('main').querySelector('.area-parts')!.firstElementChild).toBe(part())
@@ -65,10 +65,10 @@ test('the add line adds a task to sort to the project, and a ring marks a task d
   const calls = server(tasks())
   await open('/areas/2')
   await userEvent.type(await waitFor(() => within(part()).getByRole('textbox')), 'new one{Enter}')
-  await waitFor(() => expect(shown()[0]).toEqual(['sort', ['sort', 'new one']]))
+  await waitFor(() => expect(shown().at(-1)).toEqual(['unscheduled', ['sort', 'new one']]))
   await userEvent.click(within(rowOf('today')).getAllByRole('button')[0])
   await waitFor(() => expect(rowOf('today')).toHaveClass('done'))
-  expect(shown()[1]).toEqual(['today', ['today']])
+  expect(shown()[0]).toEqual(['today', ['today']])
   expect(writes(calls)).toEqual([
     ['POST', '/api/tasks', { tasks: [{ title: 'new one', area: 'garden' }] }],
     ['PATCH', '/api/tasks/2', { done: true }],

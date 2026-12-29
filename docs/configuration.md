@@ -81,16 +81,34 @@ filed, the archive, and the trash.
 | `capture_max_chars` | `4000` | the longest text an MCP tool of notes keeps, in characters, at least 1: `text` and `said` of `create_note`, and `body` and `append` of `update_note`, each on its own; REST, and so the web app, has no such cap; checked whether notes is on or not |
 | `file_max_mib` | `15` | the largest file that can be attached, in MiB, at least 1; checked whether notes is on or not |
 
-`[modules.tasks]` is the tasks module: tasks in the areas, each with its notes,
-a planned period of days with an optional time on its first, a deadline, the
-list Soon or Someday, when it was done, its links and a log of its changes; and
-the trash.
+`[modules.tasks]` configures tasks in each area, including notes, planned dates,
+an optional start time, a deadline, a marker, links, completion time, change
+history and trash.
 
 | Key | Default | Meaning |
 | --- | --- | --- |
 | `enabled` | `false` | whether tasks is on |
-| `week_start` | `monday` | the first day of the week, which tasks give beside today's date: a weekday's name in lower case, such as `sunday`; checked whether tasks is on or not |
+| `week_start` | `monday` | the first day of the week as a lowercase weekday name, such as `sunday`. Checked even when Tasks is off. |
 | `capture_max_chars` | `4000` | the longest text an MCP tool of tasks keeps, in characters, at least 1: the `notes` of each task and `said` of `create_tasks`, and `notes` of `update_task`, each on its own; a title has its own cap of 200 characters everywhere; REST, and so the web app, has no such cap; checked whether tasks is on or not |
+
+**Agenda** shows every open task once. Each task also appears in one of
+the views below, based on the earlier of its planned start and deadline.
+The server supplies today's date in the configured `timezone`.
+
+| View | Open tasks |
+| --- | --- |
+| **Today** | Planned for today, due today, overdue or left from earlier |
+| **Week** | From tomorrow through the last day of the week set by `week_start` |
+| **Soon** | From the start of next week through three calendar months from today, inclusive |
+| **Later** | Beyond three months or undated. Undated tasks marked Soon have their own **Marked Soon** section. |
+
+If the target month is shorter, Soon ends on its last day. For example,
+three months from 30 November 2026 is 28 February 2027.
+
+The REST and MCP `list` field stores the manual marker. Its values are
+`soon` for Soon and `someday` for Later. Filtering by `list` matches that
+marker even when dates put the task in a different view. Undated tasks
+without a marker keep their **To sort** badge.
 
 `[modules.calendar]` is the calendar module: events in the areas, each with its
 title, description, where, and a start and an end, the days of an event that

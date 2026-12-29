@@ -16,7 +16,7 @@ export default function When({ value, onChange }: Props) {
     <div className="field when">
       {narrow && <span className="label">When</span>}
       <Shortcuts now={now} from={from} to={to} onPick={(a, b) => onChange(a === from && b === to ? {} : { planned_from: a, planned_to: b })} />
-      <p className="note">{from ? `Planned for ${period(from, to)}.` : 'Choose none, and it waits on Tasks to be sorted.'}</p>
+      <p className="note">{from ? `Planned for ${period(from, to)}.` : 'Without a date, it waits in Later to be sorted.'}</p>
     </div>
   )
 }

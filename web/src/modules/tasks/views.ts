@@ -1,77 +1,55 @@
 import type { Now, Row } from './api.ts'
-import { week } from './dates.ts'
+import { threeMonthsFrom, week } from './dates.ts'
 
-export type View = 'agenda' | 'today' | 'week' | 'soon' | 'someday' | 'done'
+export type View = 'agenda' | 'today' | 'week' | 'soon' | 'later' | 'done'
 
-export type Group = 'scheduled' | 'unscheduled' | 'sort' | 'left' | 'late' | 'today' | 'week' | 'later' | 'soon' | 'someday'
-
-export const groupNames: Record<Group, string> = {
-  scheduled: 'Scheduled',
-  unscheduled: 'Unscheduled',
-  sort: 'To sort',
+export const groupNames = {
   left: 'Left from earlier',
   late: 'Overdue',
   today: 'Today',
   week: 'This week',
-  later: 'Later',
   soon: 'Soon',
-  someday: 'Someday',
+  later: 'Beyond three months',
+  markedSoon: 'Marked Soon',
+  unscheduled: 'Unscheduled',
 }
+export type Group = keyof typeof groupNames
 
-// The views in the order of their row, each with its name and its groups in order.
 export const views: [View, string, Group[]][] = [
-  ['agenda', 'Agenda', ['scheduled', 'unscheduled']],
-  ['today', 'Today', ['sort', 'left', 'late', 'today']],
-  ['week', 'Week', ['week', 'later']],
+  ['agenda', 'Agenda', []],
+  ['today', 'Today', ['left', 'late', 'today']],
+  ['week', 'Week', ['week']],
   ['soon', 'Soon', ['soon']],
-  ['someday', 'Someday', ['someday']],
+  ['later', 'Later', ['later', 'markedSoon', 'unscheduled']],
   ['done', 'Done', []],
 ]
 
-// Whether a task belongs in a group on the server's today, end being the last day of its week.
-function holds(g: Group, t: Row, today: string, end: string) {
-  const from = t.planned_from
-  const to = t.planned_to
-  const due = t.deadline
-  switch (g) {
-    case 'scheduled':
-      return !!(from || due)
-    case 'unscheduled':
-      return !from && !due
-    case 'sort':
-      return t.state === 'unsorted'
-    case 'left':
-      return !!from && to < today
-    case 'late':
-      return !!due && due < today
-    case 'today':
-      return (!!from && from <= today && today <= to) || due === today
-    case 'week':
-      return (from > today && from <= end) || (due > today && due <= end)
-    case 'later':
-      return from > end || due > end
-    default:
-      return t.list === g
-  }
-}
+// Keep the stored list names compatible with existing tasks and API clients.
+export const markers: [Row['list'], string][] = [['', 'None'], ['soon', 'Soon'], ['someday', 'Later']]
+export const listNames = Object.fromEntries(markers)
 
-// An area's page uses the detailed groups. Each task belongs to its first matching group.
-export function sortInto(view: View | 'all', tasks: Row[], now: Now): [Group, Row[]][] {
+const firstDate = (t: Row) => (t.deadline && (!t.planned_from || t.deadline < t.planned_from) ? t.deadline : t.planned_from)
+
+// A task with both dates belongs to the earliest one. A manual mark only groups undated tasks.
+export function groupTasks(tasks: Row[], now: Now) {
   const end = week(now)[1]
-  const placed = new Set<number>()
-  const groups = view === 'all' ? views.flatMap(([v, , gs]) => (v === 'agenda' ? [] : gs)) : views.find(([v]) => v === view)![2]
-  return groups.map((g) => {
-    const held = tasks.filter((t) => !placed.has(t.id) && holds(g, t, now.date, end))
-    held.forEach((t) => placed.add(t.id))
-    return [g, held]
-  })
+  const through = threeMonthsFrom(now.date)
+  const groups: Record<Group, Row[]> = { left: [], late: [], today: [], week: [], soon: [], later: [], markedSoon: [], unscheduled: [] }
+  for (const t of tasks) {
+    const date = firstDate(t)
+    if (!date) groups[t.list === 'soon' ? 'markedSoon' : 'unscheduled'].push(t)
+    else if (t.deadline && t.deadline < now.date) groups.late.push(t)
+    else if (t.planned_to && t.planned_to < now.date) groups.left.push(t)
+    else if (date <= now.date) groups.today.push(t)
+    else if (date <= end) groups.week.push(t)
+    else if (date <= through) groups.soon.push(t)
+    else groups.later.push(t)
+  }
+  return groups
 }
 
-// The order of the server's lists of open tasks: by the first day that matters, the planned from or else the deadline,
-// those with a time first on it, those with no date last, and the oldest first among equals, which the id tells, as
-// tasks made in one call share their time of making.
-const key = (t: Row) => `${t.planned_from || t.deadline || '~'} ${t.planned_time || '~'}`
+// Tasks created together share a timestamp, so the ID breaks ties.
+const key = (t: Row) => `${firstDate(t) || '~'} ${t.planned_time || '~'}`
 export const order = (a: Row, b: Row) => (key(a) < key(b) ? -1 : key(a) > key(b) ? 1 : a.id - b.id)
 
-// The order of the done: the most recently done first.
 export const latest = (a: Row, b: Row) => Date.parse(b.done_at!) - Date.parse(a.done_at!)

@@ -4,6 +4,7 @@ import Seg from '../../components/Seg.tsx'
 import type { Now, Task } from './api.ts'
 import { period } from '../../components/dates.ts'
 import { shortcuts } from './dates.ts'
+import { markers } from './views.ts'
 
 // What a task's form holds of its plan, its deadline and its list.
 export type Plan = Pick<Task, 'planned_from' | 'planned_to' | 'planned_time' | 'deadline' | 'list'>
@@ -27,7 +28,6 @@ export function Shortcuts({ now, from, to, onPick }: ShortcutsProps) {
   )
 }
 
-// Planned, with its shortcuts, Deadline and List, as a task's forms show them; a change of one changes the form alone.
 export function PlanFields({ value, now, onChange }: { value: Plan; now: Now; onChange: (p: Partial<Plan>) => void }) {
   const ids = { planned: useId(), deadline: useId() }
   return (
@@ -78,17 +78,11 @@ export function PlanFields({ value, now, onChange }: { value: Plan; now: Now; on
         </div>
       </div>
       <div className="tf">
-        <span className="lb">List</span>
-        <Seg
-          label="List"
-          options={[
-            ['', 'None'],
-            ['soon', 'Soon'],
-            ['someday', 'Someday'],
-          ]}
-          value={value.list}
-          onChange={(list) => onChange({ list })}
-        />
+        <span className="lb">Marker</span>
+        <div>
+          <Seg label="Marker" options={markers} value={value.list} onChange={(list) => onChange({ list })} />
+          <p className="note">In Later, undated tasks marked Soon have their own section.</p>
+        </div>
       </div>
     </>
   )
