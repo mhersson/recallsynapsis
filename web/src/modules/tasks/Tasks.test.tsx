@@ -64,6 +64,26 @@ test('Agenda works without Calendar and asks nothing of it', async () => {
   expect(calls.some((c) => c.path.startsWith('/api/calendar'))).toBe(false)
 })
 
+test('next year’s plans and deadlines stay in Agenda without filling Week or its count', async () => {
+  narrow(false)
+  tasksServer([
+    task(1, 10, { area: 'garden', title: 'prune', planned_from: '2027-11-01' }),
+    task(2, 5, { area: 'garden', title: 'mulch', deadline: '2027-11-10' }),
+  ])
+  const { where } = await open('/tasks?area=garden')
+  expect(shown().scheduled).toEqual(['prune', 'mulch'])
+  expect(counts()).toEqual(['2', '', '', '', '2', ''])
+  await userEvent.click(viewLinks()[2])
+  await waitFor(() => expect(where()).toBe('/tasks?view=week&area=garden'))
+  expect(shown()).toEqual({})
+  expect(page().querySelector('.task-read')).toBeNull()
+  expect(page().querySelector('.todo-rack .empty a')).toHaveAttribute('href', '/tasks?area=garden')
+  await userEvent.click(viewLinks()[4])
+  await waitFor(() => expect(where()).toBe('/tasks/1?view=later&area=garden'))
+  expect(shown()).toEqual({ later: ['prune', 'mulch'] })
+  expect(rowOf('prune').querySelector('.t2')).toHaveTextContent('2027')
+})
+
 test('each view shows the open tasks its question gives by the server’s today, never by the browser’s clock', async () => {
   // The browser's clock says June; the server says Monday 23 November.
   vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-06-01T12:00:00Z') })
@@ -79,20 +99,22 @@ test('each view shows the open tasks its question gives by the server’s today,
   expect(viewLinks()[0]).toHaveAttribute('aria-current', 'page')
   await userEvent.click(viewLinks()[1])
   await waitFor(() => expect(where()).toBe('/tasks?view=today'))
-  expect(shown()).toEqual({ sort: ['to sort'], left: ['last weekend'], late: ['overdue'], today: ['today'] })
+  expect(shown()).toEqual({ left: ['last weekend'], late: ['overdue'], today: ['today'] })
   // What was left keeps the dates it had, and a deadline passed is in the danger look.
   expect(rowOf('last weekend').querySelector('.t2')).toHaveTextContent('Sat-Sun 21-22 Nov')
   expect(rowOf('overdue').querySelector('.late')).not.toBeNull()
-  expect(counts()).toEqual(['7', '4', '1', '1', '1', ''])
+  expect(counts()).toEqual(['7', '3', '1', '', '3', ''])
   expect(spoken()).toEqual(counts())
 
   await userEvent.click(viewLinks()[2])
   await waitFor(() => expect(where()).toBe('/tasks?view=week'))
   expect(shown()).toEqual({ week: ['the weekend'] })
   await userEvent.click(viewLinks()[3])
-  await waitFor(() => expect(shown()).toEqual({ soon: ['soon'] }))
+  await waitFor(() => expect(where()).toBe('/tasks?view=soon'))
+  expect(shown()).toEqual({})
+  expect(page().querySelector('.addl')).toBeNull()
   await userEvent.click(viewLinks()[4])
-  await waitFor(() => expect(shown()).toEqual({ someday: ['someday'] }))
+  await waitFor(() => expect(shown()).toEqual({ markedSoon: ['soon'], unscheduled: ['to sort', 'someday'] }))
   expect(reads(calls)).toBe(1)
   expect(calls.filter((c) => c.path.includes('done=true'))).toEqual([])
 })
@@ -131,7 +153,7 @@ test('the area chosen narrows every view and count and is kept in the address wi
   await waitFor(() => expect(view.where()).toBe('/tasks?view=week&area=garden'))
   expect(counts()).toEqual(['1', '', '1', '', '', ''])
   await userEvent.selectOptions(area, '')
-  await waitFor(() => expect(counts()).toEqual(['7', '4', '1', '1', '1', '']))
+  await waitFor(() => expect(counts()).toEqual(['7', '3', '1', '', '3', '']))
   view.unmount()
 
   const calls = tasksServer(week())
@@ -145,8 +167,7 @@ test('the area chosen narrows every view and count and is kept in the address wi
 test.each([
   ['/tasks', {}, 'unscheduled'],
   ['/tasks?view=today', { planned_from: '2026-11-23' }, 'today'],
-  ['/tasks?view=soon', { list: 'soon' }, 'soon'],
-  ['/tasks?view=someday&area=garden', { list: 'someday', area: 'garden' }, 'someday'],
+  ['/tasks?view=later&area=garden', { list: 'someday', area: 'garden' }, 'unscheduled'],
 ])('the add line on %s sends one task with %j, which then stands in its group without a reload and opens beside it', async (path, fields, group) => {
   narrow(false)
   const calls = tasksServer(week())
@@ -177,9 +198,10 @@ test('a view picked from More moves into the row and the menu dismisses with Esc
     expect(more).toHaveFocus()
     expect(more.closest('details')).not.toHaveAttribute('open')
     await userEvent.click(more)
-    await userEvent.click(within(more.closest('details')!).getByRole('link', { name: /^Someday/ }))
-    await waitFor(() => expect(where()).toBe('/tasks?view=someday'))
-    expect(bar.getByRole('link', { name: /^Someday/, current: 'page' })).toBeVisible()
+    await userEvent.click(more.closest('details')!.querySelector('a[href="/tasks?view=later"]')!)
+    await waitFor(() => expect(where()).toBe('/tasks?view=later'))
+    expect(viewLinks()[4]).toHaveAttribute('aria-current', 'page')
+    expect(viewLinks()[4]).toBeVisible()
     expect(more.closest('details')).not.toHaveAttribute('open')
   } finally {
     bounds.mockRestore()
@@ -198,8 +220,10 @@ test('a row carries no button but its ring', async () => {
 test('a task to sort or left from earlier is planned for today through its page, and then stands where it belongs without a reload', async () => {
   narrow(false)
   const calls = tasksServer(week())
-  await open('/tasks/1?view=today')
+  await open('/tasks/1?view=later')
   await sortOpen((v) => v.querySelector<HTMLElement>('.scs button')!)
+  await waitFor(() => expect(shown().unscheduled).toEqual(['someday']))
+  await userEvent.click(viewLinks()[1])
   await waitFor(() => expect(shown()).toEqual({ left: ['last weekend'], late: ['overdue'], today: ['today', 'to sort'] }))
   await userEvent.click(within(rowOf('last weekend')).getByRole('link'))
   await waitFor(() => expect(page().querySelector('.task-read h1')).toHaveTextContent('last weekend'))
@@ -213,18 +237,31 @@ test('a task to sort or left from earlier is planned for today through its page,
 })
 
 test.each([
-  ['soon', 1],
-  ['someday', 2],
-] as const)('a task to sort put on %s on its page goes there', async (to, n) => {
+  ['soon', 1, 'markedSoon'],
+  ['someday', 2, 'unscheduled'],
+] as const)('an undated task marked %s stays in Later and retains its stored marker', async (list, n, group) => {
   narrow(false)
   const calls = tasksServer(week())
-  await open('/tasks/1?view=today')
+  await open('/tasks/1?view=someday')
+  expect(viewLinks()[4]).toHaveAttribute('aria-current', 'page')
   await sortOpen((v) => within(v).getAllByRole('radio')[n])
-  await waitFor(() => expect(shown().sort).toBeUndefined())
-  expect(writes(calls)).toEqual([['PATCH', '/api/tasks/1', { list: to }]])
-  await userEvent.click(viewLinks()[n + 2])
-  await waitFor(() => expect(viewLinks()[n + 2]).toHaveAttribute('aria-current', 'page'))
-  expect(shown()[to]).toContain('to sort')
+  await waitFor(() => expect(rowOf('to sort').querySelector('.sort-badge')).toBeNull())
+  expect(writes(calls)).toEqual([['PATCH', '/api/tasks/1', { list }]])
+  expect(shown()[group]).toContain('to sort')
+  expect(counts()).toEqual(['7', '3', '1', '', '3', ''])
+})
+
+test('rescheduling the selected task from Week to next week clears the detail and moves it to Soon', async () => {
+  narrow(false)
+  tasksServer(week())
+  const { where } = await open('/tasks?view=week')
+  await sortOpen((v) => v.querySelectorAll<HTMLElement>('.scs button')[3])
+  await waitFor(() => expect(where()).toBe('/tasks?view=week'))
+  expect(taskView()).toBeNull()
+  expect(counts()).toEqual(['7', '3', '', '1', '3', ''])
+  await userEvent.click(viewLinks()[3])
+  await waitFor(() => expect(where()).toBe('/tasks/5?view=soon'))
+  expect(shown()).toEqual({ soon: ['the weekend'] })
 })
 
 test('Agenda counts overlapping dates and lists once, a completion moves the row to Done, and Done carries no count', async () => {
@@ -234,7 +271,7 @@ test('Agenda counts overlapping dates and lists once, a completion moves the row
   tasks.push(task(8, 0, { title: 'finished', done_at: '2026-11-22T10:00:00Z' }))
   const calls = tasksServer(tasks)
   await open('/tasks')
-  expect(counts()).toEqual(['7', '4', '1', '2', '1', ''])
+  expect(counts()).toEqual(['7', '3', '1', '', '3', ''])
   expect(shown().scheduled).toEqual(['today', 'the weekend'])
   await switchPane()
   expect(shown().earlier).toEqual(['overdue', 'last weekend'])
@@ -242,7 +279,7 @@ test('Agenda counts overlapping dates and lists once, a completion moves the row
   await switchPane()
   await userEvent.click(ringOf('the weekend'))
   await waitFor(() => expect(rowOf('the weekend')).toBeUndefined())
-  expect(counts()).toEqual(['6', '4', '', '1', '1', ''])
+  expect(counts()).toEqual(['6', '3', '', '', '3', ''])
   expect(spoken()).toEqual(counts())
   expect(viewLinks()[2]).not.toHaveTextContent(/\d/)
   await userEvent.click(viewLinks()[5])
@@ -252,7 +289,7 @@ test('Agenda counts overlapping dates and lists once, a completion moves the row
   await waitFor(() => expect(rowOf('the weekend')).toBeUndefined())
   await userEvent.click(viewLinks()[0])
   await waitFor(() => expect(rowOf('the weekend')).toBeDefined())
-  expect(counts()).toEqual(['7', '4', '1', '2', '1', ''])
+  expect(counts()).toEqual(['7', '3', '1', '', '3', ''])
   expect(writes(calls)).toEqual([['PATCH', '/api/tasks/5', { done: true }], ['PATCH', '/api/tasks/5', { done: false }]])
 })
 
@@ -262,7 +299,7 @@ test('Agenda includes open tasks and area counts beyond the first page', async (
   const calls = tasksServer(many)
   await open('/tasks?area=garden')
   await waitFor(() => expect(shown().unscheduled).toEqual(['500']))
-  expect(counts()).toEqual(['1', '', '', '1', '', ''])
+  expect(counts()).toEqual(['1', '', '', '', '1', ''])
   expect(reads(calls)).toBe(2)
 })
 
@@ -292,13 +329,13 @@ test('a change made elsewhere shows without a reload, and a refusal shows the se
   narrow(false)
   const tasks = week()
   const calls = tasksServer(tasks, monday, (c) => (c.method === 'PATCH' ? json({ error: 'the line the server gave' }, 400) : undefined))
-  await open('/tasks?view=soon')
+  await open('/tasks?view=later')
   const es = FakeEventSource.all[0]
   await act(async () => es.open())
   tasks.push(task(8, 0, { title: 'made by a client', list: 'soon' }))
   act(() => es.send({ module: 'tasks', kind: 'task', id: 8, area: 1 }))
   await act(() => vi.advanceTimersByTimeAsync(2000))
-  expect(shown().soon).toEqual(['soon', 'made by a client'])
+  expect(shown().markedSoon).toEqual(['soon', 'made by a client'])
 
   await userEvent.setup({ advanceTimers: vi.advanceTimersByTime }).click(ringOf('soon'))
   expect(await within(page()).findByRole('alert')).toHaveTextContent('the line the server gave')
@@ -314,7 +351,7 @@ test('a list that cannot be read says why, though the task open beside it is rea
   expect(await within(page()).findByRole('alert')).toBeInTheDocument()
 })
 
-test('with no task at all a view says so, and with nothing for today Today offers Soon', async () => {
+test('with no task at all a view says so, and with nothing for today Today offers Later', async () => {
   narrow(true)
   const none = tasksServer([])
   const view = await open('/tasks')
@@ -327,5 +364,5 @@ test('with no task at all a view says so, and with nothing for today Today offer
   const { where } = await open('/tasks?view=today')
   expect(shown()).toEqual({ today: [] })
   await userEvent.click(within(page().querySelector<HTMLElement>('[data-group=today]')!).getByRole('link'))
-  await waitFor(() => expect(where()).toBe('/tasks?view=soon'))
+  await waitFor(() => expect(where()).toBe('/tasks?view=later'))
 })

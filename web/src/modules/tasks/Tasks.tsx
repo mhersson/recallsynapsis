@@ -3,7 +3,7 @@ import { Link, useNavigate, useParams, useSearchParams } from 'react-router'
 import { api, message } from '../../api/client.ts'
 import { nameOf, useAreas } from '../../api/areas.ts'
 import Count from '../../components/Count.tsx'
-import { add, at, clock, day } from '../../components/dates.ts'
+import { add, at, clock, day, period } from '../../components/dates.ts'
 import { angle, dateBook } from '../../components/glyphs.tsx'
 import { AddIcon, TrashIcon } from '../../components/icons.tsx'
 import ListEnd from '../../components/ListEnd.tsx'
@@ -14,33 +14,35 @@ import { useModules } from '../../session.ts'
 import AddLine from './AddLine.tsx'
 import Agenda from './Agenda.tsx'
 import { useMore, useOpen, useTask, type Fields, type Now, type Row, type Task } from './api.ts'
-import { week } from './dates.ts'
+import { threeMonthsFrom, week } from './dates.ts'
 import { line, project } from './line.tsx'
 import TaskRow from './TaskRow.tsx'
 import TaskView from './TaskView.tsx'
 import TaskViews from './TaskViews.tsx'
-import { groupNames, latest, order, sortInto, views, type View } from './views.ts'
+import { groupNames, groupTasks, latest, order, views, type View } from './views.ts'
 import './Tasks.css'
 
-// What the head of a view says of it.
 function about(view: View, now: Now) {
-  if (view === 'agenda' || view === 'today') return null
-  if (view === 'week') return `The rest of this week, to ${day(week(now)[1])}, and what lies beyond it.`
+  if (view === 'week') {
+    const end = week(now)[1]
+    return end === now.date ? null : `Starts and deadlines · ${period(add(now.date, 1), end, now.date)}`
+  }
+  if (view === 'soon') return `From ${day(add(week(now)[1], 1), now.date)} through ${day(threeMonthsFrom(now.date), now.date)}`
+  if (view === 'later') return `After ${day(threeMonthsFrom(now.date), now.date)} or without a date`
   if (view === 'done') return 'The most recently done first, by the day each was done.'
-  return 'By the first date each has, then those with none, the oldest first.'
+  return null
 }
 
 // The heading of a day in Done.
 const dayName = (date: string, now: Now) => (date === now.date ? 'Today' : date === add(now.date, -1) ? 'Yesterday' : day(date))
 
-// Tasks: a row of views over the open tasks, read once and sorted into each view's groups by the server's today, and Done,
-// a list of its own. The view, the area chosen and the task open live in the address, so a reload keeps them.
 export default function Tasks() {
   const narrow = useNarrow()
   const navigate = useNavigate()
   const id = Number(useParams().id) || undefined
   const [params, setParams] = useSearchParams()
-  const view = views.find(([v]) => v === params.get('view'))?.[0] ?? 'agenda'
+  const requested = params.get('view')
+  const [view, label, keys] = views.find(([v]) => v === (requested === 'someday' ? 'later' : requested)) ?? views[0]
   const daybook = view === 'agenda'
   const calendar = useModules().some((m) => m.name === 'calendar')
   const area = params.get('area') ?? ''
@@ -54,12 +56,12 @@ export default function Tasks() {
   const [refused, setRefused] = useState('')
   const [added, setAdded] = useState<number>()
   const here = (t: Row) => !area || t.area === area
-  const open = list?.tasks.filter(here) ?? []
+  const open = list?.tasks.filter(here).sort(order) ?? []
   const done = useMore(view === 'done' && !alone ? new URLSearchParams({ done: 'true', ...(area && { area }) }).toString() : '')
-  const shown = view === 'done' ? (done.list?.tasks ?? []).toSorted(latest) : open.sort(order)
-  const groups = list && !daybook ? sortInto(view, shown, list.now) : []
+  const groups = list && groupTasks(open, list.now)
+  const shown = view === 'done' ? (done.list?.tasks ?? []).toSorted(latest) : daybook || !groups ? open : keys.flatMap((g) => groups[g])
   // Agenda opens on the schedule. Other desktop views name their first task in the address.
-  const first = (view === 'done' ? shown : groups.flatMap(([, ts]) => ts))[0]?.id
+  const first = shown[0]?.id
   useEffect(() => {
     if (!daybook && !narrow && !id && first) void navigate(`/tasks/${first}${search}`, { replace: true })
   }, [daybook, narrow, id, first, search, navigate])
@@ -133,6 +135,7 @@ export default function Tasks() {
     />
   )
 
+  const emptyRange = (view === 'week' || view === 'soon') && !first
   let listed
   if (view === 'done') {
     // The days the tasks shown were done, the newest first, as the order of the done has them.
@@ -157,22 +160,28 @@ export default function Tasks() {
         <ListEnd shown={done.list.tasks.length} total={done.list.total} what="done" more={done.more} />
       </>
     )
-  } else if (!list) listed = null
-  else if (open.length === 0)
+  } else if (!groups) listed = null
+  else if (emptyRange)
     listed = (
       <div className="empty">
-        <b>No open tasks.</b>
-        {view === 'week' ? 'Add one on Today, Soon or Someday' : 'Type one above'}, or ask an AI client to make one.
+        <b>{view === 'week' ? 'Nothing else planned this week.' : 'Nothing planned for this period.'}</b>
+        <Link to={to('agenda')}>View Agenda</Link>
+      </div>
+    )
+  else if (!first && view === 'later')
+    listed = (
+      <div className="empty">
+        <b>Nothing saved for later.</b>
       </div>
     )
   else
-    listed = groups.map(([g, ts]) =>
-      ts.length > 0 ? (
+    listed = keys.map((g) =>
+      groups[g].length > 0 ? (
         <section key={g} data-group={g}>
           <h2 className="tgrp">
-            {groupNames[g]} <Count>{ts.length}</Count>
+            {groupNames[g]} <Count>{groups[g].length}</Count>
           </h2>
-          <div className="list">{ts.map((t) => row(t, line(t, g, now, areas, !!area)))}</div>
+          <div className="list">{groups[g].map((t) => row(t, line(t, g, now, areas, !!area)))}</div>
         </section>
       ) : (
         g === 'today' && (
@@ -180,7 +189,7 @@ export default function Tasks() {
             <h2 className="tgrp">{groupNames[g]}</h2>
             <div className="empty">
               <b>Nothing planned for today.</b>
-              <Link to={to('soon')}>Pick one from Soon</Link>
+              <Link to={to('later')}>Pick one from Later</Link>
             </div>
           </section>
         )
@@ -195,7 +204,7 @@ export default function Tasks() {
       value={area}
       onChange={(e) =>
         setParams(
-          Object.entries({ view: params.get('view') ?? '', area: e.target.value }).filter(([, x]) => x),
+          Object.entries({ view: daybook ? '' : view, area: e.target.value }).filter(([, x]) => x),
           { replace: true },
         )
       }
@@ -212,10 +221,12 @@ export default function Tasks() {
   )
 
   const isDone = opened.task?.state === 'done'
-  const outside = !opened.task?.trashed_at && isDone !== (view === 'done') && !shown.some((t) => t.id === id)
+  const wrongState = isDone !== (view === 'done')
+  const filtered = !narrow && list && !daybook && view !== 'done'
+  const outside = !opened.task?.trashed_at && (wrongState || filtered) && !shown.some((t) => t.id === id)
   const matchView = (changed: boolean) => {
-    if (!changed) void navigate(to(isDone ? 'done' : 'agenda', id), { replace: true })
-    else if (!narrow) void navigate(to(view, daybook ? open[0]?.id : undefined), { replace: true })
+    if (!changed && wrongState) void navigate(to(isDone ? 'done' : 'agenda', id), { replace: true })
+    else if (!narrow) void navigate(to(view, first), { replace: true })
   }
   const task = opened.task ? (
     <TaskView
@@ -235,11 +246,11 @@ export default function Tasks() {
       </p>
     )
   )
-  const addLine = view !== 'week' && view !== 'done' && (
+  const addLine = (daybook || view === 'today' || view === 'later') && (
     <AddLine
       key={view}
-      placeholder={`Add a task${view === 'agenda' ? '' : view === 'today' ? ' for today' : ` to ${views.find(([v]) => v === view)![1]}`}${area && `, in ${nameOf(areas, area)}`}`}
-      fields={{ ...(view === 'today' && { planned_from: now.date }), ...((view === 'soon' || view === 'someday') && { list: view }), ...(area && { area }) }}
+      placeholder={`Add a task${daybook ? '' : view === 'today' ? ' for today' : ` to ${label}`}${area && `, in ${nameOf(areas, area)}`}`}
+      fields={{ ...(view === 'today' && { planned_from: now.date }), ...(view === 'later' && { list: 'someday' }), ...(area && { area }) }}
       onAdded={(t) => {
         took(t)
         setAdded(t.id)
@@ -295,13 +306,10 @@ export default function Tasks() {
           <div className="task-bar">
             <TaskViews
               current={view}
-              items={views.map(([v, label]) => {
-                // Done carries no count.
-                let count = 0
-                if (v === 'agenda') count = open.length
-                else if (v !== 'done') count = sortInto(v, open, now).reduce((sum, [, ts]) => sum + ts.length, 0)
-                return { view: v, label, to: to(v), count }
-              })}
+              items={views.map(([v, label, keys]) => ({
+                view: v, label, to: to(v),
+                count: v === 'agenda' ? open.length : keys.reduce((sum, g) => sum + (groups?.[g].length ?? 0), 0),
+              }))}
             />
             <div className="page-head">
               {select}

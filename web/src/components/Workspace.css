@@ -412,7 +412,11 @@
 .daily .todo-rack {
   padding-top: 20px;
 }
-.daily .todo-rack > :is(.addl, .sub, .err) {
+.daily .todo-rack:only-child:has(> .empty) {
+  grid-column: 1 / -1;
+  border-right: 0;
+}
+.daily .todo-rack > :is(.addl, .sub, .err, .empty) {
   margin-inline: 20px;
 }
 .daily .todo-rack > .sub {
@@ -433,9 +437,6 @@
   padding: 7px 20px 8px;
   margin: 0;
   border-bottom: 1px solid var(--rim);
-}
-.daily [data-group="sort"] .tgrp {
-  color: var(--wait-yellow);
 }
 .daily [data-group="late"] .tgrp {
   color: var(--red);
@@ -949,7 +950,7 @@
   .daily .pending .list > .row {
     padding-inline: 15px;
   }
-  .daily .todo-rack > :is(.addl, .sub, .err),
+  .daily .todo-rack > :is(.addl, .sub, .err, .empty),
   .daily .agenda-rail .addl {
     margin-inline: 15px;
   }

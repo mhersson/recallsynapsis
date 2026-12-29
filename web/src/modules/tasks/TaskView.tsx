@@ -16,6 +16,7 @@ import { ring, type Fields, type Now, type Task } from './api.ts'
 import Check from './Check.tsx'
 import { AreaField, PlanFields } from './fields.tsx'
 import { words } from './log.ts'
+import { listNames } from './views.ts'
 
 // Each callback sends what its button asks and gives the server's refusal; a button shows only when its callback is given.
 type Props = {
@@ -31,8 +32,6 @@ type Props = {
 
 // What the form holds, and the task as the editing began.
 type Draft = Pick<Task, 'title' | 'notes' | 'planned_from' | 'planned_to' | 'planned_time' | 'deadline' | 'list' | 'area'> & { from: Task }
-
-const onList = { '': 'None', soon: 'Soon', someday: 'Someday' }
 
 // A plan as the server keeps it: none, or a from, a to that is the from for one day, and a time.
 const plan = (x: Draft | Task): [string, string, string] => (x.planned_from ? [x.planned_from, x.planned_to || x.planned_from, x.planned_time] : ['', '', ''])
@@ -164,15 +163,15 @@ export default function TaskView({ task, now, areas, onChange, onOutsideView, on
         <dl className="task-lines">
           <div>
             <dt>{dateBook}Planned</dt>
-            <dd>{task.planned_from ? `${period(task.planned_from, task.planned_to)}${task.planned_time && ` at ${task.planned_time}`}` : 'Not planned'}</dd>
+            <dd>{task.planned_from ? `${period(task.planned_from, task.planned_to, now.date)}${task.planned_time && ` at ${task.planned_time}`}` : 'Not planned'}</dd>
           </div>
           <div>
             <dt>{clockFace}Deadline</dt>
-            <dd className={task.deadline && task.deadline < now.date && !done ? 'late' : undefined}>{task.deadline ? day(task.deadline) : 'None'}</dd>
+            <dd className={task.deadline && task.deadline < now.date && !done ? 'late' : undefined}>{task.deadline ? day(task.deadline, now.date) : 'None'}</dd>
           </div>
           <div>
-            <dt>{listMark}List</dt>
-            <dd>{onList[task.list]}</dd>
+            <dt>{listMark}Marker</dt>
+            <dd>{listNames[task.list]}</dd>
           </div>
         </dl>
         {task.notes ? <><h2 className="task-notes">Notes</h2><Markdown text={task.notes} /></> : <p className="task-none">No notes</p>}
@@ -215,7 +214,7 @@ export default function TaskView({ task, now, areas, onChange, onOutsideView, on
             <div key={i} className="lg">
               <span className="w">{stamp(e.at, now)}</span>
               <span className="src">{from(e.source)}</span>
-              <span className="c">{words(e, i === task.log.length - 1, areas)}</span>
+              <span className="c">{words(e, i === task.log.length - 1, areas, now.date)}</span>
               {e.said && <p className="said">You said: “{e.said}”</p>}
             </div>
           ))}

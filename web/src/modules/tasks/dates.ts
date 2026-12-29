@@ -9,6 +9,15 @@ export function week(now: Now): [string, string] {
   return [start, add(start, 6)]
 }
 
+export function threeMonthsFrom(date: string) {
+  const d = at(date)
+  const day = d.getUTCDate()
+  d.setUTCMonth(d.getUTCMonth() + 3)
+  // Clamp to the last day when the target month is shorter.
+  if (d.getUTCDate() !== day) d.setUTCDate(0)
+  return d.toISOString().slice(0, 10)
+}
+
 // The shortcuts for when, each with the first and the last day it plans. Weekend is the Saturday and the Sunday next to
 // come, today among them, so on a Sunday it is that day alone; Next week the seven days from the next first day of a week.
 export function shortcuts(now: Now): [string, string, string][] {

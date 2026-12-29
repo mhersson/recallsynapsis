@@ -33,18 +33,18 @@ const tasks = (): Task[] => [
 
 test('on desktop a view opens its first task beside the list, and a row picked opens its own, both named in the address', async () => {
   narrow(false)
-  const calls = tasksServer(tasks())
-  const { where } = await open('/tasks?view=today')
-  await waitFor(() => expect(where()).toBe('/tasks/1?view=today'))
+  const calls = tasksServer([...tasks(), task(4, 0, { title: 'undated', list: 'someday' })])
+  const { where } = await open('/tasks?view=later')
+  await waitFor(() => expect(where()).toBe('/tasks/1?view=later'))
   expect(await head().findByRole('heading', { level: 1 })).toHaveTextContent('to sort')
   // What the owner said when a client made it is in the log.
   expect(entries()).toHaveLength(1)
   expect(entries()[0]).toHaveTextContent('Remember the light in the garage.')
 
-  await userEvent.click(within(rowOf('planned')).getByRole('link'))
-  await waitFor(() => expect(where()).toBe('/tasks/2?view=today'))
-  await waitFor(() => expect(head().getByRole('heading', { level: 1 })).toHaveTextContent('planned'))
-  expect(rowOf('planned').querySelector('a')).toHaveAttribute('aria-current', 'true')
+  await userEvent.click(within(rowOf('undated')).getByRole('link'))
+  await waitFor(() => expect(where()).toBe('/tasks/4?view=later'))
+  await waitFor(() => expect(head().getByRole('heading', { level: 1 })).toHaveTextContent('undated'))
+  expect(rowOf('undated').querySelector('a')).toHaveAttribute('aria-current', 'true')
   expect(writes(calls)).toEqual([])
 })
 

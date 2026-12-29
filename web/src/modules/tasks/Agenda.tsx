@@ -10,6 +10,7 @@ import { eventPath, useSpan, type Occurrence } from '../calendar/api.ts'
 import type { Now, Row } from './api.ts'
 import Check from './Check.tsx'
 import TaskRow from './TaskRow.tsx'
+import { listNames } from './views.ts'
 
 type Props = {
   calendar: boolean
@@ -77,11 +78,11 @@ export default function Agenda({ calendar, area, areas, now, open, selected, sea
             bits={[
               t.state === 'unsorted' && <span className="sort-badge">To sort</span>,
               !area && nameOf(areas, t.area),
-              t.list,
-              t.planned_from && period(t.planned_from, t.planned_to) + (t.planned_time ? ' ' + t.planned_time : ''),
+              !t.planned_from && !t.deadline && t.list && listNames[t.list],
+              t.planned_from && period(t.planned_from, t.planned_to, today) + (t.planned_time ? ' ' + t.planned_time : ''),
               t.deadline && (
                 <span className={t.deadline < today ? 'late' : ''}>
-                  {t.deadline < today ? 'Overdue' : 'Due'} · <time dateTime={t.deadline}>{day(t.deadline)}</time>
+                  {t.deadline < today ? 'Overdue' : 'Due'} · <time dateTime={t.deadline}>{day(t.deadline, today)}</time>
                 </span>
               ),
             ].filter(Boolean)}
@@ -99,13 +100,12 @@ export default function Agenda({ calendar, area, areas, now, open, selected, sea
           <span className="task-title">{t.title}</span>
           {t.planned_from && t.planned_from !== t.planned_to && (
             <small>
-              <time dateTime={t.planned_from}>{day(t.planned_from)}</time> to <time dateTime={t.planned_to}>{day(t.planned_to)}</time>
+              <time dateTime={t.planned_from}>{day(t.planned_from, today)}</time> to <time dateTime={t.planned_to}>{day(t.planned_to, today)}</time>
             </small>
           )}
-          {t.list && <small>{t.list}</small>}
           {t.planned_from && t.deadline && (
             <small className={t.deadline < today ? 'late' : undefined}>
-              {t.deadline < today ? 'Overdue' : 'Due'} <time dateTime={t.deadline}>{day(t.deadline)}</time>
+              {t.deadline < today ? 'Overdue' : 'Due'} <time dateTime={t.deadline}>{day(t.deadline, today)}</time>
             </small>
           )}
         </span>
@@ -176,7 +176,7 @@ export default function Agenda({ calendar, area, areas, now, open, selected, sea
               <div className="run-items">
                 <h3>
                   {date === today ? 'Today' : date === add(today, 1) ? 'Tomorrow' : at(date).toLocaleString('en-GB', { weekday: 'long', timeZone: 'UTC' })}
-                  <time dateTime={date}>{at(date).toLocaleString('en-GB', { day: 'numeric', month: 'long', timeZone: 'UTC' })}</time>
+                  <time dateTime={date}>{at(date).toLocaleString('en-GB', { day: 'numeric', month: 'long', year: date.slice(0, 4) === today.slice(0, 4) ? undefined : 'numeric', timeZone: 'UTC' })}</time>
                 </h3>
                 {items.map((slot) => ('task' in slot ? planned(slot.task) : meeting(slot.event)))}
                 {!items.length && <p className="empty">Nothing scheduled today.</p>}

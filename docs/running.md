@@ -141,9 +141,9 @@ for the owner to allow it.
 | `unarchive_note` | `write` | takes a note or an idea out of the archive, back to the inbox when it waited there and else to its area's notes or ideas | free |
 | `trash_note` | `write` | moves a note to the trash | needs a tap |
 | `create_tasks` | `write` | saves 1 to 50 tasks, all or none, each in the area it names or else the personal area, with the owner's words kept on each | free |
-| `list_tasks` | `read` | lists the open or the done tasks by area, list, a span of dates or what waits to be sorted, and tells which day it is | free |
+| `list_tasks` | `read` | lists open or done tasks by area, [manual marker](configuration.md#recallsynapsistoml), date range or unsorted status, and gives today's date | free |
 | `get_task` | `read` | reads one task in full, with its notes, links, what links to it, and its log | free |
-| `update_task` | `write` | changes a task's title, notes, area, plan, deadline, list or links, or marks it done or opens it again | free |
+| `update_task` | `write` | changes a task's title, notes, area, plan, deadline, marker or links, or marks it done or opens it again | free |
 | `trash_task` | `write` | moves a task to the trash | needs a tap |
 | `list_events` | `read` | lists the events of a span of days, `to` at most 92 days after `from`, in every area or one, an event that repeats once for each day it falls on, each with the events of any area it overlaps, and tells which day it is | free |
 | `get_event` | `read` | reads one event in full, with its description, where, how it repeats, what links to it and what it overlaps, or one day of one that repeats as that day was changed; a series read whole overlaps nothing | free |

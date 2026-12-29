@@ -1,60 +1,56 @@
 import { task } from '../../dev/fixtures.ts'
-import type { Now, Task } from './api.ts'
-import { sortInto, type View } from './views.ts'
+import type { Now, Row } from './api.ts'
+import { groupTasks, order } from './views.ts'
 
 const on = (date: string, week_start = 'monday'): Now => ({ date, weekday: '', time: '10:00', timezone: 'UTC', week_start })
+const ids = (rows: Row[]) => rows.map((t) => t.id)
 
-// Tasks around the week of Monday 23 November 2026, each named for what it holds.
-const tasks: Task[] = [
-  task(1, 9, { title: 'to sort' }),
-  task(2, 8, { title: 'last weekend', planned_from: '2026-11-21', planned_to: '2026-11-22' }),
-  task(3, 7, { title: 'due Friday 20', deadline: '2026-11-20' }),
-  task(4, 6, { title: 'Monday', planned_from: '2026-11-23' }),
-  task(5, 5, { title: 'due Monday', deadline: '2026-11-23' }),
-  task(6, 4, { title: 'this weekend', planned_from: '2026-11-28', planned_to: '2026-11-29', list: 'soon' }),
-  task(7, 3, { title: 'Monday 30', planned_from: '2026-11-30' }),
-  task(8, 2, { title: 'due Wednesday 25, planned Monday 30', planned_from: '2026-11-30', deadline: '2026-11-25' }),
-  task(9, 1, { title: 'last weekend, due Sunday 29', planned_from: '2026-11-21', deadline: '2026-11-29', list: 'someday' }),
-  task(10, 0, { title: 'Monday to Friday', planned_from: '2026-11-23', planned_to: '2026-11-27' }),
-]
-
-const sorted = (view: View, now: Now) => Object.fromEntries(sortInto(view, tasks, now).map(([g, ts]) => [g, ts.map((t) => t.title)]))
-
-test('on a Monday, Today holds what waits, what was left, what is overdue and the day, and Week the rest of it', () => {
-  const now = on('2026-11-23')
-  expect(sorted('today', now)).toEqual({
-    sort: ['to sort'],
-    left: ['last weekend', 'last weekend, due Sunday 29'],
-    late: ['due Friday 20'],
-    today: ['Monday', 'due Monday', 'Monday to Friday'],
+test('each open task has one group, with the earlier of plan and deadline taking priority over a marker', () => {
+  const tasks = [
+    task(1, 9, {}),
+    task(2, 8, { planned_from: '2026-11-21', planned_to: '2026-11-22', deadline: '2026-11-29' }),
+    task(3, 7, { deadline: '2026-11-20', planned_from: '2027-11-23' }),
+    task(4, 6, { planned_from: '2026-11-21', planned_to: '2026-11-27' }),
+    task(5, 5, { deadline: '2026-11-23' }),
+    task(6, 4, { planned_from: '2026-11-28', planned_to: '2026-11-30', list: 'soon' }),
+    task(7, 3, { planned_from: '2026-11-30', deadline: '2027-11-01', list: 'someday' }),
+    task(8, 2, { planned_from: '2027-11-30', deadline: '2026-11-25' }),
+    task(9, 1, { deadline: '2027-11-29', list: 'soon' }),
+    task(10, 0, { list: 'soon' }),
+    task(11, 0, { list: 'someday' }),
+  ]
+  const groups = groupTasks(tasks.sort(order), on('2026-11-23'))
+  expect(Object.fromEntries(Object.entries(groups).map(([g, rows]) => [g, ids(rows)]))).toEqual({
+    left: [2], late: [3], today: [4, 5], week: [8, 6], soon: [7], later: [9], markedSoon: [10], unscheduled: [1, 11],
   })
-  expect(sorted('week', now)).toEqual({
-    week: ['this weekend', 'due Wednesday 25, planned Monday 30', 'last weekend, due Sunday 29'],
-    later: ['Monday 30'],
-  })
-  expect(sorted('soon', now)).toEqual({ soon: ['this weekend'] })
-  expect(sorted('someday', now)).toEqual({ someday: ['last weekend, due Sunday 29'] })
 })
 
-test('on the Saturday, the weekend is today, a deadline passed is overdue, and Monday 30 is later', () => {
-  const now = on('2026-11-28')
-  expect(sorted('today', now)).toEqual({
-    sort: ['to sort'],
-    left: ['last weekend', 'Monday', 'last weekend, due Sunday 29', 'Monday to Friday'],
-    late: ['due Friday 20', 'due Monday', 'due Wednesday 25, planned Monday 30'],
-    today: ['this weekend'],
-  })
-  expect(sorted('week', now)).toEqual({ week: ['last weekend, due Sunday 29'], later: ['Monday 30', 'due Wednesday 25, planned Monday 30'] })
+test('the configured week ends immediately before Soon, even on the last day of the week', () => {
+  const tasks = [
+    task(1, 0, { planned_from: '2026-11-28', planned_to: '2026-11-29' }),
+    task(2, 0, { deadline: '2026-11-29' }),
+    task(3, 0, { planned_from: '2026-11-30' }),
+  ]
+  const friday = groupTasks(tasks, on('2026-11-27', 'sunday'))
+  expect(ids(friday.week)).toEqual([1])
+  expect(ids(friday.soon)).toEqual([2, 3])
+  const saturday = groupTasks(tasks, on('2026-11-28'))
+  expect(ids(saturday.today)).toEqual([1])
+  expect(ids(saturday.week)).toEqual([2])
+  const sunday = groupTasks(tasks, on('2026-11-29'))
+  expect(ids(sunday.today)).toEqual([1, 2])
+  expect(sunday.week).toEqual([])
+  expect(ids(sunday.soon)).toEqual([3])
+  expect(ids(groupTasks(tasks, on('2026-11-29', 'sunday')).week)).toEqual([3])
 })
 
-test('on the Sunday, a week from Monday has nothing left of it, and a week from Sunday holds Monday 30', () => {
-  const later = ['Monday 30', 'due Wednesday 25, planned Monday 30']
-  expect(sorted('today', on('2026-11-29')).today).toEqual(['this weekend'])
-  expect(sorted('week', on('2026-11-29'))).toEqual({ week: [], later })
-  expect(sorted('week', on('2026-11-29', 'sunday'))).toEqual({ week: later, later: [] })
-})
-
-test('with weeks from Sunday, the week ends on the Saturday, so a deadline on its Sunday is later', () => {
-  expect(sorted('week', on('2026-11-27', 'sunday'))).toEqual({ week: ['this weekend'], later: ['Monday 30', 'due Wednesday 25, planned Monday 30', 'last weekend, due Sunday 29'] })
-  expect(sorted('week', on('2026-11-27'))).toEqual({ week: ['this weekend', 'last weekend, due Sunday 29'], later: ['Monday 30', 'due Wednesday 25, planned Monday 30'] })
+test.each([
+  ['2026-11-23', '2027-02-23', '2027-02-24'],
+  ['2026-11-30', '2027-02-28', '2027-03-01'],
+  ['2027-11-30', '2028-02-29', '2028-03-01'],
+  ['2027-01-31', '2027-04-30', '2027-05-01'],
+])('Soon includes three calendar months from %s, with Later starting the next day', (today, last, next) => {
+  const groups = groupTasks([task(1, 0, { deadline: last }), task(2, 0, { planned_from: next })], on(today))
+  expect(ids(groups.soon)).toEqual([1])
+  expect(ids(groups.later)).toEqual([2])
 })
