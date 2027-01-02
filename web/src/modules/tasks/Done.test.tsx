@@ -6,7 +6,10 @@ import { json, narrow, type Call } from '../../test-server.ts'
 import type { Task } from './api.ts'
 import { monday, tasksServer } from './test-tasks.ts'
 
-afterEach(() => vi.unstubAllGlobals())
+afterEach(() => {
+  vi.useRealTimers()
+  vi.unstubAllGlobals()
+})
 
 const page = () => screen.getByRole('main')
 // Each day shown, in order, with the titles under it.
@@ -122,6 +125,7 @@ test('a read of Done that fails says so on Done alone', async () => {
 
 test('a row ticked in a view of the open is not carried into Done, though its answer lands there, and Done lists it once done', async () => {
   narrow(true)
+  vi.setSystemTime(new Date(monday.date + 'T10:00:00Z'))
   const kept = tasks()
   const held: (() => void)[] = []
   tasksServer(kept, monday, (c) => {
